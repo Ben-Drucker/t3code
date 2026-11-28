@@ -1,0 +1,329 @@
+import {
+  CommandId,
+  MessageId,
+  ProviderInstanceId,
+  ThreadId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
+  type UsageLimitSourceSnapshot,
+} from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import {
+  conditionReached,
+  describeCondition,
+  describeWindowNow,
+  findUsageWindow,
+  measureOf,
+  type StopWhenCondition,
+  type StopWhenPhase,
+} from "@t3tools/shared/usageStopWhen";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+
+import * as ServerConfig from "../config.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
+import * as UsageLimitSources from "./UsageLimitSources.ts";
+
+export const StopWhenConditionSchema = Schema.Struct({
+  window: Schema.String.annotate({
+    description: "`session`, `weekly`, `monthly`, or a window id or label from `t3_usage_read`.",
+  }),
+  measure: Schema.Literals(["used", "remaining", "pace"]).annotate({
+    description:
+      "`used`: percent of the quota used. `remaining`: percent left. `pace`: percentage points used beyond steady pace (the share of the window's time that has passed); 1 is one point ahead, -10 is ten points under, 0 is on pace.",
+  }),
+  percent: Schema.Number,
+});
+
+const Watch = Schema.Struct({
+  threadId: ThreadId,
+  providerInstanceId: ProviderInstanceId,
+  stop: StopWhenConditionSchema,
+  resume: Schema.NullOr(StopWhenConditionSchema),
+  note: Schema.NullOr(Schema.String),
+  phase: Schema.Literals(["watching", "stopped"]),
+  armedAt: Schema.String,
+  stoppedAt: Schema.NullOr(Schema.String),
+  stoppedDetail: Schema.NullOr(Schema.String),
+});
+export type StopWhenWatch = typeof Watch.Type;
+
+const WatchesFile = Schema.fromJsonString(Schema.Array(Watch));
+const decodeWatches = Schema.decodeUnknownEffect(WatchesFile);
+const encodeWatches = Schema.encodeEffect(WatchesFile);
+
+export class StopWhenFailure extends Schema.TaggedError<StopWhenFailure>()("StopWhenFailure", {
+  message: Schema.String,
+}) {}
+
+export interface StopWhenArmInput {
+  readonly threadId: ThreadId;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly stop: StopWhenCondition;
+  readonly resume: StopWhenCondition | null;
+  readonly note: string | null;
+}
+
+export class StopWhen extends Context.Service<
+  StopWhen,
+  {
+    /** Replaces the thread's watch. Returns how each window it names stands now. */
+    readonly arm: (
+      input: StopWhenArmInput,
+    ) => Effect.Effect<
+      { readonly watch: StopWhenWatch; readonly now: ReadonlyArray<string> },
+      StopWhenFailure
+    >;
+    readonly cancel: (threadId: ThreadId) => Effect.Effect<boolean>;
+    readonly get: (threadId: ThreadId) => Effect.Effect<StopWhenWatch | null>;
+  }
+>()("t3/usage/StopWhen") {}
+
+// Probing a provider's usage is a network call; pace still moves between probes.
+const REFRESH_MS = 60_000;
+
+/** The provider's own windows, else those a usage hub reports for its driver. */
+function windowsFor(
+  providerInstanceId: ProviderInstanceId,
+  providers: ReadonlyArray<ServerProvider>,
+  sources: ReadonlyArray<UsageLimitSourceSnapshot>,
+): ReadonlyArray<ServerProviderUsageWindow> {
+  const provider = providers.find((candidate) => candidate.instanceId === providerInstanceId);
+  if (provider === undefined) return [];
+  const own = provider.usageLimits?.windows ?? [];
+  if (own.length > 0) return own;
+  for (const source of sources) {
+    const account = source.accounts.find((candidate) => candidate.driver === provider.driver);
+    if (account !== undefined && account.usageLimits.windows.length > 0) {
+      return account.usageLimits.windows;
+    }
+  }
+  return [];
+}
+
+function stopWhenRestartMessage(
+  watch: StopWhenWatch,
+  resume: StopWhenCondition,
+  windowNow: string,
+): string {
+  return [
+    `[t3_stop_when] T3 stopped this conversation and its subagents${
+      watch.stoppedAt === null ? "" : ` at ${watch.stoppedAt}`
+    } because ${describeCondition(watch.stop, "stop")}${
+      watch.stoppedDetail === null ? "" : ` (${watch.stoppedDetail})`
+    }.`,
+    `It is restarting now because ${describeCondition(resume, "resume")} (${windowNow}). Continue the work from where it stopped; start again any subagents that were stopped.`,
+    ...(watch.note === null ? [] : [`Note from when the stop was armed: ${watch.note}`]),
+  ].join("\n\n");
+}
+
+const make = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const registry = yield* ProviderRegistry.ProviderRegistry;
+  const sources = yield* UsageLimitSources.UsageLimitSources;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const scheduler = yield* Scheduler.Scheduler;
+  const file = path.join(config.stateDir, "stop-when.json");
+
+  const loaded = yield* fileSystem.readFileString(file).pipe(
+    Effect.flatMap(decodeWatches),
+    Effect.orElseSucceed((): ReadonlyArray<StopWhenWatch> => []),
+  );
+  const watches = yield* Ref.make(new Map(loaded.map((watch) => [watch.threadId, watch])));
+  const lastRefresh = new Map<ProviderInstanceId, number>();
+
+  const save = Effect.gen(function* () {
+    const contents = yield* encodeWatches([...(yield* Ref.get(watches)).values()]);
+    yield* writeFileStringAtomically({ filePath: file, contents });
+  }).pipe(
+    Effect.provideService(FileSystem.FileSystem, fileSystem),
+    Effect.provideService(Path.Path, path),
+    Effect.catchCause((cause) => Effect.logWarning("stop-when.save-failed", { cause })),
+  );
+  const iso = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
+
+  const update = (threadId: ThreadId, next: StopWhenWatch | null) =>
+    Ref.update(watches, (current) => {
+      const copy = new Map(current);
+      if (next === null) copy.delete(threadId);
+      else copy.set(threadId, next);
+      return copy;
+    }).pipe(Effect.andThen(save));
+
+  const currentWindows = Effect.fn("StopWhen.currentWindows")(function* (
+    providerInstanceId: ProviderInstanceId,
+  ) {
+    const providers = yield* registry.getProviders;
+    return windowsFor(providerInstanceId, providers, yield* sources.current);
+  });
+
+  const checkCondition = (
+    windows: ReadonlyArray<ServerProviderUsageWindow>,
+    condition: StopWhenCondition,
+    phase: StopWhenPhase,
+    nowMs: number,
+  ) => {
+    const window = findUsageWindow(windows, condition.window);
+    if (window === undefined) {
+      return new StopWhenFailure({
+        message: `No ${condition.window} usage window for this provider. Windows: ${
+          windows.map((candidate) => `${candidate.kind} (${candidate.id})`).join(", ") || "none"
+        }.`,
+      });
+    }
+    if (measureOf(window, condition.measure, nowMs) === null) {
+      return new StopWhenFailure({
+        message: `${window.label} has no reset clock, so its pace cannot be judged. Use used or remaining.`,
+      });
+    }
+    return `${phase}: ${describeCondition(condition, phase)}; now ${describeWindowNow(window, nowMs)}`;
+  };
+
+  const stopThread = Effect.fn("StopWhen.stopThread")(function* (
+    watch: StopWhenWatch,
+    window: ServerProviderUsageWindow,
+    nowMs: number,
+  ) {
+    const detail = describeWindowNow(window, nowMs);
+    yield* threads
+      .dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make(`stop-when:${watch.threadId}:${watch.armedAt}:stop`),
+        threadId: watch.threadId,
+        reason: `Stopped by t3_stop_when: ${describeCondition(watch.stop, "stop")} (${detail})`,
+      })
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("stop-when.stop-failed", { threadId: watch.threadId, cause }),
+        ),
+      );
+    yield* update(
+      watch.threadId,
+      watch.resume === null
+        ? null
+        : {
+            ...watch,
+            phase: "stopped",
+            stoppedAt: iso(nowMs),
+            stoppedDetail: detail,
+          },
+    );
+  });
+
+  const resumeThread = Effect.fn("StopWhen.resumeThread")(function* (
+    watch: StopWhenWatch,
+    resume: StopWhenCondition,
+    window: ServerProviderUsageWindow,
+    nowMs: number,
+  ) {
+    yield* update(watch.threadId, null);
+    const shell = yield* threads
+      .getThreadShell(watch.threadId)
+      .pipe(Effect.orElseSucceed(() => null));
+    // Gone, archived, or already running again because the user restarted it.
+    if (shell === null || shell.archivedAt != null || shell.activeRunId !== null) return;
+    const id = `stop-when:${watch.threadId}:${watch.armedAt}:resume`;
+    yield* threads
+      .dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(id),
+        messageId: MessageId.make(id),
+        threadId: watch.threadId,
+        text: stopWhenRestartMessage(watch, resume, describeWindowNow(window, nowMs)),
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("stop-when.resume-failed", { threadId: watch.threadId, cause }),
+        ),
+      );
+  });
+
+  const sweep = Effect.gen(function* () {
+    const current = [...(yield* Ref.get(watches)).values()];
+    if (current.length === 0) return;
+    const nowMs = yield* Clock.currentTimeMillis;
+    for (const id of new Set(current.map((watch) => watch.providerInstanceId))) {
+      if (nowMs - (lastRefresh.get(id) ?? 0) < REFRESH_MS) continue;
+      lastRefresh.set(id, nowMs);
+      yield* registry.refreshInstance(id).pipe(Effect.ignore);
+    }
+    for (const watch of current) {
+      const windows = yield* currentWindows(watch.providerInstanceId);
+      const resume = watch.resume;
+      if (watch.phase === "watching") {
+        const window = findUsageWindow(windows, watch.stop.window);
+        if (window !== undefined && conditionReached(watch.stop, "stop", window, nowMs) === true) {
+          yield* stopThread(watch, window, nowMs);
+        }
+      } else if (resume !== null) {
+        const window = findUsageWindow(windows, resume.window);
+        if (window !== undefined && conditionReached(resume, "resume", window, nowMs) === true) {
+          yield* resumeThread(watch, resume, window, nowMs);
+        }
+      }
+    }
+  });
+  yield* scheduler.register("stop-when", sweep);
+
+  return StopWhen.of({
+    arm: Effect.fn("StopWhen.arm")(function* (input) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      yield* registry.refreshInstance(input.providerInstanceId).pipe(Effect.ignore);
+      lastRefresh.set(input.providerInstanceId, nowMs);
+      const windows = yield* currentWindows(input.providerInstanceId);
+      if (windows.length === 0) {
+        return yield* new StopWhenFailure({
+          message: "T3 reads no usage limits for this thread's provider, so it cannot watch them.",
+        });
+      }
+      const now: Array<string> = [];
+      const checks: ReadonlyArray<readonly [StopWhenCondition, StopWhenPhase]> = [
+        [input.stop, "stop"],
+        ...(input.resume === null ? [] : [[input.resume, "resume"] as const]),
+      ];
+      for (const [condition, phase] of checks) {
+        const checked = checkCondition(windows, condition, phase, nowMs);
+        if (typeof checked !== "string") return yield* checked;
+        now.push(checked);
+      }
+      const watch: StopWhenWatch = {
+        threadId: input.threadId,
+        providerInstanceId: input.providerInstanceId,
+        stop: input.stop,
+        resume: input.resume,
+        note: input.note,
+        phase: "watching",
+        armedAt: iso(nowMs),
+        stoppedAt: null,
+        stoppedDetail: null,
+      };
+      yield* update(input.threadId, watch);
+      return { watch, now };
+    }),
+    cancel: Effect.fn("StopWhen.cancel")(function* (threadId) {
+      if (!(yield* Ref.get(watches)).has(threadId)) return false;
+      yield* update(threadId, null);
+      return true;
+    }),
+    get: Effect.fn("StopWhen.get")(function* (threadId) {
+      return (yield* Ref.get(watches)).get(threadId) ?? null;
+    }),
+  });
+});
+
+export const layer = Layer.effect(StopWhen, make);

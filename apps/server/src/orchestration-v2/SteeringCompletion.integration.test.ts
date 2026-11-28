@@ -717,7 +717,8 @@ it.effect.each([
   { notice: "delegated task question", goal: null, steers: true },
   { notice: "delegated task question", goal: null, steers: false, summary: "/review is ready" },
   { notice: "background command", goal: "active", steers: true },
-  { notice: "background command", goal: null, steers: false },
+  // Queued, each notice would be its own turn after this one.
+  { notice: "background command", goal: null, steers: true },
 ] as const)(
   "a $notice notice steers into the running turn: $steers (goal $goal)",
   ({ notice, goal, steers, ...row }) =>

@@ -467,6 +467,10 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./usageStopWhen": {
+      "types": "./src/usageStopWhen.ts",
+      "import": "./src/usageStopWhen.ts"
+    },
     "./desktopAppControl": {
       "types": "./src/desktopAppControl.ts",
       "import": "./src/desktopAppControl.ts"

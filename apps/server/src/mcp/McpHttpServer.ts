@@ -70,6 +70,8 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { UsageToolkit } from "./toolkits/usage/tools.ts";
 import * as UsageHandlers from "./toolkits/usage/handlers.ts";
+import { StopWhenToolkit } from "./toolkits/stopWhen/tools.ts";
+import * as StopWhenHandlers from "./toolkits/stopWhen/handlers.ts";
 import { ContextToolkit } from "./toolkits/context/tools.ts";
 import * as ContextHandlers from "./toolkits/context/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
@@ -1440,6 +1442,7 @@ const layerEnvironmentToolkit = toolkitRegistration(
 ).pipe(Layer.provide(ThreadCommandExecutor.layer));
 
 const layerUsageToolkit = toolkitRegistration(UsageToolkit, UsageHandlers.layer);
+const layerStopWhenToolkit = toolkitRegistration(StopWhenToolkit, StopWhenHandlers.layer);
 const layerContextToolkit = toolkitRegistration(ContextToolkit, ContextHandlers.layer);
 const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
   Layer.provide(ThreadCommandExecutor.layer),
@@ -1525,6 +1528,7 @@ export const layerTools = Layer.mergeAll(
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerUsageToolkit,
+  layerStopWhenToolkit,
   layerContextToolkit,
   layerThemeToolkit,
   layerPreviewControlsRegistration,

@@ -432,6 +432,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
             readonly source: { readonly kind: "command" };
             readonly outcome: "completed" | "failed";
             readonly summary: string;
+            readonly detail: string;
           };
         }
       | undefined;
@@ -654,6 +655,8 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
               notification: {
                 source: { kind: "command" },
                 outcome: succeeded ? "completed" : "failed",
+                // The row expands to the command and output the agent was sent.
+                detail: wakeText,
                 summary: timedOut
                   ? `${title}: timed out after ${timeoutSeconds}s`
                   : succeeded
