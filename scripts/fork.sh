@@ -65,9 +65,10 @@ current_version() {
   printf '%s' "${tag#v}"
 }
 
-# pgrep reads its pattern as a regex, so the parentheses in the app name must be escaped.
+# Ask LaunchServices: tools such as the agent-device daemon run on the app's binary and
+# outlive a quit, so matching processes under Contents/MacOS waits on them forever.
 app_running() {
-  pgrep -f "$(printf '%s' "$APP/Contents/MacOS/" | sed 's/[][()\\.*^$+?{}|]/\\&/g')"
+  [ "$(osascript -e "application \"$APP_NAME\" is running" 2>/dev/null)" = "true" ]
 }
 
 cmd_status() {
