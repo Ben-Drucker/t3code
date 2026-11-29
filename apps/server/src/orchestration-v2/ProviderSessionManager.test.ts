@@ -3592,6 +3592,15 @@ const openSessionWithBackgroundCommand = (fixtureName: string) =>
         "running",
         DateTime.add(now, { hours: 1 }),
       ),
+      // A t3_terminal_run command runs in T3's server, so it outlives the session.
+      t3Command: {
+        ...(({ toolName: _toolName, ...rest }) => rest)(
+          toolCall("t3-command", providerThreads[0]!, "running", now),
+        ),
+        id: TurnItemId.make("item:terminal:t3-command"),
+        type: "command_execution" as const,
+        input: "sleep 60",
+      } satisfies OrchestrationV2TurnItem,
     };
     const writeToolCall = (payload: OrchestrationV2TurnItem) =>
       Effect.gen(function* () {
@@ -3703,6 +3712,7 @@ const openSessionWithBackgroundCommand = (fixtureName: string) =>
         finished: yield* statusOf(seededToolCalls.finished),
         otherSession: yield* statusOf(seededToolCalls.otherSession),
         replacement: yield* statusOf(seededToolCalls.replacement),
+        t3Command: yield* statusOf(seededToolCalls.t3Command),
       };
     });
     const rosters = Effect.gen(function* () {
@@ -3824,12 +3834,13 @@ it.effect.each(["detach", "stream failure", "provider stop", "early close"] as c
         yield* interrupts(2);
 
         assert.isTrue(Option.isNone(yield* manager.get(providerSessionId)));
-        assert.deepStrictEqual(yield* rosters, [[], ["dev-server"]]);
+        assert.deepStrictEqual(yield* rosters, [["terminal:t3-command"], ["dev-server"]]);
         assert.deepStrictEqual(yield* toolCalls, {
           cutOff: "interrupted",
           finished: "completed",
           otherSession: "running",
           replacement: "running",
+          t3Command: "running",
         });
         assert.equal(yield* cutOffNodeStatus, "interrupted");
         // regression: #36548 a native subagent the dead process ran stayed running after its run completed
@@ -4042,7 +4053,10 @@ it.effect("ProviderSessionManagerV2 keeps provider updates that land while relea
 
       yield* manager.close(providerSessionId);
 
-      assert.deepStrictEqual(yield* rosters, [["replacement-task"], ["dev-server"]]);
+      assert.deepStrictEqual(yield* rosters, [
+        ["replacement-task", "terminal:t3-command"],
+        ["dev-server"],
+      ]);
       const statuses = Object.fromEntries(
         yield* Effect.forEach(
           [seededToolCalls.cutOff, ...lateCompleted, lastOpen, storedLate, storedInCleanPass],

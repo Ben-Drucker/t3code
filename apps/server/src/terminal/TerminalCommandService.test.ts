@@ -21,7 +21,9 @@ import * as Option from "effect/Option";
 import * as Clock from "effect/Clock";
 import * as Stream from "effect/Stream";
 import * as Deferred from "effect/Deferred";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ServerConfig from "../config.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import { ServerActivation } from "../serverActivation.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
@@ -444,6 +446,52 @@ it.live("wakes the thread when the shell exits but a leftover process holds its 
           event.payload.status === "completed",
       ).pipe(Effect.timeout("5 seconds"));
     }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 50)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// regression: a Claude roster snapshot dropped the command, so the thread showed Done while it ran
+it.live("keeps a running command pending when the provider reports its own tasks", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const { threadId } = yield* seedRunningThread("bg-snapshot");
+      const result = yield* terminal.run({
+        threadId,
+        command: `${JSON.stringify(process.execPath)} -e "setTimeout(() => {}, 30000)"`,
+        mode: "background",
+      });
+      const providerThread = (yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]))
+        .providerThreads[0]!;
+      assert.deepStrictEqual(
+        (providerThread.pendingBackgroundTasks ?? []).map((task) => task.taskId),
+        [result.taskId],
+      );
+      yield* eventSink.write({
+        events: [
+          {
+            id: yield* idAllocator.allocate.event({ threadId }),
+            type: "provider-thread.updated",
+            threadId,
+            driver: providerThread.driver,
+            providerInstanceId: providerThread.providerInstanceId,
+            occurredAt: providerThread.updatedAt,
+            payload: { ...providerThread, pendingBackgroundTasks: [] },
+          },
+        ],
+      });
+      const after = (yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]))
+        .providerThreads[0]!;
+      assert.deepStrictEqual(
+        (after.pendingBackgroundTasks ?? []).map((task) => task.taskId),
+        [result.taskId],
+      );
+      yield* terminal.interruptThread(threadId);
+    }).pipe(Effect.provide(IdAllocator.layer), Effect.provide(makeTestLayer(workspaceRoot, 50)));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

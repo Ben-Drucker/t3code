@@ -14468,8 +14468,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
             // The picker can change the window between turns, larger or smaller, without a new process.
             if ((querySession.pushedCompactWindow ?? null) !== compaction.pushWindow) {
+              const model = compileClaudeModelSelection(
+                turnInput.modelSelection,
+              ).apiModelId.replace(/\[1m\]$/i, "");
               yield* querySession.query
-                .applyFlagSettings({ autoCompactWindow: compaction.pushWindow })
+                .applyFlagSettings({
+                  autoCompactWindow: compaction.pushWindow,
+                  // A modelSettings window in the user's settings outranks the top-level key.
+                  modelSettings:
+                    compaction.pushWindow === null
+                      ? null
+                      : { [model]: { autoCompactWindow: compaction.pushWindow } },
+                })
                 .pipe(Effect.ignore);
               querySession.pushedCompactWindow = compaction.pushWindow;
             }

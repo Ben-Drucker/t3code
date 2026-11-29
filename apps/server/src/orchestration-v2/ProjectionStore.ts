@@ -970,6 +970,36 @@ function attributePendingBackgroundTasks(
   };
 }
 
+interface RunningT3Command {
+  readonly turnItemId: string;
+  readonly runId: string | null;
+  readonly title: string | null;
+}
+
+// Provider snapshots list only the provider's own tasks. A t3_terminal_run command stays pending
+// while its row runs; its own record, Stop, and recovery end the row before clearing the roster.
+function keepRunningT3Commands(
+  next: OrchestrationV2ProviderThread,
+  running: ReadonlyArray<RunningT3Command>,
+): OrchestrationV2ProviderThread {
+  const tasks = next.pendingBackgroundTasks ?? [];
+  const missing = running.flatMap((command) => {
+    const taskId = command.turnItemId.slice("item:".length);
+    return tasks.some((task) => task.taskId === taskId)
+      ? []
+      : [
+          {
+            taskId,
+            kind: "command" as const,
+            description: command.title ?? "Terminal command",
+            awaited: true as const,
+            ...(command.runId === null ? {} : { runId: command.runId as RunId }),
+          },
+        ];
+  });
+  return missing.length === 0 ? next : { ...next, pendingBackgroundTasks: [...tasks, ...missing] };
+}
+
 function upsertProviderTurn(
   turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
   next: OrchestrationV2ProviderTurn,
@@ -1179,7 +1209,17 @@ export function applyToProjection(
         providerThreads: upsertById(
           base.providerThreads,
           attributePendingBackgroundTasks(
-            event.payload,
+            keepRunningT3Commands(
+              event.payload,
+              base.turnItems.flatMap((item) =>
+                item.type === "command_execution" &&
+                item.status === "running" &&
+                item.providerThreadId === event.payload.id &&
+                item.id.startsWith("item:terminal:")
+                  ? [{ turnItemId: item.id, runId: item.runId, title: item.title }]
+                  : [],
+              ),
+            ),
             base.providerThreads.find((thread) => thread.id === event.payload.id),
             event.runId,
           ),
@@ -2943,9 +2983,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   `
                 : [];
               const existing = existingRows[0];
+              const runningT3Commands = yield* sql<{
+                readonly turnItemId: string;
+                readonly runId: string | null;
+                readonly title: string | null;
+              }>`
+                SELECT
+                  turn_item_id AS "turnItemId",
+                  run_id AS "runId",
+                  json_extract(payload_json, '$.title') AS "title"
+                FROM orchestration_v2_projection_turn_items
+                WHERE thread_id = ${event.threadId}
+                  AND type = 'command_execution'
+                  AND status = 'running'
+                  AND provider_thread_id = ${event.payload.id}
+                  AND turn_item_id LIKE 'item:terminal:%'
+              `;
               const payloadJson = yield* encodeProviderThreadPayload(
                 attributePendingBackgroundTasks(
-                  event.payload,
+                  keepRunningT3Commands(event.payload, runningT3Commands),
                   existing === undefined
                     ? undefined
                     : yield* decodeProviderThreadPayload(existing.payload_json),

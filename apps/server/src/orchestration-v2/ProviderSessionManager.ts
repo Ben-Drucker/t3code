@@ -1188,6 +1188,9 @@ export const layerWithOptions = (
               projection.turnItems.filter(
                 (item) =>
                   item.providerThreadId === providerThreadId &&
+                  // t3_terminal_run commands run in T3's server and outlive the session; ending
+                  // their rows would make TerminalCommandService kill them with no wake.
+                  !item.id.startsWith("item:terminal:") &&
                   DateTime.isLessThanOrEqualTo(item.startedAt ?? item.updatedAt, releasedAt),
               ),
             ),
