@@ -31,6 +31,7 @@ const handlers = {
         timeoutSeconds: input.timeoutSeconds,
         cwd: input.cwd,
         description: input.description ?? input.toolSummary,
+        wakeAfterServerRestart: input.automatic_restart_convo_trigger_post_t3_pkill,
         ...(turn === undefined ? {} : { authorizedTurn: turn }),
       });
     }),

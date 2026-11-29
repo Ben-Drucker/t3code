@@ -24,9 +24,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { forkParked } from "../serverActivation.ts";
 import * as TurnStartNotes from "../orchestration-v2/TurnStartNotes.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 
@@ -35,7 +38,29 @@ const TERMINAL_COMMAND_BUFFER_MAX_CHARS = 128 * 1024;
 const TERMINAL_COMMAND_RESULT_MAX_CHARS = 32_000;
 const TERMINAL_COMMAND_WAKE_MAX_CHARS = 8_000;
 const TERMINAL_COMMAND_KILL_GRACE_MS = 2_000;
+const TERMINAL_COMMAND_EXIT_DRAIN_MS = 1_000;
 const TRUNCATION_MARKER = "[Earlier output truncated]\n";
+// A deploy script often exits just before the restart it started, so a recent exit still counts.
+const RESTART_WAKE_AFTER_EXIT_MS = 15 * 60_000;
+const RESTART_WAKE_MAX_AGE_MS = 24 * 60 * 60_000;
+const RESTART_WAKES_FILE = "terminal-restart-wakes.json";
+
+interface RestartWakeEntry {
+  readonly taskId: string;
+  readonly threadId: ThreadId;
+  readonly title: string;
+  readonly armedAtMs: number;
+  readonly exitedAtMs?: number;
+  readonly exitCode?: number | null;
+}
+
+function restartWakeText(entry: RestartWakeEntry): string {
+  const state =
+    entry.exitedAtMs === undefined
+      ? "It was still running when T3 Code stopped, so it may have been cut short."
+      : `It exited${entry.exitCode === undefined || entry.exitCode === null ? "" : ` with code ${entry.exitCode}`} before T3 Code stopped.`;
+  return `T3 Code restarted after your command \`${entry.title}\` (task ${entry.taskId}). You asked to be woken after a restart. ${state} Check what it did, then continue where you left off.`;
+}
 
 export type TerminalRunMode = "foreground" | "background" | "background_with_timeout";
 
@@ -47,6 +72,8 @@ export interface TerminalCommandRunInput {
   readonly cwd?: string | undefined;
   readonly description?: string | undefined;
   readonly authorizedTurn?: { readonly runId: RunId; readonly cwd: string | null };
+  /** Wake the thread after T3 Code next starts, if it stops while or soon after this runs. */
+  readonly wakeAfterServerRestart?: boolean | undefined;
 }
 
 export interface TerminalCommandRunResult {
@@ -89,6 +116,7 @@ interface ActiveJob {
   cancelledByStop: boolean;
   backgrounded: boolean;
   readonly release: Deferred.Deferred<ReleaseReason>;
+  readonly wakeAfterServerRestart: boolean;
   /** A parent-only Stop kept it running; its result waits for the user's next prompt. */
   heldByStop: boolean;
   exitNote?: string;
@@ -244,6 +272,107 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
 
   const activeJobs = new Map<string, ActiveJob>();
 
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const restartWakesPath = Option.map(serverConfig, (config) =>
+    path.join(config.stateDir, RESTART_WAKES_FILE),
+  );
+  const restartWakesLock = yield* Semaphore.make(1);
+  const readRestartWakes = (file: string) =>
+    fs.readFileString(file).pipe(
+      Effect.map((text) => JSON.parse(text) as ReadonlyArray<RestartWakeEntry>),
+      Effect.orElseSucceed(() => [] as ReadonlyArray<RestartWakeEntry>),
+    );
+  const updateRestartWakes = (
+    update: (entries: ReadonlyArray<RestartWakeEntry>) => ReadonlyArray<RestartWakeEntry>,
+  ) =>
+    Option.match(restartWakesPath, {
+      onNone: () => Effect.void,
+      onSome: (file) =>
+        restartWakesLock
+          .withPermits(1)(
+            Effect.gen(function* () {
+              const next = update(yield* readRestartWakes(file));
+              if (next.length === 0) {
+                yield* fs.remove(file, { force: true });
+                return;
+              }
+              const temp = `${file}.${yield* random.uuidV4()}.tmp`;
+              yield* fs.writeFileString(temp, JSON.stringify(next));
+              yield* fs.rename(temp, file);
+            }),
+          )
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("TerminalCommandService restart wake write failed", { cause }),
+            ),
+          ),
+    });
+
+  // Runs after startup recovery, so the woken thread is no longer marked as running.
+  if (Option.isSome(restartWakesPath)) {
+    const file = restartWakesPath.value;
+    yield* forkParked(
+      Effect.gen(function* () {
+        const entries = yield* restartWakesLock.withPermits(1)(
+          Effect.gen(function* () {
+            const read = yield* readRestartWakes(file);
+            yield* fs.remove(file, { force: true }).pipe(Effect.ignore);
+            return read;
+          }),
+        );
+        const nowMs = yield* Clock.currentTimeMillis;
+        const due = entries.filter(
+          (entry) =>
+            nowMs - entry.armedAtMs <= RESTART_WAKE_MAX_AGE_MS &&
+            (entry.exitedAtMs === undefined ||
+              nowMs - entry.exitedAtMs <= RESTART_WAKE_AFTER_EXIT_MS),
+        );
+        // One wake per thread, about its latest flagged command.
+        const latest = new Map<ThreadId, RestartWakeEntry>();
+        for (const entry of due) {
+          const previous = latest.get(entry.threadId);
+          if (previous === undefined || previous.armedAtMs <= entry.armedAtMs) {
+            latest.set(entry.threadId, entry);
+          }
+        }
+        yield* Effect.forEach(
+          latest.values(),
+          (entry) => {
+            const text = restartWakeText(entry);
+            const suffix = `${entry.taskId}:${entry.armedAtMs}`;
+            return orchestrator
+              .dispatch({
+                type: "message.dispatch",
+                commandId: CommandId.make(`server:terminal-restart-wake:${suffix}`),
+                threadId: entry.threadId,
+                messageId: MessageId.make(`message:terminal-restart-wake:${suffix}`),
+                text,
+                notification: {
+                  source: { kind: "system" },
+                  outcome: "updated",
+                  summary: "T3 Code restarted and woke this thread",
+                  detail: text,
+                },
+                attachments: [],
+                dispatchMode: { type: "queue_after_active" },
+                createdBy: "agent",
+                creationSource: "server",
+              })
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("TerminalCommandService restart wake failed", {
+                    threadId: entry.threadId,
+                    cause,
+                  }),
+                ),
+              );
+          },
+          { discard: true },
+        );
+      }),
+    );
+  }
+
   const killJob = Effect.fn("TerminalCommandService.killJob")(function* (job: ActiveJob) {
     if (job.cancelledByStop) return;
     job.cancelledByStop = true;
@@ -326,7 +455,12 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
 
   yield* Scope.addFinalizer(
     serviceScope,
-    Effect.forEach([...activeJobs.values()], killJob, { discard: true }).pipe(Effect.ignore),
+    // A command flagged to wake after a restart is often the one restarting T3 Code; let it finish.
+    Effect.forEach(
+      [...activeJobs.values()].filter((job) => !job.wakeAfterServerRestart),
+      killJob,
+      { discard: true },
+    ).pipe(Effect.ignore),
   );
 
   const resolveRunTarget = Effect.fn("TerminalCommandService.resolveRunTarget")(function* (
@@ -546,9 +680,34 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
         cancelledByStop: false,
         backgrounded: input.mode !== "foreground",
         release: yield* Deferred.make<ReleaseReason>(),
+        wakeAfterServerRestart: input.wakeAfterServerRestart === true,
         heldByStop: false,
       };
       activeJobs.set(taskId, job);
+      if (job.wakeAfterServerRestart) {
+        const entry: RestartWakeEntry = {
+          taskId,
+          threadId: input.threadId,
+          title,
+          armedAtMs: startedAtMs,
+        };
+        yield* updateRestartWakes((entries) => [...entries, entry]);
+      }
+      const markRestartWakeExited = (exitCode: number | null) =>
+        !job.wakeAfterServerRestart
+          ? Effect.void
+          : Effect.flatMap(Clock.currentTimeMillis, (exitedAtMs) =>
+              updateRestartWakes((entries) =>
+                // A Stop from the user is not a restart; drop the wake.
+                job.cancelledByStop
+                  ? entries.filter((candidate) => candidate.taskId !== taskId)
+                  : entries.map((candidate) =>
+                      candidate.taskId === taskId
+                        ? { ...candidate, exitedAtMs, exitCode }
+                        : candidate,
+                    ),
+              ),
+            );
 
       child.stdout?.setEncoding("utf8");
       child.stdout?.on("data", (chunk: string) => outputBuffer.append(chunk));
@@ -560,6 +719,14 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
       });
       child.once("close", (exitCode, signal) => {
         Deferred.doneUnsafe(exitDeferred, Exit.succeed({ exitCode, signal }));
+      });
+      // Daemons the command leaves behind (build servers, watchers) inherit its stdout and keep
+      // "close" from firing, so the command counts as done shortly after the shell exits.
+      child.once("exit", (exitCode, signal) => {
+        setTimeout(
+          () => Deferred.doneUnsafe(exitDeferred, Exit.succeed({ exitCode, signal })),
+          TERMINAL_COMMAND_EXIT_DRAIN_MS,
+        ).unref();
       });
 
       const launchBackgroundMonitor = Effect.fn("TerminalCommandService.backgroundMonitor")(
@@ -603,6 +770,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
             }
           }
           activeJobs.delete(taskId);
+          yield* markRestartWakeExited(timedOut ? null : exitResult.exitCode);
 
           if (job.cancelledByStop) {
             yield* recordCommand({
@@ -726,6 +894,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
 
       if (foregroundOutcome.kind === "exited") {
         activeJobs.delete(taskId);
+        yield* markRestartWakeExited(foregroundOutcome.result.exitCode);
         const endedAtMs = yield* Clock.currentTimeMillis;
         const { output, truncated } = outputBuffer.snapshot(TERMINAL_COMMAND_RESULT_MAX_CHARS);
         const succeeded = !job.cancelledByStop && foregroundOutcome.result.exitCode === 0;
@@ -750,6 +919,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
 
       if (job.cancelledByStop) {
         activeJobs.delete(taskId);
+        yield* markRestartWakeExited(null);
         const { output, truncated } = outputBuffer.snapshot(TERMINAL_COMMAND_RESULT_MAX_CHARS);
         return {
           mode: "foreground",

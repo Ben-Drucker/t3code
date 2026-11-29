@@ -46,6 +46,10 @@ const TerminalRunInput = Schema.Struct({
     description: "Short label shown in T3 Code's timeline and background wait indicator.",
   }),
   toolSummary: Schema.optional(TrimmedNonEmptyString),
+  automatic_restart_convo_trigger_post_t3_pkill: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Set true when this command may stop or restart T3 Code (a deploy, an update, a pkill). After T3 Code next starts, it sends this thread a message so you continue, if T3 Code stopped while the command ran or within 15 minutes after it exited. T3 Code also leaves the command running when it shuts down.",
+  }),
 });
 
 const TerminalRunResult = Schema.Struct({
@@ -63,7 +67,7 @@ const TerminalRunResult = Schema.Struct({
 
 const TerminalRunTool = Tool.make("t3_terminal_run", {
   description:
-    "The shell tool (Bash) for this session: use it for every shell command. Runs in the T3 Code workspace. Supply a short description of what the command does. Modes: 'foreground' (default; 60s limit then moves to background), 'background' (returns taskId and wakes this thread on exit), or 'background_with_timeout' (background with timeoutSeconds).",
+    "The shell tool (Bash) for this session: use it for every shell command. Runs in the T3 Code workspace. Supply a short description of what the command does. Modes: 'foreground' (default; 60s limit then moves to background), 'background' (returns taskId and wakes this thread on exit), or 'background_with_timeout' (background with timeoutSeconds). Never swallow output: do not send it to /dev/null or through head/tail/grep alone. Pipe long output through `tee <log file>` (with `set -o pipefail`) and filter the log afterward.",
   parameters: TerminalRunInput,
   success: TerminalRunResult,
   failure: Schema.Union([McpCapabilityUnavailableError, OrchestratorMcpFailure]),

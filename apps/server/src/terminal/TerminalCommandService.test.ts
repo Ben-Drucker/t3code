@@ -18,7 +18,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Clock from "effect/Clock";
 import * as Stream from "effect/Stream";
+import * as Deferred from "effect/Deferred";
+import * as ServerConfig from "../config.ts";
+import { ServerActivation } from "../serverActivation.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
@@ -51,7 +55,11 @@ const awaitDomainEvent = <E extends OrchestrationV2DomainEvent>(
     ),
   );
 
-const makeTestLayer = (workspaceRoot: string, foregroundTimeoutMs = 50) => {
+const makeTestLayer = (
+  workspaceRoot: string,
+  foregroundTimeoutMs = 50,
+  restart?: { readonly stateDir: string; readonly activation: Effect.Effect<void> },
+) => {
   const databaseLayer = SqlitePersistence.layerMemory;
   const orchestratorHarness = ProviderReplayHarness.layerWithRegistry(
     { name: "terminal-command-service" },
@@ -83,6 +91,16 @@ const makeTestLayer = (workspaceRoot: string, foregroundTimeoutMs = 50) => {
       Layer.provide(orchestratorHarness),
       Layer.provide(projectLayer),
       Layer.provide(TurnStartNotes.layer),
+      Layer.provide(
+        restart === undefined
+          ? Layer.empty
+          : Layer.mergeAll(
+              Layer.mock(ServerConfig.ServerConfig)({
+                stateDir: restart.stateDir,
+              } as ServerConfig.ServerConfig["Service"]),
+              Layer.succeed(ServerActivation, restart.activation),
+            ),
+      ),
     ),
   ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 };
@@ -401,4 +419,114 @@ it.live(
         yield* terminal.interruptThread(threadId);
       }).pipe(Effect.scoped, Effect.provide(makeTestLayer(workspaceRoot, 60_000)));
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("wakes the thread when the shell exits but a leftover process holds its output", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { threadId } = yield* seedRunningThread("bg-leftover");
+      const result = yield* terminal.run({
+        threadId,
+        command: `${JSON.stringify(process.execPath)} -e "setTimeout(() => {}, 8000)" & echo started`,
+        mode: "background",
+      });
+      assert.equal(result.status, "running");
+      yield* awaitDomainEvent(
+        orchestrator,
+        (event): event is Extract<OrchestrationV2DomainEvent, { type: "turn-item.updated" }> =>
+          event.type === "turn-item.updated" &&
+          event.threadId === threadId &&
+          event.payload.type === "command_execution" &&
+          event.payload.status === "completed",
+      ).pipe(Effect.timeout("5 seconds"));
+    }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 50)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("records a flagged command's exit for the next startup", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    const stateDir = yield* fs.makeTempDirectoryScoped();
+    const wakesFile = `${stateDir}/terminal-restart-wakes.json`;
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const { threadId } = yield* seedRunningThread("restart-record");
+      const result = yield* terminal.run({
+        threadId,
+        command: "exit 3",
+        mode: "foreground",
+        description: "deploy",
+        wakeAfterServerRestart: true,
+      });
+      assert.equal(result.status, "failed");
+      const entries = JSON.parse(yield* fs.readFileString(wakesFile)) as ReadonlyArray<
+        Record<string, unknown>
+      >;
+      assert.lengthOf(entries, 1);
+      assert.equal(entries[0]?.["threadId"], threadId);
+      assert.equal(entries[0]?.["title"], "deploy");
+      assert.equal(entries[0]?.["exitCode"], 3);
+    }).pipe(
+      Effect.provide(makeTestLayer(workspaceRoot, 50, { stateDir, activation: Effect.never })),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("wakes threads with a recent flagged command after startup", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    const stateDir = yield* fs.makeTempDirectoryScoped();
+    const wakesFile = `${stateDir}/terminal-restart-wakes.json`;
+    const started = yield* Deferred.make<void>();
+    const now = yield* Clock.currentTimeMillis;
+    yield* fs.writeFileString(
+      wakesFile,
+      JSON.stringify([
+        {
+          taskId: "terminal:recent",
+          threadId: "thread-terminal-restart-recent",
+          title: "deploy",
+          armedAtMs: now - 60_000,
+          exitedAtMs: now - 30_000,
+          exitCode: 0,
+        },
+        {
+          taskId: "terminal:old",
+          threadId: "thread-terminal-restart-old",
+          title: "old deploy",
+          armedAtMs: now - 60 * 60_000,
+          exitedAtMs: now - 30 * 60_000,
+          exitCode: 0,
+        },
+      ]),
+    );
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const recent = yield* seedRunningThread("restart-recent");
+      const old = yield* seedRunningThread("restart-old");
+      yield* Deferred.succeed(started, undefined);
+      const wake = (yield* awaitDomainEvent(
+        orchestrator,
+        (event): event is Extract<OrchestrationV2DomainEvent, { type: "message.updated" }> =>
+          event.type === "message.updated" &&
+          event.threadId === recent.threadId &&
+          event.payload.creationSource === "server",
+      ).pipe(Effect.timeout("5 seconds"))).payload;
+      assert.include(wake?.text, "T3 Code restarted after your command `deploy`");
+      assert.include(wake?.text, "exited with code 0");
+      const oldRecords = yield* orchestrator.getThreadRecords(old.threadId, ["messages"]);
+      assert.isUndefined(oldRecords.messages.find((m) => m.creationSource === "server"));
+      assert.isFalse(yield* fs.exists(wakesFile));
+    }).pipe(
+      Effect.provide(
+        makeTestLayer(workspaceRoot, 50, { stateDir, activation: Deferred.await(started) }),
+      ),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
