@@ -2,6 +2,9 @@ import type { ProviderOptionDescriptor } from "@t3tools/contracts";
 import { getDescriptorStringValue } from "@t3tools/client-runtime/model-traits";
 import { createContext, useContext } from "react";
 import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
+import { msg } from "gt-react";
+
+import { m } from "../../i18n/messages";
 
 /** The thread's current context limit in tokens, so pickers can show what a choice leaves free. */
 const ComposerContextLimitContext = createContext<number | null>(null);
@@ -38,7 +41,7 @@ export function contextControlReadout(
   const limit = chosenLimit ?? currentLimit;
   if (descriptorId === "contextLimit")
     return optionId === "default" && limit
-      ? `Currently ${formatContextWindowTokens(limit)}`
+      ? m(msg("Currently {limit}", { limit: formatContextWindowTokens(limit) }))
       : undefined;
   if (descriptorId !== "compactBuffer" || !limit) return undefined;
   const free =
@@ -47,7 +50,14 @@ export function contextControlReadout(
       : Math.round((limit * Number(optionId)) / 100);
   if (!(free > 0)) return undefined;
   const percent = Math.round((free / limit) * 100);
-  const detail =
-    optionId === "default" ? ` (${formatContextWindowTokens(free)}, ${percent}% free)` : "";
-  return `Compacts at ~${formatContextWindowTokens(limit - free)}${detail}`;
+  const at = formatContextWindowTokens(limit - free);
+  return optionId === "default"
+    ? m(
+        msg("Compacts at ~{at} ({free}, {percent}% free)", {
+          at,
+          free: formatContextWindowTokens(free),
+          percent,
+        }),
+      )
+    : m(msg("Compacts at ~{at}", { at }));
 }

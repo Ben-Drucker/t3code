@@ -1,4 +1,5 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { conditionReached, findUsageWindow, paceGap } from "./usageStopWhen.ts";
@@ -11,7 +12,7 @@ const weekly = (usedPercent: number): ServerProviderUsageWindow => ({
   kind: "weekly",
   label: "Weekly",
   usedPercent,
-  resetsAt: new Date(now + 3.5 * DAY).toISOString(),
+  resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now + 3.5 * DAY)),
   windowDurationMins: 7 * 24 * 60,
 });
 
