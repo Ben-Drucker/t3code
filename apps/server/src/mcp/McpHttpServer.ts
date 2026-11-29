@@ -1518,10 +1518,7 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
-// Antigravity enables only the first tools a server lists once a session has many, so the
-// shell and messaging tools every thread depends on come first.
 export const layerTools = Layer.mergeAll(
-  layerMessageToolkit,
   layerPreviewToolkit,
   layerOrchestratorToolkit,
   layerThreadToolkit,
@@ -1540,6 +1537,7 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
+  layerMessageToolkit,
 );
 
 /** The tools `layerTools` registers, read from the same registry the /mcp endpoint serves. */

@@ -145,8 +145,8 @@ it.effect("only request_secret and send_to_user ask Claude Code to load them up 
       .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
       .map(({ tool }) => [tool.name, tool._meta]);
     expect(alwaysLoad).toEqual([
-      ["send_to_user", { "anthropic/alwaysLoad": true }],
       ["request_secret", { "anthropic/alwaysLoad": true }],
+      ["send_to_user", { "anthropic/alwaysLoad": true }],
     ]);
   }).pipe(Effect.provide(layerAdvertisedTools)),
 );
