@@ -1574,15 +1574,38 @@ const layerToolExposure = Layer.effect(
 const layerDeferredListing = McpServer.visibility(
   Effect.gen(function* () {
     const exposure = yield* McpToolExposure.McpToolExposure;
+    const server = yield* McpServer.McpServer;
     // Untraced: it runs once per tool on every list request.
     return Effect.fnUntraced(function* ({ method, target, headers }: McpServer.MiddlewareOptions) {
       if (method !== "tools/list") return true;
-      const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
-      const providerSessionId = Option.getOrUndefined(scope)?.thread?.providerSessionId;
-      if (headers[MCP_TOOL_EXPOSURE_HEADER] !== "deferred" || providerSessionId === undefined) {
-        return target !== McpToolExposure.TOOL_SEARCH;
+      const scope = Option.getOrUndefined(
+        yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
+      );
+      const providerSessionId = scope?.thread?.providerSessionId;
+      const deferred =
+        headers[MCP_TOOL_EXPOSURE_HEADER] === "deferred" && providerSessionId !== undefined;
+      const listed = (name: string) =>
+        deferred
+          ? exposure.isListed(providerSessionId, name)
+          : name !== McpToolExposure.TOOL_SEARCH;
+      // Once per list: what this session was offered, so a client that drops tools can be told apart.
+      if (target === server.tools[0]?.tool.name && scope?.thread !== undefined) {
+        const withheld = server.tools
+          .filter(({ tool, annotations }) => {
+            const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
+            const enabled =
+              enabledWhen === undefined || enabledWhen({ protocolVersion: "", capabilities: {} });
+            return !(enabled && listed(tool.name)) && tool.name !== McpToolExposure.TOOL_SEARCH;
+          })
+          .map(({ tool }) => tool.name);
+        yield* Effect.logInfo("MCP tools listed", {
+          threadId: scope.thread.threadId,
+          providerSessionId,
+          offered: server.tools.length - withheld.length - 1,
+          withheld,
+        });
       }
-      return exposure.isListed(providerSessionId, target);
+      return listed(target);
     });
   }),
   { global: true },
