@@ -234,6 +234,23 @@ sign_app() {
   echo "Signed with $identity"
 }
 
+# `open` can succeed while the launch is lost, such as when the quitting instance has not let go
+# yet, so confirm the app came up and try again.
+relaunch_app() {
+  local attempt waited
+  for attempt in 1 2 3; do
+    open "$APP" >/dev/null 2>&1 || true
+    waited=0
+    while [ "$waited" -lt 15 ]; do
+      app_running && return 0
+      sleep 1
+      waited=$((waited + 1))
+    done
+    echo "$APP_NAME did not start (attempt $attempt); retrying." >&2
+  done
+  echo "Could not relaunch $APP_NAME. Open it from /Applications." >&2
+}
+
 cmd_install() {
   local version dmg mount built built_version
   version="$(current_version)"
@@ -265,7 +282,7 @@ cmd_install() {
   sign_app
   hdiutil detach "$mount" -quiet >/dev/null 2>&1 || true
   trap - EXIT
-  open "$APP"
+  relaunch_app
   echo "Installed $version"
 }
 
