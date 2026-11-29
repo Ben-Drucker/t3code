@@ -1723,6 +1723,18 @@ const make = Effect.gen(function* () {
     if (records.thread.deletedAt !== null || providerThread?.providerSessionId == null) {
       return yield* unavailable();
     }
+    // T3's own background commands already hold the thread while they run; the provider's
+    // session never heard of them, so asking it would call a running command finished.
+    const ownCommands = new Set(
+      (providerThread.pendingBackgroundTasks ?? []).flatMap((task) =>
+        task.kind === "command" && task.taskId.startsWith("terminal:") ? [task.taskId] : [],
+      ),
+    );
+    const ownMatched = input.taskIds.filter((taskId) => ownCommands.has(taskId));
+    const providerTaskIds = input.taskIds.filter((taskId) => !ownCommands.has(taskId));
+    if (providerTaskIds.length === 0 && ownMatched.length > 0) {
+      return { matched: ownMatched, unmatched: [] };
+    }
     const runtime = yield* sessions
       .get(providerThread.providerSessionId)
       .pipe(Effect.mapError(unavailable));
@@ -1735,8 +1747,8 @@ const make = Effect.gen(function* () {
         reason: "unsupported",
       });
     }
-    const { matched } = yield* runtime.value
-      .awaitBackgroundTasks({ providerThread, taskIds: input.taskIds, awaited: input.awaited })
+    const { matched: providerMatched } = yield* runtime.value
+      .awaitBackgroundTasks({ providerThread, taskIds: providerTaskIds, awaited: input.awaited })
       .pipe(
         Effect.timeout("15 seconds"),
         Effect.mapError(
@@ -1748,6 +1760,7 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
+    const matched = [...ownMatched, ...providerMatched];
     if (input.awaited && matched.length === 0) {
       return yield* new ThreadManagementBackgroundWaitError({
         threadId: input.threadId,

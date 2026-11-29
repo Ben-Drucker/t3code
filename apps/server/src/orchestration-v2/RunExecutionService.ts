@@ -164,6 +164,11 @@ const processBoundToolCallTypes: ReadonlySet<OrchestrationV2TurnItem["type"]> = 
   "dynamic_tool",
 ]);
 
+// t3_terminal_run commands run in T3's server and outlive the provider process. Ending their
+// rows when that process exits would make TerminalCommandService kill them with no wake.
+const isT3TerminalCommand = (item: OrchestrationV2TurnItem) =>
+  item.type === "command_execution" && item.id.startsWith("item:terminal:");
+
 type OpenRunOwnedSubagentProjection = {
   readonly subagents: ReadonlyMap<NodeId, OrchestrationV2Subagent>;
   readonly turnItems: ReadonlyMap<NodeId, SubagentTurnItem>;
@@ -1607,7 +1612,8 @@ export const layer: Layer.Layer<
               });
               if (
                 event.turnItem.threadId === input.run.threadId &&
-                processBoundToolCallTypes.has(event.turnItem.type)
+                processBoundToolCallTypes.has(event.turnItem.type) &&
+                !isT3TerminalCommand(event.turnItem)
               ) {
                 if (isSettledTurnItemStatus(event.turnItem.status)) {
                   openRootToolCalls.delete(event.turnItem.id);

@@ -736,6 +736,7 @@ it.effect("waitForThread returns the cut run once its continuation is declined",
 
 it.effect.each([
   "live",
+  "t3-command",
   "no-match",
   "no-match-clear",
   "no-session",
@@ -763,7 +764,10 @@ it.effect.each([
         lastRunOrdinal: 1,
         handoffIds: [],
         forkedFrom: null,
-        pendingBackgroundTasks: [{ taskId: "tests", kind: "command" }],
+        pendingBackgroundTasks: [
+          { taskId: "tests", kind: "command" },
+          { taskId: "terminal:build", kind: "command" },
+        ],
         contextUsage: null,
         nativeMetadata: null,
         createdAt: now,
@@ -818,7 +822,12 @@ it.effect.each([
         return yield* service
           .awaitBackgroundTasks({
             threadId,
-            taskIds: state.startsWith("no-match") ? ["finished"] : ["tests", "finished"],
+            taskIds:
+              state === "t3-command"
+                ? ["terminal:build"]
+                : state.startsWith("no-match")
+                  ? ["finished"]
+                  : ["tests", "finished"],
             awaited: state !== "no-match-clear",
           })
           .pipe(Effect.result);
@@ -829,6 +838,10 @@ it.effect.each([
           success: { matched: ["tests"], unmatched: ["finished"] },
         });
         expect(calls).toEqual([{ providerThreadId, awaited: true }]);
+      } else if (state === "t3-command") {
+        // T3 runs these itself, so the provider is never asked about them.
+        expect(result).toMatchObject({ success: { matched: ["terminal:build"], unmatched: [] } });
+        expect(calls).toEqual([]);
       } else if (state === "no-match") {
         expect(result).toMatchObject({
           failure: { _tag: "ThreadManagementBackgroundWaitError", reason: "unmatched" },

@@ -3596,6 +3596,35 @@ it.effect("ends a running root command when the provider stream fails mid-turn",
   }),
 );
 
+it.effect("keeps a T3 terminal command running when the provider stream fails", () =>
+  Effect.gen(function* () {
+    const key = "stream-error-t3-terminal-command";
+    const ids = backgroundScenarioIds(key);
+    const terminalItemId = TurnItemId.make(`item:terminal:${key}`);
+    const { written } = yield* captureRootRunTermination({
+      key,
+      shouldFinalizeRun: () => Effect.succeed(true),
+      events: () =>
+        Stream.make(
+          backgroundTurnItemEvent(ids, "command_execution", "running", 1),
+          backgroundTurnItemEvent(ids, "command_execution", "running", 2, terminalItemId),
+        ).pipe(
+          Stream.concat(
+            Stream.fail(
+              new ProviderAdapter.ProviderAdapterEventStreamError({
+                driver,
+                providerSessionId: ProviderSessionId.make(`session:${key}`),
+                cause: "provider process exited",
+              }),
+            ),
+          ),
+        ),
+    });
+    assert.isDefined(written.find((item) => item.id === ids.itemId && item.status !== "running"));
+    assert.isUndefined(written.find((item) => item.id === terminalItemId));
+  }),
+);
+
 it.effect("fails the run when a released session's interrupt exits interrupted", () =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
