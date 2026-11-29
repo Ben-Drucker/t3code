@@ -737,6 +737,7 @@ it.effect("waitForThread returns the cut run once its continuation is declined",
 it.effect.each([
   "live",
   "t3-command",
+  "t3-command-late",
   "no-match",
   "no-match-clear",
   "no-session",
@@ -774,6 +775,7 @@ it.effect.each([
         updatedAt: now,
       };
       const calls: Array<{ providerThreadId: ProviderThreadId; awaited: boolean }> = [];
+      let reads = 0;
       const runtime = {
         driver,
         providerSessionId,
@@ -799,14 +801,22 @@ it.effect.each([
           Layer.mergeAll(
             Layer.mock(Orchestrator.OrchestratorV2)({
               getThreadRecords: () =>
-                Effect.succeed({
-                  thread: {
-                    id: threadId,
-                    deletedAt: null,
-                    activeProviderThreadId: providerThreadId,
-                  },
-                  providerThreads: [providerThread],
-                } as unknown as OrchestrationV2ThreadProjection),
+                Effect.sync(() => {
+                  reads++;
+                  return {
+                    thread: {
+                      id: threadId,
+                      deletedAt: null,
+                      activeProviderThreadId: providerThreadId,
+                    },
+                    // The late command reaches the thread after the agent already asked.
+                    providerThreads: [
+                      state === "t3-command-late" && reads === 1
+                        ? { ...providerThread, pendingBackgroundTasks: [] }
+                        : providerThread,
+                    ],
+                  } as unknown as OrchestrationV2ThreadProjection;
+                }),
             }),
             Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
               get: () =>
@@ -819,18 +829,19 @@ it.effect.each([
       );
       const result = yield* Effect.gen(function* () {
         const service = yield* ThreadManagementService.ThreadManagementService;
-        return yield* service
+        const waiting = yield* service
           .awaitBackgroundTasks({
             threadId,
-            taskIds:
-              state === "t3-command"
-                ? ["terminal:build"]
-                : state.startsWith("no-match")
-                  ? ["finished"]
-                  : ["tests", "finished"],
+            taskIds: state.startsWith("t3-command")
+              ? ["terminal:build"]
+              : state.startsWith("no-match")
+                ? ["finished"]
+                : ["tests", "finished"],
             awaited: state !== "no-match-clear",
           })
-          .pipe(Effect.result);
+          .pipe(Effect.result, Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(waiting);
       }).pipe(Effect.provide(Layer.merge(layerTest, ThreadCommandExecutor.layer)));
 
       if (state === "live") {
@@ -838,7 +849,7 @@ it.effect.each([
           success: { matched: ["tests"], unmatched: ["finished"] },
         });
         expect(calls).toEqual([{ providerThreadId, awaited: true }]);
-      } else if (state === "t3-command") {
+      } else if (state === "t3-command" || state === "t3-command-late") {
         // T3 runs these itself, so the provider is never asked about them.
         expect(result).toMatchObject({ success: { matched: ["terminal:build"], unmatched: [] } });
         expect(calls).toEqual([]);

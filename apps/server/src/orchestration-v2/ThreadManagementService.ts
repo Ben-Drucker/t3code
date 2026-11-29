@@ -1712,32 +1712,45 @@ const make = Effect.gen(function* () {
         reason: "unavailable",
         ...(cause === undefined ? {} : { cause }),
       });
-    const records = yield* orchestrator
-      .getThreadRecords(input.threadId, ["providerThreads"])
-      .pipe(Effect.mapError(unavailable));
-    const providerThread = records.providerThreads.find(
-      (candidate) =>
-        candidate.id === records.thread.activeProviderThreadId &&
-        candidate.appThreadId === input.threadId,
-    );
-    if (records.thread.deletedAt !== null || providerThread?.providerSessionId == null) {
-      return yield* unavailable();
+    const read = Effect.fnUntraced(function* () {
+      const records = yield* orchestrator
+        .getThreadRecords(input.threadId, ["providerThreads"])
+        .pipe(Effect.mapError(unavailable));
+      const providerThread = records.providerThreads.find(
+        (candidate) =>
+          candidate.id === records.thread.activeProviderThreadId &&
+          candidate.appThreadId === input.threadId,
+      );
+      if (records.thread.deletedAt !== null || providerThread?.providerSessionId == null) {
+        return yield* unavailable();
+      }
+      // T3's own background commands already hold the thread while they run; the provider's
+      // session never heard of them, so asking it would call a running command finished.
+      const ownCommands = new Set(
+        (providerThread.pendingBackgroundTasks ?? []).flatMap((task) =>
+          task.kind === "command" && task.taskId.startsWith("terminal:") ? [task.taskId] : [],
+        ),
+      );
+      return { providerThread, providerSessionId: providerThread.providerSessionId, ownCommands };
+    });
+    let { providerThread, providerSessionId, ownCommands } = yield* read();
+    // An agent can ask right after starting a command, before the thread lists it.
+    for (
+      let attempt = 0;
+      attempt < 10 &&
+      input.awaited &&
+      input.taskIds.some((taskId) => taskId.startsWith("terminal:") && !ownCommands.has(taskId));
+      attempt++
+    ) {
+      yield* Effect.sleep("200 millis");
+      ({ providerThread, providerSessionId, ownCommands } = yield* read());
     }
-    // T3's own background commands already hold the thread while they run; the provider's
-    // session never heard of them, so asking it would call a running command finished.
-    const ownCommands = new Set(
-      (providerThread.pendingBackgroundTasks ?? []).flatMap((task) =>
-        task.kind === "command" && task.taskId.startsWith("terminal:") ? [task.taskId] : [],
-      ),
-    );
     const ownMatched = input.taskIds.filter((taskId) => ownCommands.has(taskId));
     const providerTaskIds = input.taskIds.filter((taskId) => !ownCommands.has(taskId));
     if (providerTaskIds.length === 0 && ownMatched.length > 0) {
       return { matched: ownMatched, unmatched: [] };
     }
-    const runtime = yield* sessions
-      .get(providerThread.providerSessionId)
-      .pipe(Effect.mapError(unavailable));
+    const runtime = yield* sessions.get(providerSessionId).pipe(Effect.mapError(unavailable));
     if (Option.isNone(runtime)) {
       return yield* unavailable();
     }
