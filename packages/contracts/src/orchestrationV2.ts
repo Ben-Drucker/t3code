@@ -2038,6 +2038,8 @@ export const OrchestrationV2TurnItem = Schema.Union([
     message: Schema.String,
     /** The Stop left subagents and the thread's terminal commands running. */
     parentOnly: Schema.optionalKey(Schema.Boolean),
+    /** The Stop was to deliver unread steers now: they start the next turn instead of dropping. */
+    deliverSteers: Schema.optionalKey(Schema.Boolean),
     /** Set when the provider did not confirm the stop in time; clients then offer Force stop. */
     unresponsiveAt: Schema.optionalKey(Schema.DateTimeUtc),
   }),
@@ -2946,6 +2948,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     type: Schema.Literal("run_interrupt_request"),
     message: Schema.String,
     parentOnly: Schema.optionalKey(Schema.Boolean),
+    deliverSteers: Schema.optionalKey(Schema.Boolean),
     unresponsiveAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
   }),
   Schema.Struct({
@@ -3722,6 +3725,8 @@ export const OrchestrationV2Command = Schema.Union([
     reason: Schema.optional(Schema.String),
     holdQueue: Schema.optional(Schema.Boolean),
     parentOnly: Schema.optional(Schema.Boolean),
+    /** Stop the response so unread steers start the next turn now. */
+    deliverSteers: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("queued-message.promote-to-steer"),

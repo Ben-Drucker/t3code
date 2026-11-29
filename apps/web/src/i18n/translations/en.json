@@ -4525,6 +4525,7 @@
   "0647cef26e3b1fa5": "The snapshot is too large to copy.",
   "c036ab3d20c54b5b": "You",
   "6b2294cfd43aee15": "{name} (guest)",
+  "933831ab72ac70c4": "Stop the current response so the agent reads this steer now",
   "d1d1fed744318218": "Steer · waiting to be read",
   "75948010e112a8f4": "Steer",
   "1ccc41732907ca74": "Waiting for the agent to read this. It reads steers between steps, after a running command finishes.",
@@ -4540,6 +4541,7 @@
       "v": "v"
     }
   ],
+  "8361bd53742b538c": "Deliver now",
   "31c5a7eb89641aba": "Edit from here",
   "918cd5477d0c0e9b": "Show full message",
   "513b0929ca7dde1b": "Tool input\n{input}",

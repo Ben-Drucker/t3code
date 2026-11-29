@@ -411,6 +411,20 @@ export const layer: Layer.Layer<
               }),
               Effect.catchCause(() => Effect.undefined),
             ),
+        runInterruptDeliversSteers: () =>
+          projectionStore
+            .getThreadRecords(input.threadId, ["turnItems"], {
+              turnItemTypes: ["run_interrupt_request"],
+              turnItemRunIds: [input.runId],
+            })
+            .pipe(
+              Effect.map(({ turnItems }) =>
+                turnItems.some(
+                  (item) => item.type === "run_interrupt_request" && item.deliverSteers === true,
+                ),
+              ),
+              Effect.catchCause(() => Effect.succeed(false)),
+            ),
       };
     };
 
@@ -2352,6 +2366,7 @@ export const layer: Layer.Layer<
         shouldFinalizeRun: runControls.shouldFinalizeRun,
         hasUnpairedRunInterruptRequest: runControls.hasUnpairedRunInterruptRequest,
         loadRunInterruptReason: runControls.loadRunInterruptReason,
+        runInterruptDeliversSteers: runControls.runInterruptDeliversSteers,
         hasWorkspaceMoved: runControls.hasWorkspaceMoved,
         loadDroppedInlineHandoffs: () =>
           inlineDeliveryLock.withPermits(1)(

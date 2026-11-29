@@ -218,6 +218,8 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
 
 export interface InterruptThreadTurnInput extends ThreadCommandInput {
   readonly parentOnly?: boolean;
+  /** Stop only the response, so the thread's unread steers start the next turn now. */
+  readonly deliverSteers?: boolean;
   readonly runId?: RunId;
   readonly subagentId?: NodeId;
   readonly turnId?: string;
@@ -957,7 +959,11 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
     threadId === input.threadId ? (input.runId ?? (input.turnId as RunId | undefined)) : undefined;
   if (runId === undefined) {
     const config = yield* getInitialServerConfig();
-    if (config.environment.capabilities.threadStop === true && !input.parentOnly) {
+    if (
+      config.environment.capabilities.threadStop === true &&
+      !input.parentOnly &&
+      !input.deliverSteers
+    ) {
       // A paginated projection can omit commands still running from earlier turns.
       return yield* dispatch({
         type: "thread.stop",
@@ -1012,8 +1018,9 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
     commandId: yield* allocateCommandId(input),
     threadId,
     runId,
-    holdQueue: true,
-    ...(input.parentOnly ? { parentOnly: true } : {}),
+    ...(input.deliverSteers
+      ? { parentOnly: true, deliverSteers: true }
+      : { holdQueue: true, ...(input.parentOnly ? { parentOnly: true } : {}) }),
   });
 });
 

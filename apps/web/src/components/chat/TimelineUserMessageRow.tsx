@@ -58,6 +58,8 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
@@ -1136,6 +1138,42 @@ const ACTIONS_REVEAL_CLASS_NAME =
   "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100";
 
 function UserMessageIntentMarker({
+  intent,
+  unread,
+}: {
+  readonly intent: "steer" | "promoted_queued_to_steer";
+  readonly unread: boolean;
+}) {
+  const gt = useGT();
+  const ctx = use(TimelineRowCtx);
+  const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
+    reportFailure: false,
+  });
+  const threadId = ctx.threadRef?.threadId;
+  const deliverNow =
+    unread && threadId !== undefined ? (
+      <InlineButton
+        onClick={() =>
+          void interruptTurn({
+            environmentId: ctx.activeThreadEnvironmentId,
+            input: { threadId, deliverSteers: true },
+          })
+        }
+        tone="muted"
+        title={gt("Stop the current response so the agent reads this steer now")}
+      >
+        <T>Deliver now</T>
+      </InlineButton>
+    ) : null;
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <UserMessageIntentLabel intent={intent} unread={unread} />
+      {deliverNow}
+    </div>
+  );
+}
+
+function UserMessageIntentLabel({
   intent,
   unread,
 }: {

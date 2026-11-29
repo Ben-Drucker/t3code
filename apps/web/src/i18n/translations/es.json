@@ -4523,6 +4523,7 @@
   "0647cef26e3b1fa5": "La instantánea es demasiado grande para copiarla.",
   "c036ab3d20c54b5b": "Tú",
   "6b2294cfd43aee15": "{name} (invitado)",
+  "933831ab72ac70c4": "Detener la respuesta actual para que el agente lea esta redirección ahora",
   "d1d1fed744318218": "Redirección · esperando a que se lea",
   "75948010e112a8f4": "Redirección",
   "1ccc41732907ca74": "Esperando a que el agente lea esto. Lee las redirecciones entre pasos, cuando termina un comando en ejecución.",
@@ -4538,6 +4539,7 @@
       "v": "v"
     }
   ],
+  "8361bd53742b538c": "Entregar ahora",
   "31c5a7eb89641aba": "Editar desde aquí",
   "918cd5477d0c0e9b": "Mostrar el mensaje completo",
   "513b0929ca7dde1b": "Entrada de la herramienta\n{input}",

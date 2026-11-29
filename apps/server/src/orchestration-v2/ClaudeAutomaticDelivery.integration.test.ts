@@ -1054,6 +1054,7 @@ it.effect.each([
   "the Claude process exits",
   "the server restarts",
   "Claude cancels it and the user stops",
+  "the user delivers it now",
 ] as const)("handles an unread steer when %s", (outcome) =>
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("claude-unread-steer");
@@ -1322,6 +1323,35 @@ it.effect.each([
           [MessageId.make("before"), true],
           [MessageId.make("after"), true],
         ]);
+        return;
+      }
+
+      if (outcome === "the user delivers it now") {
+        const requeued = yield* watch(
+          (event) => event.type === "run.updated" && event.payload.userMessageId === steerId,
+        );
+        yield* orchestrator.dispatch({
+          type: "run.interrupt",
+          commandId: CommandId.make("deliver-now"),
+          threadId,
+          runId: parent.id,
+          parentOnly: true,
+          deliverSteers: true,
+        });
+        yield* worker.drain();
+        yield* Fiber.join(requeued);
+        yield* worker.drain();
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.notEqual(
+          after.turnItems.find((item) => item.type === "user_message" && item.messageId === steerId)
+            ?.status,
+          "cancelled",
+        );
+        assert.isFalse(
+          after.turnItems.some(
+            (item) => item.type === "system_notice" && item.message?.includes("Message steer"),
+          ),
+        );
         return;
       }
 

@@ -667,6 +667,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
+  /** A "Deliver now" Stop resends its unread steers, so the adapter's drop and notice are skipped. */
+  readonly runInterruptDeliversSteers?: () => Effect.Effect<boolean, never>;
   readonly hasWorkspaceMoved?: () => Effect.Effect<boolean, never>;
   /** Restores inline context handoffs if the provider drops this turn's prompt before persisting it. */
   readonly loadDroppedInlineHandoffs?: () => Effect.Effect<
@@ -2049,6 +2051,17 @@ export const layer: Layer.Layer<
               event.type === "idle_flush"
                 ? flushIdleAssistantText(event.at)
                 : Effect.gen(function* () {
+                    if (
+                      ((event.type === "turn_item.updated" &&
+                        event.turnItem.type === "system_notice" &&
+                        event.turnItem.nativeItemRef?.nativeId?.startsWith("unread-steer:") ===
+                          true) ||
+                        (event.type === "steer.updated" && event.status === "cancelled")) &&
+                      input.runInterruptDeliversSteers !== undefined &&
+                      (yield* input.runInterruptDeliversSteers())
+                    ) {
+                      return;
+                    }
                     yield* ingestEvent(yield* routeEvent(event));
                   }),
             Effect.gen(function* () {

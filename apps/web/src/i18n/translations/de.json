@@ -4526,6 +4526,7 @@
   "0647cef26e3b1fa5": "Der Snapshot ist zu groß zum Kopieren.",
   "c036ab3d20c54b5b": "Du",
   "6b2294cfd43aee15": "{name} (Gast)",
+  "933831ab72ac70c4": "Die aktuelle Antwort stoppen, damit der Agent diese Umlenkung jetzt liest",
   "d1d1fed744318218": "Umlenkung · wartet darauf, gelesen zu werden",
   "75948010e112a8f4": "Umlenkung",
   "1ccc41732907ca74": "Wartet darauf, dass der Agent dies liest. Er liest Umlenkungen zwischen Schritten, nachdem ein laufender Befehl beendet ist.",
@@ -4541,6 +4542,7 @@
     },
     " herunterladen"
   ],
+  "8361bd53742b538c": "Jetzt zustellen",
   "31c5a7eb89641aba": "Ab hier bearbeiten",
   "918cd5477d0c0e9b": "Vollständige Nachricht anzeigen",
   "513b0929ca7dde1b": "Tool-Eingabe\n{input}",

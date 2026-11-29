@@ -3571,6 +3571,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     (effect) => Effect.ignore(effect),
   );
 
+  const stopDeliversSteers = (threadId: ThreadId, runId: RunId) =>
+    projectionStore
+      .getThreadRecords(threadId, ["turnItems"], {
+        turnItemTypes: ["run_interrupt_request"],
+        turnItemRunIds: [runId],
+      })
+      .pipe(
+        Effect.map(({ turnItems }) =>
+          turnItems.some(
+            (item) =>
+              item.runId === runId &&
+              item.type === "run_interrupt_request" &&
+              item.deliverSteers === true,
+          ),
+        ),
+      );
+
   const requeueUnreadSteers = Effect.fn("Orchestrator.requeueUnreadSteers")(function* (
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
@@ -3607,7 +3624,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         continue;
       }
       // Stop drops a steer it reached; say so, as the adapter does for steers it still held.
-      if (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)) {
+      // A "Deliver now" Stop exists to send its steers, so they requeue like an ended turn's.
+      if (
+        (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)) &&
+        !(yield* stopDeliversSteers(threadId, run.id))
+      ) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
           {
@@ -7337,7 +7358,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
-        (yield* stopReachedRun(command, command.threadId, source.id))
+        ((yield* stopReachedRun(command, command.threadId, source.id)) &&
+          !(yield* stopDeliversSteers(command.threadId, source.id).pipe(mapDispatchError(command))))
       ) {
         yield* emit(
           events,
@@ -13772,6 +13794,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(command.type === "run.interrupt" && command.parentOnly === true
           ? { parentOnly: true }
           : {}),
+        ...(command.type === "run.interrupt" && command.deliverSteers === true
+          ? { deliverSteers: true }
+          : {}),
       },
     });
   });
@@ -14358,6 +14383,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       type: "run_interrupt_request",
       message: command.reason ?? RunExecutionService.USER_STOP_REASON,
       ...(command.parentOnly === true ? { parentOnly: true } : {}),
+      ...(command.deliverSteers === true ? { deliverSteers: true } : {}),
     };
 
     const otherProviderInterrupts: Array<PendingOrchestrationEffectV2> = [];

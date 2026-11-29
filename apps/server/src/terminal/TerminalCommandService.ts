@@ -7,7 +7,7 @@ import {
   NodeId,
   OrchestratorMcpFailure,
   type RunId,
-  type ThreadId,
+  ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -23,6 +23,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -45,14 +46,18 @@ const RESTART_WAKE_AFTER_EXIT_MS = 15 * 60_000;
 const RESTART_WAKE_MAX_AGE_MS = 24 * 60 * 60_000;
 const RESTART_WAKES_FILE = "terminal-restart-wakes.json";
 
-interface RestartWakeEntry {
-  readonly taskId: string;
-  readonly threadId: ThreadId;
-  readonly title: string;
-  readonly armedAtMs: number;
-  readonly exitedAtMs?: number;
-  readonly exitCode?: number | null;
-}
+const RestartWakeEntry = Schema.Struct({
+  taskId: Schema.String,
+  threadId: ThreadId,
+  title: Schema.String,
+  armedAtMs: Schema.Number,
+  exitedAtMs: Schema.optionalKey(Schema.Number),
+  exitCode: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+});
+type RestartWakeEntry = typeof RestartWakeEntry.Type;
+const RestartWakesJson = Schema.fromJsonString(Schema.Array(RestartWakeEntry));
+const decodeRestartWakes = Schema.decodeEffect(RestartWakesJson);
+const encodeRestartWakes = Schema.encodeEffect(RestartWakesJson);
 
 function restartWakeText(entry: RestartWakeEntry): string {
   const state =
@@ -279,8 +284,8 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
   const restartWakesLock = yield* Semaphore.make(1);
   const readRestartWakes = (file: string) =>
     fs.readFileString(file).pipe(
-      Effect.map((text) => JSON.parse(text) as ReadonlyArray<RestartWakeEntry>),
-      Effect.orElseSucceed(() => [] as ReadonlyArray<RestartWakeEntry>),
+      Effect.flatMap(decodeRestartWakes),
+      Effect.orElseSucceed((): ReadonlyArray<RestartWakeEntry> => []),
     );
   const updateRestartWakes = (
     update: (entries: ReadonlyArray<RestartWakeEntry>) => ReadonlyArray<RestartWakeEntry>,
@@ -297,7 +302,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
                 return;
               }
               const temp = `${file}.${yield* random.uuidV4()}.tmp`;
-              yield* fs.writeFileString(temp, JSON.stringify(next));
+              yield* fs.writeFileString(temp, yield* encodeRestartWakes(next));
               yield* fs.rename(temp, file);
             }),
           )
@@ -722,12 +727,18 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
       });
       // Daemons the command leaves behind (build servers, watchers) inherit its stdout and keep
       // "close" from firing, so the command counts as done shortly after the shell exits.
+      const shellExited = yield* Deferred.make<{
+        readonly exitCode: number | null;
+        readonly signal: string | null;
+      }>();
       child.once("exit", (exitCode, signal) => {
-        setTimeout(
-          () => Deferred.doneUnsafe(exitDeferred, Exit.succeed({ exitCode, signal })),
-          TERMINAL_COMMAND_EXIT_DRAIN_MS,
-        ).unref();
+        Deferred.doneUnsafe(shellExited, Exit.succeed({ exitCode, signal }));
       });
+      yield* Deferred.await(shellExited).pipe(
+        Effect.delay(Duration.millis(TERMINAL_COMMAND_EXIT_DRAIN_MS)),
+        Effect.flatMap((result) => Deferred.succeed(exitDeferred, result)),
+        Effect.forkIn(serviceScope),
+      );
 
       const launchBackgroundMonitor = Effect.fn("TerminalCommandService.backgroundMonitor")(
         function* (timeoutSeconds: number | undefined) {

@@ -4524,6 +4524,7 @@
   "0647cef26e3b1fa5": "L’instantané est trop volumineux pour être copié.",
   "c036ab3d20c54b5b": "Vous",
   "6b2294cfd43aee15": "{name} (invité)",
+  "933831ab72ac70c4": "Arrêter la réponse en cours pour que l'agent lise cette réorientation maintenant",
   "d1d1fed744318218": "Réorientation · en attente de lecture",
   "75948010e112a8f4": "Réorientation",
   "1ccc41732907ca74": "En attente de lecture par l’agent. Il lit les réorientations entre deux étapes, une fois la commande en cours terminée.",
@@ -4539,6 +4540,7 @@
       "v": "v"
     }
   ],
+  "8361bd53742b538c": "Livrer maintenant",
   "31c5a7eb89641aba": "Modifier à partir d’ici",
   "918cd5477d0c0e9b": "Afficher le message complet",
   "513b0929ca7dde1b": "Entrée de l’outil\n{input}",
