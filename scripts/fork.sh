@@ -234,19 +234,26 @@ sign_app() {
   echo "Signed with $identity"
 }
 
-# `open` can succeed while the launch is lost, such as when the quitting instance has not let go
-# yet, so confirm the app came up and try again.
+# `open` hands the caller's environment to the app. A deploy started from a T3 terminal carries
+# ELECTRON_RUN_AS_NODE, which makes the new app start as plain Node and exit at once, so drop
+# T3's own variables. A launch can also be lost while the quitting instance lets go, so confirm
+# the app came up and is still up a few seconds later.
 relaunch_app() {
   local attempt waited
   for attempt in 1 2 3; do
-    open "$APP" >/dev/null 2>&1 || true
+    env -u ELECTRON_RUN_AS_NODE -u __CFBundleIdentifier -u T3CODE_THREAD_ID \
+      -u T3CODE_DESKTOP_HOST_SCOPE -u T3CODE_CLI_PATH open "$APP" >/dev/null 2>&1 || true
     waited=0
     while [ "$waited" -lt 15 ]; do
-      app_running && return 0
+      if app_running; then
+        sleep 5
+        app_running && return 0
+        break
+      fi
       sleep 1
       waited=$((waited + 1))
     done
-    echo "$APP_NAME did not start (attempt $attempt); retrying." >&2
+    echo "$APP_NAME did not stay running (attempt $attempt); retrying." >&2
   done
   echo "Could not relaunch $APP_NAME. Open it from /Applications." >&2
 }
