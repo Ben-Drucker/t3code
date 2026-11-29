@@ -41,7 +41,11 @@ export type PiToolChoice = typeof PiToolChoice.Type;
 export const PiToolChoices = Schema.Record(Schema.String, PiToolChoice);
 export type PiToolChoices = typeof PiToolChoices.Type;
 
-export const PiToolsInput = Schema.Struct({ threadId: ThreadId });
+/** `driver` picks whose picker this is; without it, Pi's. */
+export const PiToolsInput = Schema.Struct({
+  threadId: ThreadId,
+  driver: Schema.optionalKey(ProviderDriverKind),
+});
 export type PiToolsInput = typeof PiToolsInput.Type;
 
 export const PiTool = Schema.Struct({
@@ -65,6 +69,7 @@ export type PiToolsSnapshot = typeof PiToolsSnapshot.Type;
 
 export const PiToolsSetChoicesInput = Schema.Struct({
   threadId: ThreadId,
+  driver: Schema.optionalKey(ProviderDriverKind),
   choices: PiToolChoices,
 });
 export type PiToolsSetChoicesInput = typeof PiToolsSetChoicesInput.Type;

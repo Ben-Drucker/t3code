@@ -1,6 +1,7 @@
 import type {
   EnvironmentId,
   ModelSelection,
+  ProviderDriverKind,
   ProviderInstanceId,
   ProviderOptionSelection,
   RuntimeMode,
@@ -214,7 +215,11 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   contextBreakdown: ContextBreakdown | null;
   reserveContextWindowMeter: boolean;
   /** Set for a Pi thread, which can choose its deferred tools. */
-  piToolsTarget: { environmentId: EnvironmentId; threadId: ThreadId } | null;
+  piToolsTarget: {
+    environmentId: EnvironmentId;
+    threadId: ThreadId;
+    driver: ProviderDriverKind;
+  } | null;
   activeThreadModelDisplayName: string | null;
   compactDisabled: boolean;
   compactDisabledReason?: string | null | undefined;
@@ -295,6 +300,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         <PiToolsMenu
           environmentId={props.piToolsTarget.environmentId}
           threadId={props.piToolsTarget.threadId}
+          driver={props.piToolsTarget.driver}
         />
       ) : null}
       <ComposerPrimaryActions

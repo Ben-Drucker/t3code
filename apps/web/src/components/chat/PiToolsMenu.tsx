@@ -1,4 +1,9 @@
-import type { EnvironmentId, PiToolChoices, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  PiToolChoices,
+  ProviderDriverKind,
+  ThreadId,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, WrenchIcon } from "lucide-react";
 import { memo, useState } from "react";
@@ -23,14 +28,18 @@ import {
   type PiToolNode,
 } from "./PiToolsMenu.logic";
 
-/** Chooses which of a Pi thread's tools load up front and which wait for tool_search. */
+/** Chooses which of a thread's tools load up front and which wait for tool_search (Pi, Antigravity). */
 export const PiToolsMenu = memo(function PiToolsMenu(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
+  driver: ProviderDriverKind;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const label = gt("Pi tools: loaded up front or deferred");
+  const label =
+    props.driver === "pi"
+      ? gt("Pi tools: loaded up front or deferred")
+      : gt("Tools: loaded up front or deferred");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -54,23 +63,31 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
       </Tooltip>
       <PopoverPopup side="top" align="end" width="lg" padding="none">
         {open ? (
-          <PiToolsPanel environmentId={props.environmentId} threadId={props.threadId} />
+          <PiToolsPanel
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            driver={props.driver}
+          />
         ) : null}
       </PopoverPopup>
     </Popover>
   );
 });
 
-function PiToolsPanel(props: { environmentId: EnvironmentId; threadId: ThreadId }) {
+function PiToolsPanel(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  driver: ProviderDriverKind;
+}) {
   const gt = useGT();
   const query = useEnvironmentQuery(
     composerToolsEnvironment.piTools({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId },
+      input: { threadId: props.threadId, driver: props.driver },
     }),
   );
   const save = useAtomCommand(composerToolsEnvironment.setPiToolChoices, {
-    label: gt("Save Pi tool choices"),
+    label: gt("Save tool choices"),
   });
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
@@ -81,10 +98,11 @@ function PiToolsPanel(props: { environmentId: EnvironmentId; threadId: ThreadId 
 
   const change = (next: PiToolChoices) => {
     setEdited(next);
+    // Refetch once saved: the cached answer would show the old boxes the next time this opens.
     void save({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId, choices: next },
-    });
+      input: { threadId: props.threadId, driver: props.driver, choices: next },
+    }).then(() => query.refresh());
   };
   const toggleFolder = (id: string) =>
     setExpanded((current) => {

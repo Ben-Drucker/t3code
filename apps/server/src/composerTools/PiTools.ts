@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 import type { ComposerTools } from "./ComposerTools.ts";
-import { DIRECT_TOOLS } from "../mcp/McpToolExposure.ts";
+import { DIRECT_TOOLS, TOOL_SEARCH } from "../mcp/McpToolExposure.ts";
+import * as AntigravityToolChoices from "./AntigravityToolChoices.ts";
 
 const ToolsFile = Schema.fromJsonString(Schema.Struct({ tools: PiToolsSnapshot.fields.tools }));
 const ChoicesFile = Schema.fromJsonString(PiToolChoices);
@@ -35,6 +36,18 @@ export const get = Effect.fn("PiTools.get")(function* (
   input: PiToolsInput,
   t3Tools: ComposerTools["Service"]["t3Tools"],
 ) {
+  if (input.driver === AntigravityToolChoices.ANTIGRAVITY_DRIVER) {
+    const choices = yield* AntigravityToolChoices.choicesFor(input.threadId);
+    const tools = t3Tools
+      .filter((tool) => tool.name !== TOOL_SEARCH)
+      .map((tool) => ({
+        name: AntigravityToolChoices.choiceKey(tool.name),
+        description: tool.description?.split("\n")[0] ?? null,
+        loaded: !AntigravityToolChoices.deferredByDefault(tool.name),
+        deferrable: !DIRECT_TOOLS.has(tool.name),
+      }));
+    return { tools, choices, started: false };
+  }
   const config = yield* ServerConfig.ServerConfig;
   const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);
   const report = yield* readDecoded(files.tools, decodeTools);
@@ -59,6 +72,9 @@ export const get = Effect.fn("PiTools.get")(function* (
 export const setChoices = Effect.fn("PiTools.setChoices")(function* (
   input: PiToolsSetChoicesInput,
 ) {
+  if (input.driver === AntigravityToolChoices.ANTIGRAVITY_DRIVER) {
+    return yield* AntigravityToolChoices.saveChoices(input.threadId, input.choices);
+  }
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);

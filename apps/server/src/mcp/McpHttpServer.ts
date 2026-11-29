@@ -32,6 +32,7 @@ import {
 import packageJson from "../../package.json" with { type: "json" };
 import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
+import * as AntigravityToolChoices from "../composerTools/AntigravityToolChoices.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
@@ -1582,26 +1583,40 @@ const layerDeferredListing = McpServer.visibility(
         yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
       );
       const providerSessionId = scope?.thread?.providerSessionId;
-      const deferred =
-        headers[MCP_TOOL_EXPOSURE_HEADER] === "deferred" && providerSessionId !== undefined;
-      const listed = (name: string) =>
-        deferred
-          ? exposure.isListed(providerSessionId, name)
-          : name !== McpToolExposure.TOOL_SEARCH;
+      const mode = providerSessionId === undefined ? undefined : headers[MCP_TOOL_EXPOSURE_HEADER];
+      // The thread's tool picker decides; what it defers stays reachable through tool_search.
+      const choices =
+        mode === "chosen" && scope?.thread !== undefined
+          ? yield* AntigravityToolChoices.choicesFor(scope.thread.threadId).pipe(
+              Effect.orElseSucceed(() => ({})),
+            )
+          : undefined;
+      const listed = (name: string): boolean => {
+        if (providerSessionId === undefined || (mode !== "deferred" && choices === undefined)) {
+          return name !== McpToolExposure.TOOL_SEARCH;
+        }
+        if (choices === undefined) return exposure.isListed(providerSessionId, name);
+        return (
+          name === McpToolExposure.TOOL_SEARCH ||
+          !AntigravityToolChoices.isDeferred(choices, name) ||
+          exposure.isListed(providerSessionId, name)
+        );
+      };
       // Once per list: what this session was offered, so a client that drops tools can be told apart.
       if (target === server.tools[0]?.tool.name && scope?.thread !== undefined) {
-        const withheld = server.tools
-          .filter(({ tool, annotations }) => {
-            const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
-            const enabled =
-              enabledWhen === undefined || enabledWhen({ protocolVersion: "", capabilities: {} });
-            return !(enabled && listed(tool.name)) && tool.name !== McpToolExposure.TOOL_SEARCH;
-          })
+        const enabled = server.tools.filter(({ annotations }) => {
+          const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
+          return (
+            enabledWhen === undefined || enabledWhen({ protocolVersion: "", capabilities: {} })
+          );
+        });
+        const withheld = enabled
+          .filter(({ tool }) => !listed(tool.name) && tool.name !== McpToolExposure.TOOL_SEARCH)
           .map(({ tool }) => tool.name);
         yield* Effect.logInfo("MCP tools listed", {
           threadId: scope.thread.threadId,
           providerSessionId,
-          offered: server.tools.length - withheld.length - 1,
+          offered: enabled.filter(({ tool }) => listed(tool.name)).length,
           withheld,
         });
       }
