@@ -45,6 +45,8 @@ export const StopWhenConditionSchema = Schema.Struct({
 });
 
 const Watch = Schema.Struct({
+  // Absent in watches saved before a thread could hold several.
+  id: Schema.optionalKey(Schema.String),
   threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   stop: StopWhenConditionSchema,
@@ -55,7 +57,8 @@ const Watch = Schema.Struct({
   stoppedAt: Schema.NullOr(Schema.String),
   stoppedDetail: Schema.NullOr(Schema.String),
 });
-export type StopWhenWatch = typeof Watch.Type;
+type StoredWatch = typeof Watch.Type;
+export type StopWhenWatch = StoredWatch & { readonly id: string };
 
 const WatchesFile = Schema.fromJsonString(Schema.Array(Watch));
 const decodeWatches = Schema.decodeUnknownEffect(WatchesFile);
@@ -76,15 +79,16 @@ export interface StopWhenArmInput {
 export class StopWhen extends Context.Service<
   StopWhen,
   {
-    /** Replaces the thread's watch. Returns how each window it names stands now. */
+    /** Adds a watch to the thread. Returns how each window it names stands now. */
     readonly arm: (
       input: StopWhenArmInput,
     ) => Effect.Effect<
       { readonly watch: StopWhenWatch; readonly now: ReadonlyArray<string> },
       StopWhenFailure
     >;
-    readonly cancel: (threadId: ThreadId) => Effect.Effect<boolean>;
-    readonly get: (threadId: ThreadId) => Effect.Effect<StopWhenWatch | null>;
+    /** Removes one watch, or every watch on the thread when `id` is null. Returns how many. */
+    readonly cancel: (threadId: ThreadId, id: string | null) => Effect.Effect<number>;
+    readonly list: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<StopWhenWatch>>;
   }
 >()("t3/usage/StopWhen") {}
 
@@ -138,13 +142,15 @@ const make = Effect.gen(function* () {
 
   const loaded = yield* fileSystem.readFileString(file).pipe(
     Effect.flatMap(decodeWatches),
-    Effect.orElseSucceed((): ReadonlyArray<StopWhenWatch> => []),
+    Effect.orElseSucceed((): ReadonlyArray<StoredWatch> => []),
   );
-  const watches = yield* Ref.make(new Map(loaded.map((watch) => [watch.threadId, watch])));
+  const watches = yield* Ref.make<ReadonlyArray<StopWhenWatch>>(
+    loaded.map((watch) => ({ ...watch, id: watch.id ?? watch.armedAt })),
+  );
   const lastRefresh = new Map<ProviderInstanceId, number>();
 
   const save = Effect.gen(function* () {
-    const contents = yield* encodeWatches([...(yield* Ref.get(watches)).values()]);
+    const contents = yield* encodeWatches(yield* Ref.get(watches));
     yield* writeFileStringAtomically({ filePath: file, contents });
   }).pipe(
     Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -153,13 +159,16 @@ const make = Effect.gen(function* () {
   );
   const iso = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
 
-  const update = (threadId: ThreadId, next: StopWhenWatch | null) =>
-    Ref.update(watches, (current) => {
-      const copy = new Map(current);
-      if (next === null) copy.delete(threadId);
-      else copy.set(threadId, next);
-      return copy;
-    }).pipe(Effect.andThen(save));
+  const sameWatch = (a: StopWhenWatch, b: StopWhenWatch) =>
+    a.threadId === b.threadId && a.id === b.id;
+  const update = (watch: StopWhenWatch, next: StopWhenWatch | null) =>
+    Ref.update(watches, (current) =>
+      next === null
+        ? current.filter((candidate) => !sameWatch(candidate, watch))
+        : current.some((candidate) => sameWatch(candidate, watch))
+          ? current.map((candidate) => (sameWatch(candidate, watch) ? next : candidate))
+          : [...current, next],
+    ).pipe(Effect.andThen(save));
 
   const currentWindows = Effect.fn("StopWhen.currentWindows")(function* (
     providerInstanceId: ProviderInstanceId,
@@ -199,7 +208,7 @@ const make = Effect.gen(function* () {
     yield* threads
       .dispatch({
         type: "thread.stop",
-        commandId: CommandId.make(`stop-when:${watch.threadId}:${watch.armedAt}:stop`),
+        commandId: CommandId.make(`stop-when:${watch.threadId}:${watch.id}:${watch.armedAt}:stop`),
         threadId: watch.threadId,
         reason: `Stopped by t3_stop_when: ${describeCondition(watch.stop, "stop")} (${detail})`,
       })
@@ -209,7 +218,7 @@ const make = Effect.gen(function* () {
         ),
       );
     yield* update(
-      watch.threadId,
+      watch,
       watch.resume === null
         ? null
         : {
@@ -227,13 +236,13 @@ const make = Effect.gen(function* () {
     window: ServerProviderUsageWindow,
     nowMs: number,
   ) {
-    yield* update(watch.threadId, null);
+    yield* update(watch, null);
     const shell = yield* threads
       .getThreadShell(watch.threadId)
       .pipe(Effect.orElseSucceed(() => null));
     // Gone, archived, or already running again because the user restarted it.
     if (shell === null || shell.archivedAt != null || shell.activeRunId !== null) return;
-    const id = `stop-when:${watch.threadId}:${watch.armedAt}:resume`;
+    const id = `stop-when:${watch.threadId}:${watch.id}:${watch.armedAt}:resume`;
     yield* threads
       .dispatch({
         type: "message.dispatch",
@@ -254,7 +263,7 @@ const make = Effect.gen(function* () {
   });
 
   const sweep = Effect.gen(function* () {
-    const current = [...(yield* Ref.get(watches)).values()];
+    const current = yield* Ref.get(watches);
     if (current.length === 0) return;
     const nowMs = yield* Clock.currentTimeMillis;
     for (const id of new Set(current.map((watch) => watch.providerInstanceId))) {
@@ -301,7 +310,15 @@ const make = Effect.gen(function* () {
         if (typeof checked !== "string") return yield* checked;
         now.push(checked);
       }
+      const used = new Set(
+        (yield* Ref.get(watches))
+          .filter((candidate) => candidate.threadId === input.threadId)
+          .map((candidate) => candidate.id),
+      );
+      let next = 1;
+      while (used.has(String(next))) next += 1;
       const watch: StopWhenWatch = {
+        id: String(next),
         threadId: input.threadId,
         providerInstanceId: input.providerInstanceId,
         stop: input.stop,
@@ -312,16 +329,20 @@ const make = Effect.gen(function* () {
         stoppedAt: null,
         stoppedDetail: null,
       };
-      yield* update(input.threadId, watch);
+      yield* update(watch, watch);
       return { watch, now };
     }),
-    cancel: Effect.fn("StopWhen.cancel")(function* (threadId) {
-      if (!(yield* Ref.get(watches)).has(threadId)) return false;
-      yield* update(threadId, null);
-      return true;
+    cancel: Effect.fn("StopWhen.cancel")(function* (threadId, id) {
+      const removed = (yield* Ref.get(watches)).filter(
+        (watch) => watch.threadId === threadId && (id === null || watch.id === id),
+      );
+      if (removed.length === 0) return 0;
+      yield* Ref.update(watches, (current) => current.filter((watch) => !removed.includes(watch)));
+      yield* save;
+      return removed.length;
     }),
-    get: Effect.fn("StopWhen.get")(function* (threadId) {
-      return (yield* Ref.get(watches)).get(threadId) ?? null;
+    list: Effect.fn("StopWhen.list")(function* (threadId) {
+      return (yield* Ref.get(watches)).filter((watch) => watch.threadId === threadId);
     }),
   });
 });

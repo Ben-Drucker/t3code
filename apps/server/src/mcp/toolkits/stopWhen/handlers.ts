@@ -21,8 +21,32 @@ export const layer = McpToolAccess.toLayer(StopWhenToolkit, {
       }
       const service = yield* StopWhen.StopWhen;
       const threadId = scope.thread.threadId;
-      if (input.cancel === true) {
-        return { status: (yield* service.cancel(threadId)) ? "cancelled" : "none" } as const;
+      const listed = Effect.map(service.list(threadId), (watches) =>
+        watches.map((watch) => ({
+          id: watch.id,
+          state:
+            watch.phase === "watching"
+              ? ("watching" as const)
+              : ("stopped_waiting_to_resume" as const),
+          stop: watch.stop,
+          resume: watch.resume,
+          note: watch.note,
+        })),
+      );
+      if (input.cancel !== undefined) {
+        if (input.stop !== undefined || input.resume !== undefined || input.note !== undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Pass `cancel` on its own.",
+          });
+        }
+        const id = input.cancel.trim();
+        const cancelled = yield* service.cancel(threadId, id === "all" ? null : id);
+        return {
+          status: cancelled === 0 ? "none" : "cancelled",
+          cancelled,
+          watches: yield* listed,
+        } as const;
       }
       if (input.stop === undefined) {
         if (input.resume !== undefined || input.note !== undefined) {
@@ -31,14 +55,8 @@ export const layer = McpToolAccess.toLayer(StopWhenToolkit, {
             message: "`resume` and `note` need a `stop`.",
           });
         }
-        const watch = yield* service.get(threadId);
-        if (watch === null) return { status: "none" } as const;
-        return {
-          status: watch.phase === "watching" ? "watching" : "stopped_waiting_to_resume",
-          stop: watch.stop,
-          resume: watch.resume,
-          note: watch.note,
-        } as const;
+        const watches = yield* listed;
+        return { status: watches.length === 0 ? "none" : "listed", watches } as const;
       }
       const armed = yield* service
         .arm({
@@ -56,10 +74,8 @@ export const layer = McpToolAccess.toLayer(StopWhenToolkit, {
         );
       return {
         status: "armed",
-        now: armed.now,
-        stop: armed.watch.stop,
-        resume: armed.watch.resume,
-        note: armed.watch.note,
+        now: [`id ${armed.watch.id}`, ...armed.now],
+        watches: yield* listed,
       } as const;
     }),
   ),
