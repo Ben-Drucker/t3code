@@ -29,6 +29,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as TurnStartNotes from "../orchestration-v2/TurnStartNotes.ts";
@@ -267,6 +268,8 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const turnStartNotes = yield* Effect.serviceOption(TurnStartNotes.TurnStartNotes);
+  const commandOutput = yield* Effect.serviceOption(CommandOutputHub.CommandOutputHub);
+  const runSync = Effect.runSyncWith(yield* Effect.context<never>());
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const fs = yield* FileSystem.FileSystem;
@@ -604,6 +607,10 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
           }),
         ),
       );
+    // Settled rows read the recorded output; drop the live tail.
+    if (input.commandStatus !== "running" && Option.isSome(commandOutput)) {
+      yield* commandOutput.value.finish({ threadId: input.threadId, itemId: input.turnItemId });
+    }
   });
 
   const run: TerminalCommandService["Service"]["run"] = Effect.fn("TerminalCommandService.run")(
@@ -714,10 +721,18 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
               ),
             );
 
+      // The row only stores output when the command ends, so an expanded row streams it meanwhile.
+      const liveTarget = { threadId: input.threadId, itemId: turnItemId };
+      const streamChunk = (chunk: string) => {
+        outputBuffer.append(chunk);
+        if (Option.isSome(commandOutput)) {
+          runSync(commandOutput.value.append({ ...liveTarget, chunk }));
+        }
+      };
       child.stdout?.setEncoding("utf8");
-      child.stdout?.on("data", (chunk: string) => outputBuffer.append(chunk));
+      child.stdout?.on("data", streamChunk);
       child.stderr?.setEncoding("utf8");
-      child.stderr?.on("data", (chunk: string) => outputBuffer.append(chunk));
+      child.stderr?.on("data", streamChunk);
       child.once("error", (error) => {
         outputBuffer.append(`\n${error.message}\n`);
         Deferred.doneUnsafe(exitDeferred, Exit.succeed({ exitCode: null, signal: null, error }));

@@ -34,6 +34,7 @@ import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderRepl
 import * as ProjectService from "../project/ProjectService.ts";
 import * as TerminalCommandService from "./TerminalCommandService.ts";
 import * as TurnStartNotes from "../orchestration-v2/TurnStartNotes.ts";
+import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 
 const instanceId = ProviderInstanceId.make("antigravity");
 const adapter = {
@@ -61,6 +62,7 @@ const makeTestLayer = (
   workspaceRoot: string,
   foregroundTimeoutMs = 50,
   restart?: { readonly stateDir: string; readonly activation: Effect.Effect<void> },
+  extra: Layer.Layer<never> | Layer.Layer<CommandOutputHub.CommandOutputHub> = Layer.empty,
 ) => {
   const databaseLayer = SqlitePersistence.layerMemory;
   const orchestratorHarness = ProviderReplayHarness.layerWithRegistry(
@@ -90,6 +92,8 @@ const makeTestLayer = (
       TerminalCommandService.TerminalCommandService,
       TerminalCommandService.makeWithOptions({ foregroundTimeoutMs }),
     ).pipe(
+      // Ahead of the harness, whose runtime brings its own hub.
+      Layer.provide(extra),
       Layer.provide(orchestratorHarness),
       Layer.provide(projectLayer),
       Layer.provide(TurnStartNotes.layer),
@@ -143,6 +147,39 @@ const seedRunningThread = Effect.fn("seedRunningThread")(function* (
   });
   return { threadId, projectId };
 });
+
+it.live("streams a background command's output to an expanded row while it runs", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    const chunks: Array<string> = [];
+    const finished = yield* Deferred.make<string>();
+    const hub = Layer.mock(CommandOutputHub.CommandOutputHub)({
+      append: ({ chunk }) => Effect.sync(() => void chunks.push(chunk)),
+      finish: ({ itemId }) => Deferred.succeed(finished, itemId).pipe(Effect.asVoid),
+    });
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const { threadId } = yield* seedRunningThread("live-output", "full-access");
+      const started = yield* terminal.run({
+        threadId,
+        command: "printf 'building\\n' | tee build.log",
+        mode: "background",
+      });
+      assert.equal(started.status, "running");
+      yield* awaitDomainEvent(
+        yield* Orchestrator.OrchestratorV2,
+        (event): event is Extract<OrchestrationV2DomainEvent, { type: "turn-item.updated" }> =>
+          event.type === "turn-item.updated" &&
+          event.threadId === threadId &&
+          event.payload.type === "command_execution" &&
+          event.payload.status === "completed",
+      );
+      assert.equal(chunks.join(""), "building\n");
+      assert.include(yield* Deferred.await(finished), "item:terminal:");
+    }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 50, undefined, hub)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it.live("runs fast foreground commands synchronously without holding background work", () =>
   Effect.gen(function* () {
