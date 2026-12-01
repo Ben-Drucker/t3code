@@ -120,8 +120,8 @@ const PiAuthKey = (auth: UnknownRecord | undefined, provider: string): string | 
   return typeof key === "string" && key.trim() !== "" ? key.trim() : undefined;
 };
 
-/** Model families whose bars show; a Pi setup offering only a few of them (a local model) has no plan. */
-const PI_USAGE_MIN_FAMILY_MODELS = 5;
+/** Model families whose bars show; a Pi setup offering one or two of them (a local model) has no plan. */
+const PI_USAGE_MIN_FAMILY_MODELS = 3;
 
 export function piUsageFamilies(modelSlugs: ReadonlyArray<string>): {
   readonly kimi: boolean;

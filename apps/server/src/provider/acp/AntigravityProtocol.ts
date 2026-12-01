@@ -588,6 +588,22 @@ function withAntigravityEditPatches(
 
 const PRE_EDIT_FILE_KEY = "t3PreEditFile";
 
+/** A diff the timeline can place: a located patch, or nonempty file text. */
+function isPreviewableDiff(entry: unknown): boolean {
+  if (!Predicate.isObject(entry) || entry.type !== "diff") return false;
+  if (entry.patch !== undefined) {
+    return (
+      Predicate.isObject(entry.patch) &&
+      typeof entry.patch.text === "string" &&
+      entry.patch.format === undefined
+    );
+  }
+  return (
+    (typeof entry.newText === "string" && entry.newText !== "") ||
+    (typeof entry.oldText === "string" && entry.oldText !== "")
+  );
+}
+
 function pathOnlyEditPath(data: Record<string, unknown>): string | undefined {
   const located = Array.isArray(data.locations) ? data.locations[0] : undefined;
   const input = Predicate.isObject(data.rawInput) ? data.rawInput : {};
@@ -643,27 +659,30 @@ export function normalizeAntigravityToolCall(
     const content = (Array.isArray(data.content) ? data.content : []).filter(
       (entry) => !isDiff(entry) || (Predicate.isObject(entry) && typeof entry.path === "string"),
     );
-    if (content.some(isDiff)) {
-      data.content = withAntigravityEditPatches(
-        content,
-        data,
-        toolCall.status === "pending" ? readPreEditFile : undefined,
-      );
-    } else {
-      // Full-access edits report only a path. The file read before the edit runs, kept outside
-      // the bounded payload, is diffed against the file once the edit completes.
-      const path = pathOnlyEditPath(data);
-      const before = toolCall.data[PRE_EDIT_FILE_KEY] as AntigravityFileState | undefined;
-      const done = toolCall.status === "completed" || toolCall.status === "failed";
-      if (path !== undefined && !done) {
-        const snapshot = before ?? readFileState(path);
-        if (snapshot !== undefined) data[PRE_EDIT_FILE_KEY] = snapshot;
-      }
+    data.content = content.some(isDiff)
+      ? withAntigravityEditPatches(
+          content,
+          data,
+          toolCall.status === "pending" ? readPreEditFile : undefined,
+        )
+      : [...content, { type: "diff", patch: { format: "omitted" } }];
+    // Full-access edits report only a path, or a diff with empty text. The file read before the
+    // edit runs, kept outside the bounded payload, is diffed against the file once it completes.
+    const path = pathOnlyEditPath(data);
+    const before = toolCall.data[PRE_EDIT_FILE_KEY] as AntigravityFileState | undefined;
+    const done = toolCall.status === "completed" || toolCall.status === "failed";
+    if (path !== undefined && !done) {
+      const snapshot = before ?? readFileState(path);
+      if (snapshot !== undefined) data[PRE_EDIT_FILE_KEY] = snapshot;
+    }
+    if (
+      path !== undefined &&
+      before !== undefined &&
+      toolCall.status === "completed" &&
+      !(data.content as ReadonlyArray<unknown>).some(isPreviewableDiff)
+    ) {
       data.content = [
-        ...content,
-        path !== undefined && before !== undefined && toolCall.status === "completed"
-          ? antigravityFileSnapshotDiff(path, before, readFileState(path), TOOL_TEXT_LIMIT * 4)
-          : { type: "diff", patch: { format: "omitted" } },
+        antigravityFileSnapshotDiff(path, before, readFileState(path), TOOL_TEXT_LIMIT * 4),
       ];
     }
   }

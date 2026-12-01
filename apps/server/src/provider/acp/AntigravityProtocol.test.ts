@@ -412,6 +412,28 @@ describe("Antigravity tool results", () => {
     expect(pathOnlyEdit("same\n", "same\n").data.content).toEqual([
       { type: "diff", path, patch: { format: "omitted" } },
     ]);
+    // Some writes report a diff entry whose text is empty; the file is still the diff.
+    let file = "old\n";
+    const readState = () => ({ text: file });
+    let emptyText = normalizeAntigravityToolCall(
+      {
+        toolCallId: "edit-3",
+        kind: "edit",
+        status: "in_progress",
+        data: { locations: [{ path }], content: [{ type: "diff", path, newText: "" }] },
+      },
+      undefined,
+      readState,
+    );
+    file = "new\n";
+    emptyText = normalizeAntigravityToolCall(
+      mergeToolCallState(emptyText, completed),
+      undefined,
+      readState,
+    );
+    expect(acpToolCallDiffPatch(emptyText.data.content)).toBe(
+      `--- ${path}\n+++ ${path}\n@@ -1,1 +1,1 @@\n-old\n+new\n`,
+    );
     // A captured patch that a later update's shared text budget cut or dropped is omitted.
     for (const patch of [{ text: "[Earlier output truncated]\n\n@@ -80,1 +80,1 @@" }, {}]) {
       const kept = normalizeAntigravityToolCall({
