@@ -2203,6 +2203,38 @@ export function ThreadsSettingsPanel() {
               }
             />
           ) : null}
+          <SettingsRow
+            serverScoped
+            settingKeys={["scratchAutoSettleEnabled"]}
+            title={gt("Auto-settle No project chats")}
+            description={gt(
+              "No project chats with no activity for this long settle automatically, including ones missed while the app was closed.",
+            )}
+            control={
+              <Switch
+                checked={settings.scratchAutoSettleEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ scratchAutoSettleEnabled: Boolean(checked) })
+                }
+                aria-label={gt("Auto-settle No project chats")}
+              />
+            }
+          />
+          {settings.scratchAutoSettleEnabled ? (
+            <SettingsRow
+              serverScoped
+              settingKeys={["scratchAutoSettleAfterDays"]}
+              title={gt("Days before No project chats settle")}
+              control={
+                <AutoSettleDaysInput
+                  value={settings.scratchAutoSettleAfterDays}
+                  onCommit={(days, options) =>
+                    updateSettings({ scratchAutoSettleAfterDays: days }, options)
+                  }
+                />
+              }
+            />
+          ) : null}
         </SettingsSection>
       ) : null}
 

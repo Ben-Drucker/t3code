@@ -582,6 +582,22 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
+export const OrchestratorMcpThreadBroadcastInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  threads: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(256)))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(50))
+    .annotate({ description: "Thread ids, or titles of your own subagent threads." }),
+  message: OrchestratorMcpPrompt,
+  mode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
+});
+export type OrchestratorMcpThreadBroadcastInput = typeof OrchestratorMcpThreadBroadcastInput.Type;
+
+export const OrchestratorMcpThreadBroadcastResult = Schema.Struct({
+  sent: Schema.Array(OrchestratorMcpThreadSendResult),
+  failed: Schema.Array(Schema.Struct({ thread: Schema.String, error: Schema.String })),
+});
+export type OrchestratorMcpThreadBroadcastResult = typeof OrchestratorMcpThreadBroadcastResult.Type;
+
 export const OrchestratorMcpThreadWaitInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,

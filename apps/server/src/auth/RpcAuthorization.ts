@@ -252,6 +252,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.composerToolsList]: AuthOrchestrationReadScope,
   [WS_METHODS.piToolsGet]: AuthOrchestrationReadScope,
   [WS_METHODS.piToolsSetChoices]: AuthOrchestrationOperateScope,
+  [WS_METHODS.toolsetSave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.toolsetApply]: AuthOrchestrationOperateScope,
+  [WS_METHODS.toolsetDelete]: AuthOrchestrationOperateScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

@@ -120,10 +120,29 @@ const PiAuthKey = (auth: UnknownRecord | undefined, provider: string): string | 
   return typeof key === "string" && key.trim() !== "" ? key.trim() : undefined;
 };
 
+/** Model families whose bars show; a Pi setup offering only a few of them (a local model) has no plan. */
+const PI_USAGE_MIN_FAMILY_MODELS = 5;
+
+export function piUsageFamilies(modelSlugs: ReadonlyArray<string>): {
+  readonly kimi: boolean;
+  readonly glm: boolean;
+} {
+  const count = (family: string) =>
+    new Set(
+      modelSlugs
+        .filter((slug) => slug.toLowerCase().includes(family))
+        .map((slug) => slug.slice(slug.lastIndexOf("/") + 1).toLowerCase()),
+    ).size >= PI_USAGE_MIN_FAMILY_MODELS;
+  return { kimi: count("kimi"), glm: count("glm") };
+}
+
 /** Kimi and GLM quota when Pi is set up for their subscriptions; undefined when it is not. */
 export const probePiSubscriptionUsage = Effect.fn("PiSubscriptionUsage.probe")(function* (
   environment: NodeJS.ProcessEnv,
+  modelSlugs: ReadonlyArray<string>,
 ) {
+  const families = piUsageFamilies(modelSlugs);
+  if (!families.kimi && !families.glm) return undefined;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const client = yield* HttpClient.HttpClient;
@@ -158,11 +177,11 @@ export const probePiSubscriptionUsage = Effect.fn("PiSubscriptionUsage.probe")(f
     readonly name: string;
     readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
   }> = [];
-  if (uses("kimi-coding")) {
+  if (families.kimi && uses("kimi-coding")) {
     const payload = yield* fetchJson(KIMI_USAGE_URL, `Bearer ${PiAuthKey(auth, "kimi-coding")}`);
     sources.push({ name: "Kimi", windows: parseKimiCodeUsage(payload) });
   }
-  if (uses("zai")) {
+  if (families.glm && uses("zai")) {
     // The coding plan key goes in raw, as Z.ai's own tools send it.
     const payload = yield* fetchJson(ZAI_USAGE_URL, PiAuthKey(auth, "zai") ?? "");
     sources.push({ name: "GLM", windows: parseZaiCodingUsage(payload) });

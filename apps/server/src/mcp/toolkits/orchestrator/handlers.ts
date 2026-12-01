@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, ThreadId } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -190,6 +190,59 @@ const handlers = {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
         return yield* remote.followUp(scope, environmentId, input, sent);
+      }),
+  ),
+  // Names resolve only to the caller's own subagents, which pass the same checks as the caller.
+  t3_broadcast_threads: McpToolAccess.writesThreads(
+    (input) => input.threads.map((thread) => ThreadId.make(thread)),
+    (input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const callerThreadId = scope.thread?.threadId;
+        const children =
+          callerThreadId === undefined
+            ? []
+            : yield* service
+                .listThreads(scope, {
+                  environmentId: input.environmentId,
+                  projectId: undefined,
+                  includeSubagents: true,
+                  limit: 100,
+                })
+                .pipe(
+                  Effect.map((list) =>
+                    list.threads.filter((thread) => thread.parentThreadId === callerThreadId),
+                  ),
+                  Effect.orElseSucceed(() => []),
+                );
+        const resolve = (thread: string) => {
+          const lower = thread.toLowerCase();
+          const named = children.filter((child) => child.title.toLowerCase() === lower);
+          return named.length === 1 ? named[0]!.threadId : ThreadId.make(thread);
+        };
+        const outcomes = yield* Effect.forEach(
+          [...new Set(input.threads)],
+          (thread) =>
+            service
+              .sendToThread(scope, {
+                environmentId: input.environmentId,
+                threadId: resolve(thread),
+                message: input.message,
+                ...(input.mode === undefined ? {} : { mode: input.mode }),
+              })
+              .pipe(
+                Effect.map((sent) => ({ thread, sent })),
+                Effect.catch((error) => Effect.succeed({ thread, error: error.message })),
+              ),
+          { concurrency: "unbounded" },
+        );
+        return {
+          sent: outcomes.flatMap((outcome) => ("sent" in outcome ? [outcome.sent] : [])),
+          failed: outcomes.flatMap((outcome) =>
+            "error" in outcome ? [{ thread: outcome.thread, error: outcome.error }] : [],
+          ),
+        };
       }),
   ),
   t3_thread_wait: McpToolAccess.reads((input) =>

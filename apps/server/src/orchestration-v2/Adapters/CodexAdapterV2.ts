@@ -138,6 +138,7 @@ import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEve
 import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
+import * as ToolChoices from "../../composerTools/AntigravityToolChoices.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   MCP_APP_EXTENSION_ID,
@@ -1691,6 +1692,37 @@ const CODEX_T3_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
 const CODEX_T3_DIRECT_MCP_SERVER = "t3-code-direct";
 const CODEX_DIRECT_ONLY_T3_TOOLS = ["t3_thread_wait", "delegate_task"];
 
+/** Codex built-ins the tool picker can remove, with the config that removes each. */
+export const CODEX_REMOVABLE_BUILTINS: Readonly<Record<string, readonly [string, Schema.Json]>> = {
+  web_search: ["web_search", "disabled"],
+  view_image: ["tools.view_image", false],
+  update_plan: ["tools.update_plan.enabled", false],
+};
+
+/** Thread config for the picker's off tools: built-ins above, and other servers' MCP tools. */
+export function codexToolChoiceConfig(
+  choices: Readonly<Record<string, string>>,
+): Readonly<Record<string, Schema.Json>> {
+  const config: Record<string, Schema.Json> = {};
+  const disabledByServer = new Map<string, Array<string>>();
+  for (const [name, choice] of Object.entries(choices).toSorted(([a], [b]) => a.localeCompare(b))) {
+    if (choice !== "off") continue;
+    const builtin = CODEX_REMOVABLE_BUILTINS[name];
+    if (builtin !== undefined) {
+      config[builtin[0]] = builtin[1];
+      continue;
+    }
+    const match = /^mcp__(.+?)__(.+)$/.exec(name);
+    // T3's own server hides its off tools itself; Codex splits override keys on dots.
+    if (match === null || match[1] === "t3-code" || match[1]!.includes(".")) continue;
+    disabledByServer.set(match[1]!, [...(disabledByServer.get(match[1]!) ?? []), match[2]!]);
+  }
+  for (const [server, tools] of disabledByServer) {
+    config[`mcp_servers.${server}.disabled_tools`] = tools;
+  }
+  return config;
+}
+
 /** Names of the stdio MCP servers in a `config/read` config, the ones Codex starts per thread. */
 function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
   if (mcpServers === null || typeof mcpServers !== "object") return [];
@@ -1714,6 +1746,7 @@ function codexThreadRuntimeParams(input: {
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   /** The usable window Codex last reported for the thread, for a buffer with no chosen limit. */
   readonly knownWindow?: number | null;
+  readonly toolConfig?: Readonly<Record<string, Schema.Json>>;
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -1726,7 +1759,11 @@ function codexThreadRuntimeParams(input: {
       : {
           url: mcpSession.endpoint,
           tool_timeout_sec: CODEX_T3_MCP_TOOL_TIMEOUT_SEC,
-          http_headers: { Authorization: mcpSession.authorizationHeader },
+          http_headers: {
+            Authorization: mcpSession.authorizationHeader,
+            [McpProviderSession.MCP_TOOL_EXPOSURE_HEADER]:
+              ToolChoices.chosenExposureHeader(CODEX_PROVIDER),
+          },
         };
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
@@ -1734,6 +1771,7 @@ function codexThreadRuntimeParams(input: {
     config: {
       ...CODEX_THREAD_CONFIG,
       ...resolveCodexContextConfig(input.modelSelection, input.knownWindow ?? null),
+      ...input.toolConfig,
       // One app-server serves many threads, so the id goes in per-thread shell config, not its env.
       ...(input.threadId === null
         ? {}
@@ -2349,6 +2387,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // buffer reloads the idle thread before its next turn.
         const reportedWindowByThread = new Map<string, number>();
         const appliedContextConfigByThread = new Map<string, string>();
+        const appliedToolConfigByThread = new Map<string, string>();
         const usageStateForThread = (nativeThreadId: string) => {
           let state = turnTokenUsageByThread.get(nativeThreadId);
           if (!state) {
@@ -8021,6 +8060,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           threadId: string,
           params: Record<string, unknown>,
         ) {
+          // Other resumes drop the picker's config; the turn path records it again after its own.
+          appliedToolConfigByThread.delete(threadId);
           const resume = client.raw.request("thread/resume", { threadId, ...params });
           return yield* resume.pipe(
             Effect.catchTags({
@@ -8061,7 +8102,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               resolveCodexContextConfig(turnInput.modelSelection, knownWindow),
             ).join(";");
             const appliedContextConfig = appliedContextConfigByThread.get(threadId);
-            if (appliedContextConfig !== undefined && appliedContextConfig !== contextConfigKey) {
+            // The tool picker's removals are thread config, so a change resumes the thread.
+            const toolConfig = codexToolChoiceConfig(
+              yield* ToolChoices.choicesFor(turnInput.threadId, CODEX_PROVIDER).pipe(
+                Effect.provideService(ServerConfig, serverConfig),
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+              ),
+            );
+            const toolConfigKey = Object.entries(toolConfig).join(";");
+            if (
+              (appliedContextConfig !== undefined && appliedContextConfig !== contextConfigKey) ||
+              (appliedToolConfigByThread.get(threadId) ?? "") !== toolConfigKey
+            ) {
               yield* client.request("thread/unsubscribe", { threadId });
               yield* resumeNativeThread(threadId, {
                 excludeTurns: true,
@@ -8071,10 +8123,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   modelSelection: turnInput.modelSelection,
                   runtimePolicy: turnInput.runtimePolicy,
                   knownWindow,
+                  toolConfig,
                 }),
               });
             }
             appliedContextConfigByThread.set(threadId, contextConfigKey);
+            appliedToolConfigByThread.set(threadId, toolConfigKey);
             const models = adapterOptions.models === undefined ? [] : yield* adapterOptions.models;
             const configuredReasoningSummary = yield* client
               .request("config/read", { cwd: turnInput.runtimePolicy.cwd, includeLayers: false })

@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseKimiCodeUsage, parseZaiCodingUsage } from "./subscriptionUsage.ts";
+import { parseKimiCodeUsage, parseZaiCodingUsage, piUsageFamilies } from "./subscriptionUsage.ts";
 
 describe("Pi subscription usage", () => {
+  it("shows a family's bars only when Pi offers five of its models by distinct names", () => {
+    const kimi = ["k3", "k3-256k", "k3.1-pro", "k3.1-pro-highspeed"].map(
+      (name) => `kimi-coding/kimi-${name}`,
+    );
+    const glm = ["glm-5", "glm-5.1", "glm-5-air", "glm-5-turbo", "glm-5v"].map(
+      (name) => `zai/${name}`,
+    );
+    // The same name through another route counts once.
+    expect(piUsageFamilies([...kimi, "openrouter/moonshotai/kimi-k3"])).toEqual({
+      kimi: false,
+      glm: false,
+    });
+    expect(piUsageFamilies([...kimi, "openrouter/moonshotai/kimi-k3.2", ...glm])).toEqual({
+      kimi: true,
+      glm: true,
+    });
+    expect(piUsageFamilies(["ollama/qwen-local"])).toEqual({ kimi: false, glm: false });
+  });
+
   it("reads Kimi Code's 5-hour and weekly ratios", () => {
     const windows = parseKimiCodeUsage({
       usage: { limit: "100", used: "46", remaining: "54" },

@@ -1,4 +1,4 @@
-import type { PiTool, PiToolChoices } from "@t3tools/contracts";
+import type { PiTool, PiToolChoice, PiToolChoices } from "@t3tools/contracts";
 import { piToolPath } from "@t3tools/shared/piToolExposure";
 
 export interface PiToolNode {
@@ -8,7 +8,7 @@ export interface PiToolNode {
   readonly children: ReadonlyArray<PiToolNode>;
 }
 
-const SOURCE_ORDER = ["T3", "Pi"];
+const SOURCE_ORDER = ["T3", "Pi", "Claude", "Codex"];
 
 function sortNodes(nodes: Array<PiToolNode>): Array<PiToolNode> {
   return nodes.toSorted((left, right) => {
@@ -27,7 +27,10 @@ function sortNodes(nodes: Array<PiToolNode>): Array<PiToolNode> {
 }
 
 /** Folds tools into source > group > tool, as `piToolPath` places them. */
-export function buildPiToolTree(tools: ReadonlyArray<PiTool>): ReadonlyArray<PiToolNode> {
+export function buildPiToolTree(
+  tools: ReadonlyArray<PiTool>,
+  builtinSource = "Pi",
+): ReadonlyArray<PiToolNode> {
   interface Mutable {
     id: string;
     label: string;
@@ -36,7 +39,9 @@ export function buildPiToolTree(tools: ReadonlyArray<PiTool>): ReadonlyArray<PiT
   }
   const root = new Map<string, Mutable>();
   for (const tool of tools) {
-    const path = piToolPath(tool.name);
+    const path = piToolPath(tool.name).map((segment, index) =>
+      index === 0 && segment === "Pi" ? builtinSource : segment,
+    );
     let level = root;
     let id = "";
     path.forEach((segment, index) => {
@@ -73,28 +78,33 @@ export function piToolsUnder(node: PiToolNode): ReadonlyArray<PiTool> {
 }
 
 /** A choice the thread made, else what the session did on its latest turn. */
-export function isPiToolDeferred(tool: PiTool, choices: PiToolChoices): boolean {
-  const choice = choices[tool.name];
-  return choice === undefined ? !tool.loaded : choice === "deferred";
+export function piToolState(tool: PiTool, choices: PiToolChoices): PiToolChoice {
+  return choices[tool.name] ?? (tool.loaded ? "direct" : "deferred");
 }
 
-export function piToolsDeferredState(
-  tools: ReadonlyArray<PiTool>,
-  choices: PiToolChoices,
-): "all" | "none" | "some" {
-  const deferrable = tools.filter((tool) => tool.deferrable);
-  const deferred = deferrable.filter((tool) => isPiToolDeferred(tool, choices)).length;
-  return deferred === 0 ? "none" : deferred === deferrable.length ? "all" : "some";
+export function piToolAllows(tool: PiTool, state: PiToolChoice): boolean {
+  return state === "deferred" ? tool.deferrable : state === "off" ? tool.removable !== false : true;
 }
 
-export function withPiToolsDeferred(
+/** The one state every tool under a folder shares, else `mixed`. */
+export function piToolsState(
+  tools: ReadonlyArray<PiTool>,
+  choices: PiToolChoices,
+): PiToolChoice | "mixed" {
+  const states = new Set(tools.map((tool) => piToolState(tool, choices)));
+  const [only] = states;
+  return states.size === 1 && only !== undefined ? only : "mixed";
+}
+
+/** Sets each tool that allows the state; the others keep theirs. */
+export function withPiToolsState(
   choices: PiToolChoices,
   tools: ReadonlyArray<PiTool>,
-  deferred: boolean,
+  state: PiToolChoice,
 ): PiToolChoices {
-  const next: Record<string, "direct" | "deferred"> = { ...choices };
+  const next: Record<string, PiToolChoice> = { ...choices };
   for (const tool of tools) {
-    if (tool.deferrable) next[tool.name] = deferred ? "deferred" : "direct";
+    if (piToolAllows(tool, state)) next[tool.name] = state;
   }
   return next;
 }

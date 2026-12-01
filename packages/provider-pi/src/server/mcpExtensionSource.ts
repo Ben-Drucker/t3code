@@ -455,6 +455,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   };
 
   pi.on("tool_call", async (event, ctx) => {
+    let off = false;
+    // Declared below, after an early return for a missing endpoint leaves them uninitialized.
+    try {
+      readExposureOverrides();
+      off = isUserOff(event.toolName);
+    } catch {}
+    if (off) {
+      return { block: true, reason: \`\${event.toolName} is turned off for this thread in T3 Code.\` };
+    }
     const mode = runtimeMode();
     if (mode === "full-access") return;
     if ((event.toolName === "tool_search" ? hasBuiltinToolSearch() : READ_ONLY_TOOLS.has(event.toolName)) || isReadOnlyMcpTool(event.toolName)) {
@@ -575,7 +584,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       ? undefined
       : NodePath.join(dir, threadId.replace(/[^A-Za-z0-9_.-]/g, "_") + suffix);
   };
-  let exposureOverrides: Record<string, "direct" | "deferred"> = {};
+  let exposureOverrides: Record<string, "direct" | "deferred" | "off"> = {};
   const readExposureOverrides = () => {
     const dir = toolsDir();
     const own = threadFile(".choices.json");
@@ -589,7 +598,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     }
     exposureOverrides = {};
   };
-  const isUserDeferred = (name: string) => exposureOverrides[name] === "deferred";
+  // Off tools stay inactive like deferred ones, and their calls are refused.
+  const isUserOff = (name: string) => exposureOverrides[name] === "off";
+  const isUserDeferred = (name: string) => exposureOverrides[name] === "deferred" || isUserOff(name);
 
   // Registered deferred, the direct ones start active as direct registration would leave them.
   // Later loadouts, such as a restored tree, keep whatever they turned off.
@@ -633,7 +644,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       const exposure = (tools.get(name) as { exposure?: string } | undefined)?.exposure;
       return exposure === "deferred" || exposure === "codemode";
     };
-    const next = active.filter((name) => !(isUserDeferred(name) && searchable(name)));
+    const next = active.filter((name) => !isUserOff(name) && !(isUserDeferred(name) && searchable(name)));
     for (const [name, choice] of Object.entries(exposureOverrides)) {
       if (choice === "direct" && tools.has(name) && !next.includes(name)) next.push(name);
     }
@@ -657,7 +668,8 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
           deferrable: exposure === "deferred" || exposure === "codemode",
         };
       })
-      .filter((tool) => tool.loaded || tool.deferrable);
+      // An off tool stays listed so the picker can turn it back on.
+      .filter((tool) => tool.loaded || tool.deferrable || isUserOff(tool.name));
     // latest.tools.json lets T3 list Pi's tools for a thread that has not started yet.
     const text = JSON.stringify({ tools });
     void NodeFSP.mkdir(dir, { recursive: true })
@@ -683,7 +695,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       pi.setActiveTools([...active, terminalTool]);
     }
     const advertised = pi.getActiveTools();
-    if (available && (advertised.includes(terminalTool) || isUserDeferred(terminalTool))) {
+    if (available && (advertised.includes(terminalTool) || exposureOverrides[terminalTool] === "deferred")) {
       const shellTools = advertised.filter((name) => nativeShellTools.has(name));
       if (shellTools.length > 0) {
         for (const name of shellTools) removedShellTools.add(name);

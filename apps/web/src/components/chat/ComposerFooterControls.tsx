@@ -214,7 +214,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   compactionCount: number;
   contextBreakdown: ContextBreakdown | null;
   reserveContextWindowMeter: boolean;
-  /** Set for a Pi thread, which can choose its deferred tools. */
+  /** Set for a thread whose harness takes per-thread tool choices. */
   piToolsTarget: {
     environmentId: EnvironmentId;
     threadId: ThreadId;

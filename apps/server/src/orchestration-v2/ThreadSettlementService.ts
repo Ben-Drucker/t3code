@@ -10,6 +10,7 @@ import {
   CommandId,
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
+  type ProjectId,
   type ThreadId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
@@ -29,7 +30,9 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
 import * as GitManager from "../git/GitManager.ts";
+import { scratchFolderRoot } from "../project/ManagedProjectFolders.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -290,6 +293,18 @@ export class ThreadSettlementServiceV2 extends Context.Service<
   }
 >()("t3/orchestration-v2/ThreadSettlementService/ThreadSettlementServiceV2") {}
 
+/** Project settings for settlement, with the No project chats' own inactivity timer applied. */
+export function settlementSettingsFor(
+  settings: import("@t3tools/contracts").ServerSettings,
+  projectId: ProjectId,
+  scratchProjectIds: ReadonlySet<ProjectId>,
+) {
+  const resolved = resolveProjectSettings(settings, projectId).settings;
+  return settings.scratchAutoSettleEnabled && scratchProjectIds.has(projectId)
+    ? { ...resolved, sidebarAutoSettleAfterDays: settings.scratchAutoSettleAfterDays }
+    : resolved;
+}
+
 function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerSettings): boolean {
   if (settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null) {
     return true;
@@ -309,6 +324,8 @@ export function autoSettlementSettingsKey(
     settings.sidebarAutoSettleOnMerge,
     settings.sidebarAutoSettleAfterDays,
     settings.sidebarAutoSettleKeepPullRequests,
+    settings.scratchAutoSettleEnabled,
+    settings.scratchAutoSettleAfterDays,
     Object.entries(settings.projectSettingsOverrides)
       .filter(
         ([, entry]) =>
@@ -338,6 +355,18 @@ export const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  // A symlinked scratch folder lets the No project live at either the link or its target.
+  const scratchRoots = Option.match(serverConfig, {
+    onNone: () => Effect.succeed<ReadonlyArray<string>>([]),
+    onSome: (config) => {
+      const root = scratchFolderRoot(config.baseDir, path);
+      return fileSystem.realPath(root).pipe(
+        Effect.orElseSucceed(() => root),
+        Effect.map((target) => [root, target]),
+      );
+    },
+  });
   // A shell merge or close sends no event, and the branch lookup caches an open pull request for
   // a minute, so these threads' next lookup reads the host fresh.
   const shellClosedThreads = new Set<ThreadId>();
@@ -376,13 +405,21 @@ export const make = Effect.gen(function* () {
     const projectShells = yield* projectStore.listShells();
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const projects = new Map(projectShells.map((project) => [project.id, project]));
+    const roots = yield* scratchRoots;
+    const scratchProjectIds: ReadonlySet<ProjectId> = new Set(
+      projectShells
+        .filter((project) => roots.includes(path.resolve(project.workspaceRoot)))
+        .map((project) => project.id),
+    );
     for (const [key, readAtMs] of quietOpenReadAt) {
       if (nowMs - readAtMs >= QUIET_SYNC_INTERVAL_MS) quietOpenReadAt.delete(key);
     }
     // Merge events resweep all candidates because unlinked threads settle through branch lookup.
     const candidates = threads.filter(
       (thread) =>
-        (automaticSettlementEnabled || isDelegatedAppThread(thread)) &&
+        (automaticSettlementEnabled ||
+          isDelegatedAppThread(thread) ||
+          (settings.scratchAutoSettleEnabled && scratchProjectIds.has(thread.projectId))) &&
         isAutoSettlementCandidate(thread, nowMs),
     );
 
@@ -404,10 +441,11 @@ export const make = Effect.gen(function* () {
           return null;
         }
         // thread.auto-settle does not recheck settings, so read them per decision; reads are cached.
-        const currentSettings = resolveProjectSettings(
+        const currentSettings = settlementSettingsFor(
           yield* settingsService.getSettings,
           thread.projectId,
-        ).settings;
+          scratchProjectIds,
+        );
         const decisionNow = yield* DateTime.now;
         const settledAt = resolveAutoSettlementAt({
           thread,
@@ -448,7 +486,11 @@ export const make = Effect.gen(function* () {
       candidates,
       (thread) => {
         if (isDelegatedAppThread(thread)) return settleThread(thread, null);
-        const projectSettings = resolveProjectSettings(settings, thread.projectId).settings;
+        const projectSettings = settlementSettingsFor(
+          settings,
+          thread.projectId,
+          scratchProjectIds,
+        );
         // Skip no-op decisions; actual settlement still reads fresh settings before dispatch.
         const settledAt = resolveAutoSettlementAt({
           thread,
@@ -553,7 +595,11 @@ export const make = Effect.gen(function* () {
       const currentSettings = yield* settingsService.getSettings;
       const decisionNow = yield* DateTime.now;
       return group.some((thread) => {
-        const { settings } = resolveProjectSettings(currentSettings, thread.projectId);
+        const settings = settlementSettingsFor(
+          currentSettings,
+          thread.projectId,
+          scratchProjectIds,
+        );
         return (
           resolveAutoSettlementAt({
             thread,

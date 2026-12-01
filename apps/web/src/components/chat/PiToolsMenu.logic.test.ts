@@ -2,18 +2,14 @@ import type { PiTool } from "@t3tools/contracts";
 import { piToolPath } from "@t3tools/shared/piToolExposure";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  buildPiToolTree,
-  isPiToolDeferred,
-  piToolsDeferredState,
-  withPiToolsDeferred,
-} from "./PiToolsMenu.logic";
+import { buildPiToolTree, piToolState, piToolsState, withPiToolsState } from "./PiToolsMenu.logic";
 
-const tool = (name: string, loaded = false, deferrable = true): PiTool => ({
+const tool = (name: string, loaded = false, deferrable = true, removable = true): PiTool => ({
   name,
   description: null,
   loaded,
   deferrable,
+  ...(removable ? {} : { removable: false }),
 });
 
 describe("piToolPath", () => {
@@ -45,20 +41,34 @@ describe("Pi tool tree", () => {
     expect(tree[0]!.children[0]!.children.map((node) => node.label)).toEqual(["list", "read"]);
   });
 
+  it("names the harness's own folder after it", () => {
+    expect(
+      buildPiToolTree([tool("Bash", true, false)], "Claude").map((node) => node.label),
+    ).toEqual(["Claude"]);
+  });
+
   it("defers a folder's deferrable tools and leaves Pi's own alone", () => {
-    const next = withPiToolsDeferred({}, tools, true);
+    const next = withPiToolsState({}, tools, "deferred");
     expect(next).toEqual({
       "mcp__t3-code__t3_thread_read": "deferred",
       "mcp__t3-code__t3_thread_list": "deferred",
       "mcp__t3-code__delegate_task": "deferred",
     });
-    expect(piToolsDeferredState(tools, next)).toBe("all");
-    expect(piToolsDeferredState(tools, {})).toBe("some");
+    expect(piToolsState(tools.slice(1), next)).toBe("deferred");
+    expect(piToolsState(tools, {})).toBe("mixed");
+  });
+
+  it("turns off every tool that can be removed", () => {
+    const fixed = tool("shell", true, false, false);
+    const next = withPiToolsState({}, [...tools, fixed], "off");
+    expect(next.read).toBe("off");
+    expect(next.shell).toBeUndefined();
+    expect(piToolState(fixed, next)).toBe("direct");
   });
 
   it("falls back to what the session loaded when the thread has no choice", () => {
-    expect(isPiToolDeferred(tools[1]!, {})).toBe(true);
-    expect(isPiToolDeferred(tools[2]!, {})).toBe(false);
-    expect(isPiToolDeferred(tools[2]!, { "mcp__t3-code__t3_thread_list": "deferred" })).toBe(true);
+    expect(piToolState(tools[1]!, {})).toBe("deferred");
+    expect(piToolState(tools[2]!, {})).toBe("direct");
+    expect(piToolState(tools[2]!, { "mcp__t3-code__t3_thread_list": "off" })).toBe("off");
   });
 });

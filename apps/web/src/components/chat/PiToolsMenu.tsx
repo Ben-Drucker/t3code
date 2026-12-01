@@ -1,8 +1,10 @@
 import type {
   EnvironmentId,
+  PiToolChoice,
   PiToolChoices,
   ProviderDriverKind,
   ThreadId,
+  ToolsetSummary,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, WrenchIcon } from "lucide-react";
@@ -14,21 +16,28 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
+import { Input } from "../ui/input";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AgentToolSourceIcon } from "./AgentConfigChip";
 import { ComposerControl } from "./ComposerControl";
 import {
   buildPiToolTree,
-  isPiToolDeferred,
-  piToolsDeferredState,
+  piToolAllows,
+  piToolsState,
   piToolsUnder,
-  withPiToolsDeferred,
+  withPiToolsState,
   type PiToolNode,
 } from "./PiToolsMenu.logic";
 
-/** Chooses which of a thread's tools load up front and which wait for tool_search (Pi, Antigravity). */
+const BUILTIN_SOURCE: Partial<Record<string, string>> = {
+  claudeAgent: "Claude",
+  codex: "Codex",
+};
+
+/** Chooses which of a thread's tools load up front, wait for tool_search, or are removed. */
 export const PiToolsMenu = memo(function PiToolsMenu(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
@@ -36,10 +45,7 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const label =
-    props.driver === "pi"
-      ? gt("Pi tools: loaded up front or deferred")
-      : gt("Tools: loaded up front or deferred");
+  const label = gt("Tools: on, deferred, or off");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -80,11 +86,9 @@ function PiToolsPanel(props: {
   driver: ProviderDriverKind;
 }) {
   const gt = useGT();
+  const input = { threadId: props.threadId, driver: props.driver };
   const query = useEnvironmentQuery(
-    composerToolsEnvironment.piTools({
-      environmentId: props.environmentId,
-      input: { threadId: props.threadId, driver: props.driver },
-    }),
+    composerToolsEnvironment.piTools({ environmentId: props.environmentId, input }),
   );
   const save = useAtomCommand(composerToolsEnvironment.setPiToolChoices, {
     label: gt("Save tool choices"),
@@ -94,15 +98,19 @@ function PiToolsPanel(props: {
   const [acknowledged, setAcknowledged] = useState(false);
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
-  const tree = buildPiToolTree(tools);
+  const tree = buildPiToolTree(tools, BUILTIN_SOURCE[props.driver] ?? "Pi");
 
   const change = (next: PiToolChoices) => {
     setEdited(next);
-    // Refetch once saved: the cached answer would show the old boxes the next time this opens.
+    // Refetch once saved: the cached answer would show the old choices the next time this opens.
     void save({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId, driver: props.driver, choices: next },
+      input: { ...input, choices: next },
     }).then(() => query.refresh());
+  };
+  const reload = () => {
+    setEdited(null);
+    query.refresh();
   };
   const toggleFolder = (id: string) =>
     setExpanded((current) => {
@@ -116,7 +124,6 @@ function PiToolsPanel(props: {
       <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
     );
   }
-  const all = piToolsDeferredState(tools, choices);
   const locked = query.data?.started === true && !acknowledged;
   return (
     <div className="relative flex max-h-96 flex-col">
@@ -137,17 +144,22 @@ function PiToolsPanel(props: {
         aria-hidden={locked}
         inert={locked}
       >
-        <label className="flex items-center gap-2 border-b px-3 py-2 text-xs font-medium">
-          <Checkbox
-            checked={all === "all"}
-            indeterminate={all === "some"}
-            onCheckedChange={(checked) => change(withPiToolsDeferred(choices, tools, checked))}
+        <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+          <ToolsetMenu
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            driver={props.driver}
+            toolsets={query.data?.toolsets ?? []}
+            onApplied={reload}
           />
-          <span className="flex-1">{gt("Defer all")}</span>
-          <span className="text-secondary-label font-normal">
-            {gt("Applies from the next message")}
-          </span>
-        </label>
+          <span className="flex-1 text-secondary-label">{gt("Applies from the next message")}</span>
+          <ToolStateToggle
+            label={gt("All tools")}
+            state={piToolsState(tools, choices)}
+            allows={() => true}
+            onChange={(state) => change(withPiToolsState(choices, tools, state))}
+          />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
           {tree.map((node) => (
             <PiToolRow
@@ -166,6 +178,135 @@ function PiToolsPanel(props: {
   );
 }
 
+function ToolStateToggle(props: {
+  label: string;
+  state: PiToolChoice | "mixed";
+  allows: (state: PiToolChoice) => boolean;
+  onChange: (state: PiToolChoice) => void;
+}) {
+  const gt = useGT();
+  return (
+    <ToggleGroup
+      aria-label={props.label}
+      size="xs"
+      className="shrink-0"
+      value={props.state === "mixed" ? [] : [props.state]}
+      onValueChange={(next) => {
+        const value = next[0];
+        if (value === "direct" || value === "deferred" || value === "off") props.onChange(value);
+      }}
+    >
+      <Toggle value="direct" disabled={!props.allows("direct")}>
+        {gt("On")}
+      </Toggle>
+      <Toggle value="deferred" disabled={!props.allows("deferred")}>
+        {gt("Deferred")}
+      </Toggle>
+      <Toggle value="off" disabled={!props.allows("off")}>
+        {gt("Off")}
+      </Toggle>
+    </ToggleGroup>
+  );
+}
+
+function ToolsetMenu(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  driver: ProviderDriverKind;
+  toolsets: ReadonlyArray<ToolsetSummary>;
+  onApplied: () => void;
+}) {
+  const gt = useGT();
+  const input = { threadId: props.threadId, driver: props.driver };
+  const apply = useAtomCommand(composerToolsEnvironment.applyToolset, {
+    label: gt("Apply toolset"),
+  });
+  const saveSet = useAtomCommand(composerToolsEnvironment.saveToolset, {
+    label: gt("Save toolset"),
+  });
+  const remove = useAtomCommand(composerToolsEnvironment.deleteToolset, {
+    label: gt("Delete toolset"),
+  });
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const submit = () => {
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    setNaming(false);
+    setName("");
+    void saveSet({ environmentId: props.environmentId, input: { ...input, name: trimmed } }).then(
+      props.onApplied,
+    );
+  };
+  if (naming) {
+    return (
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Input
+          size="sm"
+          autoFocus
+          className="h-6 w-36"
+          placeholder={gt("Toolset name")}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setNaming(false);
+          }}
+        />
+        <Button size="xs" type="submit" disabled={name.trim() === ""}>
+          {gt("Save")}
+        </Button>
+      </form>
+    );
+  }
+  return (
+    <Menu>
+      <MenuTrigger render={<Button size="xs" variant="outline" />}>{gt("Toolsets")}</MenuTrigger>
+      <MenuPopup align="start">
+        {props.toolsets.map((toolset) => (
+          <MenuItem
+            key={toolset.name}
+            onClick={() =>
+              void apply({
+                environmentId: props.environmentId,
+                input: { ...input, name: toolset.name },
+              }).then(props.onApplied)
+            }
+          >
+            <span className="flex-1">{toolset.name}</span>
+            {toolset.builtIn ? (
+              <Badge size="sm" variant="outline">
+                {gt("built in")}
+              </Badge>
+            ) : (
+              <button
+                type="button"
+                className="text-secondary-label text-2xs hover:text-foreground"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void remove({
+                    environmentId: props.environmentId,
+                    input: { name: toolset.name },
+                  }).then(props.onApplied);
+                }}
+              >
+                {gt("Delete")}
+              </button>
+            )}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem onClick={() => setNaming(true)}>{gt("Save current as toolset…")}</MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function PiToolRow(props: {
   node: PiToolNode;
   depth: number;
@@ -177,41 +318,28 @@ function PiToolRow(props: {
   const gt = useGT();
   const { node } = props;
   const tools = piToolsUnder(node);
-  const state = piToolsDeferredState(tools, props.choices);
-  const deferrable = tools.some((tool) => tool.deferrable);
   const isOpen = props.expanded.has(node.id);
   const indent = { paddingInlineStart: `${0.75 + props.depth * 1}rem` };
-  const checkbox = (
-    <Checkbox
-      aria-label={node.tool === null ? gt("Defer all in {name}", { name: node.label }) : node.label}
-      checked={state === "all"}
-      indeterminate={state === "some"}
-      disabled={!deferrable}
-      onCheckedChange={(checked) =>
-        props.onChange(withPiToolsDeferred(props.choices, tools, checked))
-      }
+  const toggle = (
+    <ToolStateToggle
+      label={node.tool === null ? gt("All in {name}", { name: node.label }) : node.label}
+      state={piToolsState(tools, props.choices)}
+      allows={(state) => tools.some((tool) => piToolAllows(tool, state))}
+      onChange={(state) => props.onChange(withPiToolsState(props.choices, tools, state))}
     />
   );
   if (node.tool !== null) {
-    const tool = node.tool;
     return (
-      <label
+      <div
         className="flex min-h-7 items-center gap-2 pe-3 text-xs hover:bg-accent/50"
         style={indent}
       >
-        {checkbox}
         <span className="shrink-0 font-medium">{node.label}</span>
-        <span className="min-w-0 flex-1 truncate text-secondary-label">{tool.description}</span>
-        {!tool.deferrable ? (
-          <Badge size="sm" variant="outline">
-            {gt("always")}
-          </Badge>
-        ) : isPiToolDeferred(tool, props.choices) ? (
-          <Badge size="sm" variant="outline">
-            {gt("deferred")}
-          </Badge>
-        ) : null}
-      </label>
+        <span className="min-w-0 flex-1 truncate text-secondary-label">
+          {node.tool.description}
+        </span>
+        {toggle}
+      </div>
     );
   }
   return (
@@ -220,7 +348,6 @@ function PiToolRow(props: {
         className="flex min-h-7 items-center gap-2 pe-3 text-xs hover:bg-accent/50"
         style={indent}
       >
-        {checkbox}
         <button
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium"
@@ -242,6 +369,7 @@ function PiToolRow(props: {
             {tools.length}
           </Badge>
         </button>
+        {toggle}
       </div>
       {isOpen
         ? node.children.map((child) => (

@@ -136,6 +136,7 @@ import {
   type ProviderThreadId,
   type RunId,
   type ThreadId,
+  type PiToolChoices,
   resolveIdleCompaction,
   isDelegatedAppThread,
 } from "@t3tools/contracts";
@@ -238,6 +239,7 @@ import {
   normalizeMcpText,
 } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
+import * as ToolChoices from "../../composerTools/AntigravityToolChoices.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {
@@ -2946,6 +2948,8 @@ export function claudeMcpQueryOverrides(input: {
         url: session.endpoint,
         headers: {
           Authorization: session.authorizationHeader,
+          [McpProviderSession.MCP_TOOL_EXPOSURE_HEADER]:
+            ToolChoices.chosenExposureHeader(CLAUDE_PROVIDER),
         },
         timeout: CLAUDE_T3_MCP_TOOL_TIMEOUT_MS,
       },
@@ -5676,6 +5680,8 @@ interface ClaudeLiveQueryContext {
   selection: CompiledClaudeModelSelection;
   /** The auto-compact window last pushed to this process by a picker choice; undefined until one is. */
   pushedCompactWindow?: number | null;
+  /** The tool picker's off tools last pushed as deny rules, newline-joined. */
+  pushedToolDeny?: string;
   readonly program: string | undefined;
   readonly startedWithApiModelId: string;
   readonly closed: Deferred.Deferred<void, never>;
@@ -6108,6 +6114,8 @@ export interface ClaudeAdapterV2Options {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
   readonly queryRunner: ClaudeAgentSdkQueryRunnerShape;
   readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>;
+  /** The thread's tool picker choices; tools it turned off are denied each turn. */
+  readonly loadToolChoices?: (threadId: ThreadId) => Effect.Effect<PiToolChoices>;
   readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
   /**
    * Called with the requested cwd on a process's first init message, after its synchronous
@@ -14483,6 +14491,20 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 .pipe(Effect.ignore);
               querySession.pushedCompactWindow = compaction.pushWindow;
             }
+            if (adapterOptions.loadToolChoices !== undefined) {
+              const choices = yield* adapterOptions.loadToolChoices(turnInput.appThread.id);
+              const deny = Object.entries(choices)
+                .filter(([, choice]) => choice === "off")
+                .map(([name]) => name)
+                .toSorted();
+              const key = deny.join("\n");
+              if ((querySession.pushedToolDeny ?? "") !== key) {
+                yield* querySession.query
+                  .applyFlagSettings({ permissions: deny.length === 0 ? null : { deny } })
+                  .pipe(Effect.ignore);
+                querySession.pushedToolDeny = key;
+              }
+            }
             const context: ActiveClaudeTurnContext = {
               input: turnInput,
               autoCompactWindow: compaction.autoCompactWindow,
@@ -15988,6 +16010,11 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
       queryRunner,
       continuationRequests,
       installationGate,
+      loadToolChoices: (threadId) =>
+        ToolChoices.choicesFor(threadId, CLAUDE_PROVIDER).pipe(
+          Effect.provideService(ServerConfig.ServerConfig, serverConfig),
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+        ),
       ...hooks,
     });
   },

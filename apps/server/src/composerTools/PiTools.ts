@@ -1,24 +1,125 @@
 import {
   PiToolChoices,
   PiToolsSnapshot,
+  type PiTool,
+  type PiToolChoice,
   type PiToolsInput,
   type PiToolsSetChoicesInput,
+  type ToolsetApplyInput,
+  type ToolsetDeleteInput,
+  type ToolsetSaveInput,
+  type ToolsetSummary,
 } from "@t3tools/contracts";
 import { piToolsFiles } from "@t3tools/provider-pi/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import type { ComposerTools } from "./ComposerTools.ts";
 import { DIRECT_TOOLS, TOOL_SEARCH } from "../mcp/McpToolExposure.ts";
-import * as AntigravityToolChoices from "./AntigravityToolChoices.ts";
+import * as ToolChoices from "./AntigravityToolChoices.ts";
+import { CODEX_REMOVABLE_BUILTINS } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 
 const ToolsFile = Schema.fromJsonString(Schema.Struct({ tools: PiToolsSnapshot.fields.tools }));
 const ChoicesFile = Schema.fromJsonString(PiToolChoices);
+const ToolsetsFile = Schema.fromJsonString(Schema.Record(Schema.String, PiToolChoices));
 const decodeTools = Schema.decodeUnknownEffect(ToolsFile);
 const decodeChoices = Schema.decodeUnknownEffect(ChoicesFile);
 const encodeChoices = Schema.encodeEffect(ChoicesFile);
+const decodeToolsets = Schema.decodeUnknownEffect(ToolsetsFile);
+const encodeToolsets = Schema.encodeEffect(ToolsetsFile);
+
+const CLAUDE_DRIVER = "claudeAgent";
+const CODEX_DRIVER = "codex";
+const T3_PREFIX = "mcp__t3-code__";
+const DEFAULT_TOOLSET = "Default";
+const TOOLSETS_FILE = "toolsets.json";
+const MCP_LIST_TIMEOUT = "4 seconds";
+
+const CLAUDE_BUILTINS = [
+  "Agent",
+  "Bash",
+  "Edit",
+  "Glob",
+  "Grep",
+  "NotebookEdit",
+  "Read",
+  "Skill",
+  "TodoWrite",
+  "WebFetch",
+  "WebSearch",
+  "Write",
+];
+const CODEX_FIXED_BUILTINS = ["shell", "apply_patch"];
+
+/** The Default toolset turns these on: each harness's terminal and file tools, T3 delegation
+ * and thread reading, and web fetch. */
+const DEFAULT_ON = new Set(
+  [
+    // Pi
+    "read",
+    "bash",
+    "edit",
+    "write",
+    "grep",
+    "find",
+    "ls",
+    // Claude
+    "Bash",
+    "Read",
+    "Edit",
+    "Write",
+    "Glob",
+    "Grep",
+    "TodoWrite",
+    "Skill",
+    "WebFetch",
+    "WebSearch",
+    // Codex
+    "shell",
+    "apply_patch",
+    "update_plan",
+    "view_image",
+    "web_search",
+    // T3
+    ...[
+      "t3_terminal_run",
+      "t3_background_wait",
+      "orchestrator_capabilities",
+      "delegate_task",
+      "task_status",
+      "task_cancel",
+      "t3_thread_read",
+      "t3_thread_list",
+      "t3_thread_search",
+      "t3_thread_wait",
+      "t3_context_read",
+      "t3_search_convos",
+      TOOL_SEARCH,
+    ].map((name) => `${T3_PREFIX}${name}`),
+  ].map((name) => name.toLowerCase()),
+);
+
+const isDefaultOn = (name: string) => {
+  const lower = name.toLowerCase();
+  if (DEFAULT_ON.has(lower)) return true;
+  // Web fetch from any MCP server, such as a fetch server.
+  return lower.startsWith("mcp__") && !lower.startsWith(T3_PREFIX) && lower.includes("fetch");
+};
+
+const clamp = (tool: PiTool, choice: PiToolChoice): PiToolChoice =>
+  choice === "deferred" && !tool.deferrable
+    ? "direct"
+    : choice === "off" && tool.removable === false
+      ? "direct"
+      : choice;
+
+const defaultToolsetChoice = (tool: PiTool): PiToolChoice =>
+  clamp(tool, isDefaultOn(tool.name) ? "direct" : tool.deferrable ? "deferred" : "off");
 
 const readText = Effect.fn("PiTools.readText")(function* (file: string) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -31,21 +132,128 @@ const readDecoded = <A, E>(file: string, decode: (text: string) => Effect.Effect
     Effect.orElseSucceed((): A | undefined => undefined),
   );
 
-/** What T3's Pi extension reported for the thread, with the choices it will apply next turn. */
-export const get = Effect.fn("PiTools.get")(function* (
-  input: PiToolsInput,
-  t3Tools: ComposerTools["Service"]["t3Tools"],
+const writeAtomic = Effect.fn("PiTools.writeAtomic")(function* (
+  dir: string,
+  files: ReadonlyArray<string>,
+  text: string,
 ) {
-  if (input.driver === AntigravityToolChoices.ANTIGRAVITY_DRIVER) {
-    const choices = yield* AntigravityToolChoices.choicesFor(input.threadId);
-    const tools = t3Tools
-      .filter((tool) => tool.name !== TOOL_SEARCH)
-      .map((tool) => ({
-        name: AntigravityToolChoices.choiceKey(tool.name),
-        description: tool.description?.split("\n")[0] ?? null,
-        loaded: !AntigravityToolChoices.deferredByDefault(tool.name),
-        deferrable: !DIRECT_TOOLS.has(tool.name),
-      }));
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* fileSystem.makeDirectory(dir, { recursive: true });
+  for (const file of files) {
+    const staging = `${file}.${process.pid}.tmp`;
+    yield* fileSystem.writeFileString(staging, text);
+    yield* fileSystem.rename(staging, file);
+  }
+});
+
+const t3PickerTools = (
+  t3Tools: ComposerTools["Service"]["t3Tools"],
+  driver: string,
+): ReadonlyArray<PiTool> =>
+  t3Tools
+    .filter((tool) => tool.name !== TOOL_SEARCH)
+    .map((tool) => ({
+      name: ToolChoices.choiceKey(tool.name),
+      description: tool.description?.split("\n")[0] ?? null,
+      loaded: ToolChoices.defaultT3ToolState(driver, tool.name) === "direct",
+      deferrable: !DIRECT_TOOLS.has(tool.name),
+    }));
+
+/** Other MCP servers' tools as the % menu lists them, named the way Claude and Codex call them. */
+const mcpPickerTools = Effect.fn("PiTools.mcpPickerTools")(function* (
+  input: PiToolsInput,
+  composerTools: ComposerTools["Service"],
+) {
+  const latest = yield* Ref.make<ReadonlyArray<PiTool>>([]);
+  yield* composerTools
+    .list({ threadId: input.threadId, driver: input.driver ?? null, cwd: null })
+    .pipe(
+      Stream.runForEach((snapshot) =>
+        Ref.set(
+          latest,
+          snapshot.groups
+            .filter((group) => group.kind === "mcp" && /^[A-Za-z0-9_-]+$/.test(group.source))
+            .flatMap((group) =>
+              group.tools.map((tool) => ({
+                name: `mcp__${group.source}__${tool.name}`,
+                description: tool.description?.split("\n")[0] ?? null,
+                loaded: true,
+                deferrable: false,
+              })),
+            ),
+        ),
+      ),
+      Effect.timeoutOption(MCP_LIST_TIMEOUT),
+      Effect.ignore,
+    );
+  return yield* Ref.get(latest);
+});
+
+const builtinPickerTools = (driver: string): ReadonlyArray<PiTool> => {
+  const builtin = (name: string, removable: boolean): PiTool => ({
+    name,
+    description: null,
+    loaded: true,
+    deferrable: false,
+    removable,
+  });
+  if (driver === CLAUDE_DRIVER) return CLAUDE_BUILTINS.map((name) => builtin(name, true));
+  if (driver === CODEX_DRIVER) {
+    return [
+      ...CODEX_FIXED_BUILTINS.map((name) => builtin(name, false)),
+      ...Object.keys(CODEX_REMOVABLE_BUILTINS).map((name) => builtin(name, true)),
+    ];
+  }
+  return [];
+};
+
+const toolsetsFile = Effect.fn("PiTools.toolsetsFile")(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  return { dir: config.stateDir, file: `${config.stateDir}/${TOOLSETS_FILE}` };
+});
+
+const readToolsets = Effect.fn("PiTools.readToolsets")(function* () {
+  const { file } = yield* toolsetsFile();
+  return (yield* readDecoded(file, decodeToolsets)) ?? {};
+});
+
+const writeToolsets = Effect.fn("PiTools.writeToolsets")(function* (
+  toolsets: Readonly<Record<string, PiToolChoices>>,
+) {
+  const { dir, file } = yield* toolsetsFile();
+  const text = yield* encodeToolsets(toolsets).pipe(Effect.orDie);
+  yield* writeAtomic(dir, [file], text).pipe(
+    Effect.catch((cause) => Effect.logWarning("Could not save toolsets", { cause })),
+  );
+});
+
+const toolsetSummaries = Effect.fn("PiTools.toolsetSummaries")(function* () {
+  const saved = yield* readToolsets();
+  return [
+    { name: DEFAULT_TOOLSET, builtIn: true },
+    ...Object.keys(saved)
+      .filter((name) => name !== DEFAULT_TOOLSET)
+      .toSorted((left, right) => left.localeCompare(right))
+      .map((name) => ({ name, builtIn: false })),
+  ] satisfies ReadonlyArray<ToolsetSummary>;
+});
+
+/** The thread's tools and saved choices, before the toolsets are added. */
+const getTools = Effect.fn("PiTools.getTools")(function* (
+  input: PiToolsInput,
+  composerTools: ComposerTools["Service"],
+) {
+  const driver = input.driver ?? "pi";
+  if (driver !== "pi") {
+    const choices = yield* ToolChoices.choicesFor(input.threadId, driver);
+    const tools =
+      driver === ToolChoices.ANTIGRAVITY_DRIVER
+        ? t3PickerTools(composerTools.t3Tools, driver)
+        : [
+            ...t3PickerTools(composerTools.t3Tools, driver),
+            ...builtinPickerTools(driver),
+            ...(yield* mcpPickerTools(input, composerTools)),
+          ];
     return { tools, choices, started: false };
   }
   const config = yield* ServerConfig.ServerConfig;
@@ -59,8 +267,8 @@ export const get = Effect.fn("PiTools.get")(function* (
   // Before the thread's first turn: the tools another Pi thread reported, else T3's own catalog.
   const latest = yield* readDecoded(files.latestTools, decodeTools);
   if (latest !== undefined) return { tools: latest.tools, choices, started: false };
-  const tools = t3Tools.map((tool) => ({
-    name: `mcp__t3-code__${tool.name}`,
+  const tools = composerTools.t3Tools.map((tool) => ({
+    name: `${T3_PREFIX}${tool.name}`,
     description: tool.description?.split("\n")[0] ?? null,
     loaded: DIRECT_TOOLS.has(tool.name),
     deferrable: true,
@@ -68,23 +276,80 @@ export const get = Effect.fn("PiTools.get")(function* (
   return { tools, choices, started: false };
 });
 
+/** What the thread's harness reported or offers, with its choices and the saved toolsets. */
+export const get = Effect.fn("PiTools.get")(function* (
+  input: PiToolsInput,
+  composerTools: ComposerTools["Service"],
+) {
+  const snapshot = yield* getTools(input, composerTools);
+  return { ...snapshot, toolsets: yield* toolsetSummaries() };
+});
+
 /** Saved for the thread and as the default for threads without their own. */
 export const setChoices = Effect.fn("PiTools.setChoices")(function* (
   input: PiToolsSetChoicesInput,
 ) {
-  if (input.driver === AntigravityToolChoices.ANTIGRAVITY_DRIVER) {
-    return yield* AntigravityToolChoices.saveChoices(input.threadId, input.choices);
+  if (input.driver !== undefined && input.driver !== "pi") {
+    return yield* ToolChoices.saveChoices(input.threadId, input.choices, input.driver);
   }
   const config = yield* ServerConfig.ServerConfig;
-  const fileSystem = yield* FileSystem.FileSystem;
   const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);
   const text = yield* encodeChoices(input.choices).pipe(Effect.orDie);
-  yield* Effect.gen(function* () {
-    yield* fileSystem.makeDirectory(files.dir, { recursive: true });
-    for (const file of [files.choices, files.defaultChoices]) {
-      const staging = `${file}.${process.pid}.tmp`;
-      yield* fileSystem.writeFileString(staging, text);
-      yield* fileSystem.rename(staging, file);
+  yield* writeAtomic(files.dir, [files.choices, files.defaultChoices], text).pipe(
+    Effect.catch((cause) => Effect.logWarning("Could not save Pi tool choices", { cause })),
+  );
+});
+
+const effectiveChoice = (tool: PiTool, choices: PiToolChoices): PiToolChoice =>
+  choices[tool.name] ?? (tool.loaded ? "direct" : "deferred");
+
+/** Saves every tool's current state under the name, keeping what the set holds for other harnesses. */
+export const saveToolset = Effect.fn("PiTools.saveToolset")(function* (
+  input: ToolsetSaveInput,
+  composerTools: ComposerTools["Service"],
+) {
+  const name = input.name.trim();
+  if (name === "" || name === DEFAULT_TOOLSET) return;
+  const { tools, choices } = yield* getTools(input, composerTools);
+  const toolsets = yield* readToolsets();
+  const current = Object.fromEntries(
+    tools.map((tool) => [tool.name, effectiveChoice(tool, choices)]),
+  );
+  yield* writeToolsets({ ...toolsets, [name]: { ...toolsets[name], ...current } });
+});
+
+/** Applies the set's choice to each of the thread's tools the set names, by name. */
+export const applyToolset = Effect.fn("PiTools.applyToolset")(function* (
+  input: ToolsetApplyInput,
+  composerTools: ComposerTools["Service"],
+) {
+  const { tools, choices } = yield* getTools(input, composerTools);
+  const next: Record<string, PiToolChoice> = { ...choices };
+  if (input.name === DEFAULT_TOOLSET) {
+    for (const tool of tools) next[tool.name] = defaultToolsetChoice(tool);
+  } else {
+    const set = Option.fromNullishOr((yield* readToolsets())[input.name]);
+    if (Option.isNone(set)) return;
+    const byName = new Map(
+      Object.entries(set.value).map(([name, choice]) => [name.toLowerCase(), choice]),
+    );
+    for (const tool of tools) {
+      const choice = byName.get(tool.name.toLowerCase());
+      if (choice !== undefined) next[tool.name] = clamp(tool, choice);
     }
-  }).pipe(Effect.catch((cause) => Effect.logWarning("Could not save Pi tool choices", { cause })));
+  }
+  yield* setChoices({
+    threadId: input.threadId,
+    ...(input.driver === undefined ? {} : { driver: input.driver }),
+    choices: next,
+  });
+});
+
+export const deleteToolset = Effect.fn("PiTools.deleteToolset")(function* (
+  input: ToolsetDeleteInput,
+) {
+  const toolsets = yield* readToolsets();
+  if (!(input.name in toolsets)) return;
+  const { [input.name]: _removed, ...rest } = toolsets;
+  yield* writeToolsets(rest);
 });

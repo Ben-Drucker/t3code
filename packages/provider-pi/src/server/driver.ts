@@ -154,7 +154,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
       ),
       Effect.map(stampIdentity),
       Effect.flatMap((provider) =>
-        probePiSubscriptionUsage(processEnv).pipe(
+        probePiSubscriptionUsage(
+          processEnv,
+          provider.models.map((model) => model.slug),
+        ).pipe(
           Effect.map((usageLimits) =>
             provider.status !== "ready" || usageLimits === undefined
               ? provider

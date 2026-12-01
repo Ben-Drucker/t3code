@@ -4,6 +4,9 @@ import {
   PiToolsInput,
   PiToolsSetChoicesInput,
   PiToolsSnapshot,
+  ToolsetApplyInput,
+  ToolsetDeleteInput,
+  ToolsetSaveInput,
 } from "./composerTools.ts";
 import {
   OrchestrationV2SearchThreadError,
@@ -527,6 +530,9 @@ export const WS_METHODS = {
   composerToolsList: "composerTools.list",
   piToolsGet: "piTools.get",
   piToolsSetChoices: "piTools.setChoices",
+  toolsetSave: "toolsets.save",
+  toolsetApply: "toolsets.apply",
+  toolsetDelete: "toolsets.delete",
   mcpAppsReadResource: "mcpApps.readResource",
   mcpAppsUpdateModelContext: "mcpApps.updateModelContext",
 
@@ -1824,6 +1830,21 @@ const WsPiToolsSetChoicesRpc = Rpc.make(WS_METHODS.piToolsSetChoices, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsToolsetSaveRpc = Rpc.make(WS_METHODS.toolsetSave, {
+  payload: ToolsetSaveInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsToolsetApplyRpc = Rpc.make(WS_METHODS.toolsetApply, {
+  payload: ToolsetApplyInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsToolsetDeleteRpc = Rpc.make(WS_METHODS.toolsetDelete, {
+  payload: ToolsetDeleteInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsMcpAppsUpdateModelContextRpc = Rpc.make(WS_METHODS.mcpAppsUpdateModelContext, {
   payload: McpAppUpdateModelContextInput,
   error: Schema.Union([McpAppRequestError, EnvironmentAuthorizationError]),
@@ -2685,6 +2706,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsComposerToolsListRpc,
   WsPiToolsGetRpc,
   WsPiToolsSetChoicesRpc,
+  WsToolsetSaveRpc,
+  WsToolsetApplyRpc,
+  WsToolsetDeleteRpc,
   WsMcpAppsReadResourceRpc,
   WsMcpAppsUpdateModelContextRpc,
   WsProviderUploadFeedbackRpc,

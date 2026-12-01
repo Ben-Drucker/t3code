@@ -484,6 +484,23 @@ describe("autoSettlementSettingsKey", () => {
   });
 });
 
+describe("settlementSettingsFor", () => {
+  const scratch = new Set([PROJECT_ID]);
+  const settings = { ...DEFAULT_SERVER_SETTINGS, sidebarAutoSettleAfterDays: null };
+
+  it("settles No project chats on their own timer even when inactive threads otherwise stay", () => {
+    const days = (projectId: ProjectId, enabled: boolean) =>
+      ThreadSettlementService.settlementSettingsFor(
+        { ...settings, scratchAutoSettleEnabled: enabled, scratchAutoSettleAfterDays: 5 },
+        projectId,
+        scratch,
+      ).sidebarAutoSettleAfterDays;
+    expect(days(PROJECT_ID, true)).toBe(5);
+    expect(days(PROJECT_ID, false)).toBeNull();
+    expect(days(ProjectId.make("other-project"), true)).toBeNull();
+  });
+});
+
 type AutoSettleCommand = Extract<OrchestrationV2Command, { readonly type: "thread.auto-settle" }>;
 
 const testCrypto = SecureRandom.make((size) => new Uint8Array(size).fill(1));

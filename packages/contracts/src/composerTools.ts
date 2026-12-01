@@ -36,7 +36,8 @@ export const ComposerToolsSnapshot = Schema.Struct({
 });
 export type ComposerToolsSnapshot = typeof ComposerToolsSnapshot.Type;
 
-export const PiToolChoice = Schema.Literals(["direct", "deferred"]);
+/** `direct` loads up front, `deferred` waits for tool_search, `off` removes the tool. */
+export const PiToolChoice = Schema.Literals(["direct", "deferred", "off"]);
 export type PiToolChoice = typeof PiToolChoice.Type;
 export const PiToolChoices = Schema.Record(Schema.String, PiToolChoice);
 export type PiToolChoices = typeof PiToolChoices.Type;
@@ -55,8 +56,17 @@ export const PiTool = Schema.Struct({
   loaded: Schema.Boolean,
   /** tool_search can reach it, so it can wait to be loaded. Pi's own tools cannot. */
   deferrable: Schema.Boolean,
+  /** The harness can remove it; absent means it can. */
+  removable: Schema.optionalKey(Schema.Boolean),
 });
 export type PiTool = typeof PiTool.Type;
+
+export const ToolsetSummary = Schema.Struct({
+  name: Schema.String,
+  /** Built in: computed per harness, cannot be overwritten or deleted. */
+  builtIn: Schema.Boolean,
+});
+export type ToolsetSummary = typeof ToolsetSummary.Type;
 
 /** Empty `tools` until the thread's Pi session has started a turn. */
 export const PiToolsSnapshot = Schema.Struct({
@@ -64,8 +74,24 @@ export const PiToolsSnapshot = Schema.Struct({
   choices: PiToolChoices,
   /** Pi has reported this thread's own tools, so the session has run and has cached context. */
   started: Schema.Boolean,
+  toolsets: Schema.optionalKey(Schema.Array(ToolsetSummary)),
 });
 export type PiToolsSnapshot = typeof PiToolsSnapshot.Type;
+
+/** Saves the thread's current choices under `name`, replacing a saved set of that name. */
+export const ToolsetSaveInput = Schema.Struct({
+  threadId: ThreadId,
+  driver: Schema.optionalKey(ProviderDriverKind),
+  name: Schema.String,
+});
+export type ToolsetSaveInput = typeof ToolsetSaveInput.Type;
+
+/** Applies a set's choices for the tools this thread's harness shares with it. */
+export const ToolsetApplyInput = ToolsetSaveInput;
+export type ToolsetApplyInput = typeof ToolsetApplyInput.Type;
+
+export const ToolsetDeleteInput = Schema.Struct({ name: Schema.String });
+export type ToolsetDeleteInput = typeof ToolsetDeleteInput.Type;
 
 export const PiToolsSetChoicesInput = Schema.Struct({
   threadId: ThreadId,

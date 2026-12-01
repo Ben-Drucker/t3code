@@ -26,5 +26,17 @@ export function createComposerToolsEnvironmentAtoms<R, E>(
       label: "environment-data:composer-tools:set-pi-tool-choices",
       tag: WS_METHODS.piToolsSetChoices,
     }),
+    saveToolset: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:composer-tools:save-toolset",
+      tag: WS_METHODS.toolsetSave,
+    }),
+    applyToolset: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:composer-tools:apply-toolset",
+      tag: WS_METHODS.toolsetApply,
+    }),
+    deleteToolset: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:composer-tools:delete-toolset",
+      tag: WS_METHODS.toolsetDelete,
+    }),
   };
 }

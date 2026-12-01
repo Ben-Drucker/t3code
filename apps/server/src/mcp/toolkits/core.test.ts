@@ -1517,7 +1517,7 @@ function scheduledTask(id: string, runtimeMode: "auto" | "full-access"): never {
   } as never;
 }
 
-it.effect.each(["t3_thread_interrupt", "t3_workflow_stop"])(
+it.effect.each(["t3_thread_interrupt", "t3_workflow_stop", "t3_broadcast_threads"])(
   "a caller cannot use %s on a thread that runs above its own modes",
   (toolName) =>
     Effect.gen(function* () {
@@ -1525,10 +1525,15 @@ it.effect.each(["t3_thread_interrupt", "t3_workflow_stop"])(
       const result = yield* server
         .callTool({
           name: toolName,
-          arguments: {
-            threadId: "full-access-thread",
-            ...(toolName === "t3_workflow_stop" ? { subagentId: "workflow-coordinator" } : {}),
-          },
+          arguments:
+            toolName === "t3_broadcast_threads"
+              ? { threads: ["full-access-thread"], message: "Stop and report." }
+              : {
+                  threadId: "full-access-thread",
+                  ...(toolName === "t3_workflow_stop"
+                    ? { subagentId: "workflow-coordinator" }
+                    : {}),
+                },
         })
         .pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope("auto")),

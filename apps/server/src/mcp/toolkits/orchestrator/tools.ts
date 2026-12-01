@@ -24,6 +24,8 @@ import {
   OrchestratorMcpTaskCancelInput,
   OrchestratorMcpTaskCancelResult,
   OrchestratorMcpTaskStatusInput,
+  OrchestratorMcpThreadBroadcastInput,
+  OrchestratorMcpThreadBroadcastResult,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadListInput,
@@ -294,6 +296,19 @@ const ThreadSendTool = Tool.make("t3_thread_send", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 
+const ThreadBroadcastTool = Tool.make("t3_broadcast_threads", {
+  description:
+    "Send one message to several threads at once, by thread id or by the title of one of your subagents. Same `mode` as `t3_thread_send`. Returns each send, and the threads it could not reach with why.",
+  parameters: OrchestratorMcpThreadBroadcastInput,
+  success: OrchestratorMcpThreadBroadcastResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: sendDependencies,
+})
+  .annotate(Tool.Title, "Send to several T3 threads")
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.OpenWorld, true);
+
 const ThreadWaitTool = Tool.make("t3_thread_wait", {
   description:
     "Wait for a thread's run to finish. No `runId`: latest. Idle: at once. On timeout, with `next` end your turn; without, call again.",
@@ -378,6 +393,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ThreadReadTool,
   ThreadUpdateTool,
   ThreadSendTool,
+  ThreadBroadcastTool,
   ThreadWaitTool,
   ThreadInterruptTool,
   EnvironmentLinksTool,

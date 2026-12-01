@@ -1585,9 +1585,10 @@ const layerDeferredListing = McpServer.visibility(
       const providerSessionId = scope?.thread?.providerSessionId;
       const mode = providerSessionId === undefined ? undefined : headers[MCP_TOOL_EXPOSURE_HEADER];
       // The thread's tool picker decides; what it defers stays reachable through tool_search.
+      const chosenDriver = AntigravityToolChoices.driverFromExposureHeader(mode);
       const choices =
-        mode === "chosen" && scope?.thread !== undefined
-          ? yield* AntigravityToolChoices.choicesFor(scope.thread.threadId).pipe(
+        chosenDriver !== undefined && scope?.thread !== undefined
+          ? yield* AntigravityToolChoices.choicesFor(scope.thread.threadId, chosenDriver).pipe(
               Effect.orElseSucceed(() => ({})),
             )
           : undefined;
@@ -1595,11 +1596,13 @@ const layerDeferredListing = McpServer.visibility(
         if (providerSessionId === undefined || (mode !== "deferred" && choices === undefined)) {
           return name !== McpToolExposure.TOOL_SEARCH;
         }
-        if (choices === undefined) return exposure.isListed(providerSessionId, name);
+        if (choices === undefined || chosenDriver === undefined) {
+          return exposure.isListed(providerSessionId, name);
+        }
+        if (name === McpToolExposure.TOOL_SEARCH) return true;
+        const state = AntigravityToolChoices.t3ToolState(choices, name, chosenDriver);
         return (
-          name === McpToolExposure.TOOL_SEARCH ||
-          !AntigravityToolChoices.isDeferred(choices, name) ||
-          exposure.isListed(providerSessionId, name)
+          state === "direct" || (state === "deferred" && exposure.isListed(providerSessionId, name))
         );
       };
       // Once per list: what this session was offered, so a client that drops tools can be told apart.

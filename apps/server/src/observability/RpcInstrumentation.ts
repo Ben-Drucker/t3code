@@ -274,6 +274,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.composerToolsList]: "orchestration",
   [WS_METHODS.piToolsGet]: "orchestration",
   [WS_METHODS.piToolsSetChoices]: "orchestration",
+  [WS_METHODS.toolsetSave]: "orchestration",
+  [WS_METHODS.toolsetApply]: "orchestration",
+  [WS_METHODS.toolsetDelete]: "orchestration",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";
