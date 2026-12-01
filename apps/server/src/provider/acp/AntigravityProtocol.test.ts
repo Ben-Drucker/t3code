@@ -373,24 +373,45 @@ describe("Antigravity tool results", () => {
         `--- ${path}\n+++ ${path}\n@@ -10,1 +10,1 @@\n-const target = 10;\n+const target = 100;\n`,
       );
     }
-    // Full-access edits arrive path-only; no hunk is offered instead of the tool's status text.
-    let pathOnly = normalizeAntigravityToolCall(
-      parseToolUpdate({
-        sessionId: "session-1",
-        update: {
-          sessionUpdate: "tool_call",
-          toolCallId: "edit-2",
-          kind: "edit",
-          status: "in_progress",
-          title: "Running edit_file",
-          locations: [{ path }],
-          rawInput: { file_path: path },
-        },
-      }).toolCall,
+    // Full-access edits arrive path-only; the file read before and after the edit is the diff.
+    const pathOnlyStart = parseToolUpdate({
+      sessionId: "session-1",
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "edit-2",
+        kind: "edit",
+        status: "in_progress",
+        title: "Running edit_file",
+        locations: [{ path }],
+        rawInput: { file_path: path },
+      },
+    }).toolCall;
+    const pathOnlyEdit = (before: string | undefined, after: string | undefined) => {
+      let file = before;
+      const readState = () => (file === undefined ? { missing: true as const } : { text: file });
+      let toolCall = normalizeAntigravityToolCall(pathOnlyStart, undefined, readState);
+      expect(acpToolCallDiffPatch(toolCall.data.content)).toBeUndefined();
+      toolCall = normalizeAntigravityToolCall(
+        mergeToolCallState(toolCall, running),
+        undefined,
+        readState,
+      );
+      file = after;
+      return normalizeAntigravityToolCall(
+        mergeToolCallState(toolCall, completed),
+        undefined,
+        readState,
+      );
+    };
+    expect(acpToolCallDiffPatch(pathOnlyEdit("a\nb\n", "a\nc\n").data.content)).toBe(
+      `--- ${path}\n+++ ${path}\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n`,
     );
-    pathOnly = normalizeAntigravityToolCall(mergeToolCallState(pathOnly, completed));
-    expect(pathOnly.data.content).toEqual([{ type: "diff", patch: { format: "omitted" } }]);
-    expect(acpToolCallDiffPatch(pathOnly.data.content)).toBeUndefined();
+    expect(acpToolCallDiffPatch(pathOnlyEdit(undefined, "new\n").data.content)).toBe(
+      `--- /dev/null\n+++ ${path}\n@@ -0,0 +1,1 @@\n+new\n`,
+    );
+    expect(pathOnlyEdit("same\n", "same\n").data.content).toEqual([
+      { type: "diff", path, patch: { format: "omitted" } },
+    ]);
     // A captured patch that a later update's shared text budget cut or dropped is omitted.
     for (const patch of [{ text: "[Earlier output truncated]\n\n@@ -80,1 +80,1 @@" }, {}]) {
       const kept = normalizeAntigravityToolCall({

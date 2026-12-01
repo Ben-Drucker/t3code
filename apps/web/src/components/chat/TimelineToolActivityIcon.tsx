@@ -291,7 +291,7 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
           className={className}
           aria-hidden
         >
-          <path className="stroke-tool-read" d="M12 3H4v18h16v-9M4 7h5M4 11h4" />
+          <path className="stroke-tool-edit" d="M12 3H4v18h16v-9M4 7h5M4 11h4" />
           <path className="stroke-tool-edit" d="m10 14 1-4L19 2l3 3-8 8-4 1Zm7-10 3 3" />
         </svg>
       );

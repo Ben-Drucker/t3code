@@ -73,6 +73,51 @@ export function readAntigravityPreEditFile(path: string): string | undefined {
   }
 }
 
+export type AntigravityFileState = { readonly text: string } | { readonly missing: true };
+
+/** A small file's text, or that it does not exist; undefined when it is too large or unreadable. */
+export function readAntigravityFileState(path: string): AntigravityFileState | undefined {
+  if (!NodeFS.existsSync(path)) return { missing: true };
+  const text = readAntigravityPreEditFile(path);
+  return text === undefined ? undefined : { text };
+}
+
+/**
+ * Full-access edits report only a path, so the file read before and after the edit is the diff.
+ * Returns an omitted entry when the edit cannot be shown.
+ */
+export function antigravityFileSnapshotDiff(
+  path: string,
+  before: AntigravityFileState,
+  after: AntigravityFileState | undefined,
+  textLimit: number,
+): Record<string, unknown> {
+  const omitted = { type: "diff", path, patch: { format: "omitted" } };
+  if (after === undefined || !("text" in after)) return omitted;
+  const oldText = "text" in before ? before.text : "";
+  if (oldText === after.text) return omitted;
+  const structured = structuredPatch(
+    "text" in before ? path : "/dev/null",
+    path,
+    oldText,
+    after.text,
+    undefined,
+    undefined,
+    { context: 3, maxEditLength: "text" in before ? 5 * EDIT_DIFF_BUDGET : Infinity },
+  );
+  if (structured === undefined || structured.hunks.length === 0) return omitted;
+  let additions = 0;
+  let deletions = 0;
+  for (const line of structured.hunks.flatMap((hunk) => hunk.lines)) {
+    if (line.startsWith("+")) additions += 1;
+    else if (line.startsWith("-")) deletions += 1;
+  }
+  const text = formatPatch(structured, FILE_HEADERS_ONLY);
+  return text.length > textLimit
+    ? { type: "diff", path, patch: { format: "omitted", additions, deletions } }
+    : { type: "diff", path, patch: { text } };
+}
+
 /** The line of the snippet's only match starting within `from`..`to`, if it spans whole lines. */
 function uniqueStartLine(
   text: string | undefined,

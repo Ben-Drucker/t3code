@@ -19,8 +19,11 @@ import {
 import {
   ANTIGRAVITY_EDIT_DIFF_OMITTED,
   antigravityEditPatch,
+  antigravityFileSnapshotDiff,
   isAntigravitySnippetPatch,
+  readAntigravityFileState,
   readAntigravityPreEditFile,
+  type AntigravityFileState,
 } from "./AntigravityEditLocation.ts";
 
 const TOOL_TEXT_LIMIT = 8_000;
@@ -583,9 +586,25 @@ function withAntigravityEditPatches(
   });
 }
 
+const PRE_EDIT_FILE_KEY = "t3PreEditFile";
+
+function pathOnlyEditPath(data: Record<string, unknown>): string | undefined {
+  const located = Array.isArray(data.locations) ? data.locations[0] : undefined;
+  const input = Predicate.isObject(data.rawInput) ? data.rawInput : {};
+  const path = [
+    Predicate.isObject(located) ? located.path : undefined,
+    input.TargetFile,
+    input.file_path,
+    input.AbsolutePath,
+    input.path,
+  ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
+  return path?.trim();
+}
+
 export function normalizeAntigravityToolCall(
   toolCall: AcpToolCallState,
   readPreEditFile = readAntigravityPreEditFile,
+  readFileState = readAntigravityFileState,
 ): AcpToolCallState {
   const input = Option.getOrUndefined(decodeNativeToolFields(toolCall.data.rawInput));
   const output = Option.getOrUndefined(decodeNativeToolFields(toolCall.data.rawOutput));
@@ -619,15 +638,34 @@ export function normalizeAntigravityToolCall(
   if (cwd !== undefined) data.cwd = cwd;
   if (imagePath !== undefined) data.imagePath = imagePath;
   if (kind === "edit") {
-    const content = Array.isArray(data.content) ? data.content : [];
-    // Full-access edits report only a path; without a hunk the checkpoint diff is the review.
-    data.content = content.some((entry) => Predicate.isObject(entry) && entry.type === "diff")
-      ? withAntigravityEditPatches(
-          content,
-          data,
-          toolCall.status === "pending" ? readPreEditFile : undefined,
-        )
-      : [...content, { type: "diff", patch: { format: "omitted" } }];
+    const isDiff = (entry: unknown) => Predicate.isObject(entry) && entry.type === "diff";
+    // A pathless diff is the placeholder an earlier update of a path-only edit left.
+    const content = (Array.isArray(data.content) ? data.content : []).filter(
+      (entry) => !isDiff(entry) || (Predicate.isObject(entry) && typeof entry.path === "string"),
+    );
+    if (content.some(isDiff)) {
+      data.content = withAntigravityEditPatches(
+        content,
+        data,
+        toolCall.status === "pending" ? readPreEditFile : undefined,
+      );
+    } else {
+      // Full-access edits report only a path. The file read before the edit runs, kept outside
+      // the bounded payload, is diffed against the file once the edit completes.
+      const path = pathOnlyEditPath(data);
+      const before = toolCall.data[PRE_EDIT_FILE_KEY] as AntigravityFileState | undefined;
+      const done = toolCall.status === "completed" || toolCall.status === "failed";
+      if (path !== undefined && !done) {
+        const snapshot = before ?? readFileState(path);
+        if (snapshot !== undefined) data[PRE_EDIT_FILE_KEY] = snapshot;
+      }
+      data.content = [
+        ...content,
+        path !== undefined && before !== undefined && toolCall.status === "completed"
+          ? antigravityFileSnapshotDiff(path, before, readFileState(path), TOOL_TEXT_LIMIT * 4)
+          : { type: "diff", patch: { format: "omitted" } },
+      ];
+    }
   }
   if (kind === "execute") {
     data.item = {
