@@ -730,6 +730,10 @@
     "./piToolExposure": {
       "types": "./src/piToolExposure.ts",
       "import": "./src/piToolExposure.ts"
+    },
+    "./piToolTree": {
+      "types": "./src/piToolTree.ts",
+      "import": "./src/piToolTree.ts"
     }
   },
   "scripts": {

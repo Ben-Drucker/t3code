@@ -24,6 +24,7 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
   readonly onOpenTasks?: () => void;
+  readonly onOpenTools?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -51,6 +52,14 @@ export function ThreadHeader(props: {
       accessibilityLabel: gt("Open tasks"),
       icon: "list.number",
       onPress: props.onOpenTasks,
+      separateBackground: false,
+    });
+  }
+  if (props.onOpenTools) {
+    actions.unshift({
+      accessibilityLabel: gt("Tools: on, deferred, or off"),
+      icon: "wrench.and.screwdriver",
+      onPress: props.onOpenTools,
       separateBackground: false,
     });
   }

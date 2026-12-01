@@ -1,8 +1,8 @@
 import type { PiTool } from "@t3tools/contracts";
-import { piToolPath } from "@t3tools/shared/piToolExposure";
+import { piToolPath } from "./piToolExposure.ts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildPiToolTree, piToolState, piToolsState, withPiToolsState } from "./PiToolsMenu.logic";
+import { buildPiToolTree, piToolState, piToolsState, withPiToolsState } from "./piToolTree.ts";
 
 const tool = (name: string, loaded = false, deferrable = true, removable = true): PiTool => ({
   name,

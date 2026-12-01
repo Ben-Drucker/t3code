@@ -325,6 +325,7 @@ import {
 } from "../files/filePath";
 import { waitForThreadShell } from "./threadForkNavigation";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
+import { DeliverSteerNowButton } from "./DeliverSteerNowButton";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
 import { useFileChipShare } from "./useFileChipShare";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -2607,6 +2608,12 @@ function renderFeedEntry(
                     {intentBadge.label}
                   </Text>
                 </View>
+              ) : null}
+              {intentBadge && message.projectedItem?.item.status === "pending" ? (
+                <DeliverSteerNowButton
+                  environmentId={props.environmentId}
+                  threadId={props.threadId}
+                />
               ) : null}
               {intentBadge ? (
                 <Text

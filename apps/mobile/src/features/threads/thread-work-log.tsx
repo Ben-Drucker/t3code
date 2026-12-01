@@ -1231,7 +1231,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             <WorkLogIconSlot>
               {category === "edit" ? (
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" strokeWidth={2}>
-                  <Path stroke="#ef4444" d="M12 3H4v18h16v-9M4 7h5M4 11h4" />
+                  <Path stroke={failed ? "#ef4444" : "#84cc16"} d="M12 3H4v18h16v-9M4 7h5M4 11h4" />
                   <Path
                     stroke={failed ? "#ef4444" : "#84cc16"}
                     d="m10 14 1-4L19 2l3 3-8 8-4 1Zm7-10 3 3"

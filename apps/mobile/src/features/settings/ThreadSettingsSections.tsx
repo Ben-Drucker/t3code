@@ -111,6 +111,8 @@ export function AutoSettleSettingsRows(props: {
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
+      scratchAutoSettleEnabled?: boolean;
+      scratchAutoSettleAfterDays?: number;
     },
   ) => props.write(patch);
 
@@ -186,6 +188,28 @@ export function AutoSettleSettingsRows(props: {
               value={afterDays}
               disabled={disabledFor("sidebarAutoSettleAfterDays")}
               onValueChange={(value) => writeToAll({ sidebarAutoSettleAfterDays: value })}
+            />
+          </View>
+        ) : null}
+        {!projectSelected ? (
+          <SettingsSwitchRow
+            icon="clock"
+            label={gt("Auto-settle No project chats")}
+            value={referenceSettings.scratchAutoSettleEnabled}
+            disabled={disabledFor("scratchAutoSettleEnabled")}
+            onValueChange={(value) => writeToAll({ scratchAutoSettleEnabled: value })}
+          />
+        ) : null}
+        {!projectSelected && referenceSettings.scratchAutoSettleEnabled ? (
+          <View className="flex-row items-center gap-4 px-4 py-4 android:min-h-14 android:py-3">
+            <View className="w-[22px] android:w-6" />
+            <Text className="flex-1 text-foreground text-lg android:text-base">
+              <T>Days before No project chats settle</T>
+            </Text>
+            <AutoSettleDaysField
+              value={referenceSettings.scratchAutoSettleAfterDays}
+              disabled={disabledFor("scratchAutoSettleAfterDays")}
+              onValueChange={(value) => writeToAll({ scratchAutoSettleAfterDays: value })}
             />
           </View>
         ) : null}

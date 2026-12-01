@@ -30,6 +30,7 @@ const LISTED_OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   "SettingsWaitlist",
   "ThreadAgents",
   "ThreadTasks",
+  "ThreadTools",
   "ThreadBackgroundWork",
   "ThreadGuestShare",
   "ThreadPullRequests",

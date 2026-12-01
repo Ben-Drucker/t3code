@@ -1,5 +1,23 @@
 import type { PiTool, PiToolChoice, PiToolChoices } from "@t3tools/contracts";
-import { piToolPath } from "@t3tools/shared/piToolExposure";
+import { piToolPath } from "./piToolExposure.ts";
+
+/** Harnesses whose threads can choose which tools load up front, wait, or are removed. */
+export const TOOL_PICKER_DRIVERS: ReadonlySet<string> = new Set([
+  "pi",
+  "antigravity",
+  "claudeAgent",
+  "codex",
+]);
+
+const BUILTIN_SOURCE: Partial<Record<string, string>> = {
+  claudeAgent: "Claude",
+  codex: "Codex",
+};
+
+/** The folder name for a harness's own built-in tools. */
+export function builtinToolSource(driver: string): string {
+  return BUILTIN_SOURCE[driver] ?? "Pi";
+}
 
 export interface PiToolNode {
   readonly id: string;
@@ -11,7 +29,7 @@ export interface PiToolNode {
 const SOURCE_ORDER = ["T3", "Pi", "Claude", "Codex"];
 
 function sortNodes(nodes: Array<PiToolNode>): Array<PiToolNode> {
-  return nodes.toSorted((left, right) => {
+  return [...nodes].sort((left, right) => {
     const leftRank = SOURCE_ORDER.indexOf(left.label);
     const rightRank = SOURCE_ORDER.indexOf(right.label);
     if (leftRank !== rightRank) {

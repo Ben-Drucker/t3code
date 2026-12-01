@@ -133,6 +133,7 @@ import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { TOOL_PICKER_DRIVERS } from "@t3tools/shared/piToolTree";
 
 function firstRouteParam(value: string | string[] | undefined): string | null {
   const first = Array.isArray(value) ? value[0] : value;
@@ -1035,6 +1036,9 @@ function ThreadRouteContent(
   }
 
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const threadDriver = serverConfig?.providers.find(
+    (provider) => provider.instanceId === selectedThread.modelSelection.instanceId,
+  )?.driver;
   const renderThreadRouteBody = () => (
     <>
       <GitActionProgressOverlay
@@ -1060,6 +1064,16 @@ function ThreadRouteContent(
                     threadId: selectedThread.id,
                   })
                 }
+                {...(threadDriver !== undefined && TOOL_PICKER_DRIVERS.has(threadDriver)
+                  ? {
+                      onOpenTools: () =>
+                        navigation.navigate("ThreadTools", {
+                          environmentId: selectedThread.environmentId,
+                          threadId: selectedThread.id,
+                          driver: threadDriver,
+                        }),
+                    }
+                  : {})}
                 onReturnToThread={props.onReturnToThread}
               />
             )

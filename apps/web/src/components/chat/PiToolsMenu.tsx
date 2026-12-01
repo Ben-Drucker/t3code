@@ -25,17 +25,13 @@ import { AgentToolSourceIcon } from "./AgentConfigChip";
 import { ComposerControl } from "./ComposerControl";
 import {
   buildPiToolTree,
+  builtinToolSource,
   piToolAllows,
   piToolsState,
   piToolsUnder,
   withPiToolsState,
   type PiToolNode,
-} from "./PiToolsMenu.logic";
-
-const BUILTIN_SOURCE: Partial<Record<string, string>> = {
-  claudeAgent: "Claude",
-  codex: "Codex",
-};
+} from "@t3tools/shared/piToolTree";
 
 /** Chooses which of a thread's tools load up front, wait for tool_search, or are removed. */
 export const PiToolsMenu = memo(function PiToolsMenu(props: {
@@ -98,7 +94,7 @@ function PiToolsPanel(props: {
   const [acknowledged, setAcknowledged] = useState(false);
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
-  const tree = buildPiToolTree(tools, BUILTIN_SOURCE[props.driver] ?? "Pi");
+  const tree = buildPiToolTree(tools, builtinToolSource(props.driver));
 
   const change = (next: PiToolChoices) => {
     setEdited(next);

@@ -2,11 +2,10 @@ import {
   agentToolSectionId,
   buildAgentToolSections,
 } from "@t3tools/client-runtime/agent-tool-menu";
-import { createComposerToolsEnvironmentAtoms } from "@t3tools/client-runtime/state/composer-tools";
 import { formatAgentConfigChip, formatAgentToolChip } from "@t3tools/shared/composerInlineTokens";
 import { buildProviderOptionSelectionsFromDescriptors } from "@t3tools/shared/model";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
-import { connectionAtomRuntime } from "../../connection/runtime";
+import { composerToolsEnvironment } from "../../state/composerTools";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
@@ -24,7 +23,6 @@ import {
 } from "@t3tools/client-runtime/composerThreadItems";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 
-const composerToolsEnvironment = createComposerToolsEnvironmentAtoms(connectionAtomRuntime);
 const OPEN_TOOL_SECTIONS: ReadonlyMap<string, boolean> = new Map();
 
 const EMPTY_THREAD_SHELLS: ReadonlyArray<EnvironmentThreadShell> = [];
