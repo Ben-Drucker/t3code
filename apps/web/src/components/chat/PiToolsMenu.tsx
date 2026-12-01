@@ -7,7 +7,7 @@ import type {
   ToolsetSummary,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronRightIcon, WrenchIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, ClockIcon, WrenchIcon, XIcon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -154,13 +154,14 @@ function PiToolsPanel(props: {
           />
           <span className="flex-1 text-secondary-label">{gt("Applies from the next message")}</span>
           <ToolStateToggle
+            labeled
             label={gt("All tools")}
             state={piToolsState(tools, choices)}
             allows={() => true}
             onChange={(state) => change(withPiToolsState(choices, tools, state))}
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
           {tree.map((node) => (
             <PiToolRow
               key={node.id}
@@ -178,13 +179,20 @@ function PiToolsPanel(props: {
   );
 }
 
+/** Rows show icons; the header's labeled toggle doubles as their legend. */
 function ToolStateToggle(props: {
   label: string;
   state: PiToolChoice | "mixed";
   allows: (state: PiToolChoice) => boolean;
   onChange: (state: PiToolChoice) => void;
+  labeled?: boolean;
 }) {
   const gt = useGT();
+  const options = [
+    { value: "direct" as const, text: gt("On"), Icon: CheckIcon },
+    { value: "deferred" as const, text: gt("Deferred"), Icon: ClockIcon },
+    { value: "off" as const, text: gt("Off"), Icon: XIcon },
+  ];
   return (
     <ToggleGroup
       aria-label={props.label}
@@ -196,15 +204,17 @@ function ToolStateToggle(props: {
         if (value === "direct" || value === "deferred" || value === "off") props.onChange(value);
       }}
     >
-      <Toggle value="direct" disabled={!props.allows("direct")}>
-        {gt("On")}
-      </Toggle>
-      <Toggle value="deferred" disabled={!props.allows("deferred")}>
-        {gt("Deferred")}
-      </Toggle>
-      <Toggle value="off" disabled={!props.allows("off")}>
-        {gt("Off")}
-      </Toggle>
+      {options.map(({ value, text, Icon }) => (
+        <Toggle
+          key={value}
+          value={value}
+          disabled={!props.allows(value)}
+          aria-label={text}
+          title={text}
+        >
+          {props.labeled ? text : <Icon aria-hidden="true" />}
+        </Toggle>
+      ))}
     </ToggleGroup>
   );
 }
@@ -334,7 +344,7 @@ function PiToolRow(props: {
         className="flex min-h-7 items-center gap-2 pe-3 text-xs hover:bg-accent/50"
         style={indent}
       >
-        <span className="shrink-0 font-medium">{node.label}</span>
+        <span className="min-w-0 max-w-1/2 truncate font-medium">{node.label}</span>
         <span className="min-w-0 flex-1 truncate text-secondary-label">
           {node.tool.description}
         </span>

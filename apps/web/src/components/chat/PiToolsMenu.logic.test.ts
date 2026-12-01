@@ -41,6 +41,23 @@ describe("Pi tool tree", () => {
     expect(tree[0]!.children[0]!.children.map((node) => node.label)).toEqual(["list", "read"]);
   });
 
+  it("folds any tools that share a name prefix, as far as the prefix goes", () => {
+    const tree = buildPiToolTree([
+      tool("mcp__t3-code__device_list"),
+      tool("mcp__t3-code__device_open"),
+      tool("mcp__t3-code__pull_request_read"),
+      tool("mcp__t3-code__pull_request_merge"),
+      tool("mcp__t3-code__html_preview"),
+    ]);
+    const t3 = tree[0]!;
+    expect(t3.children.map((node) => node.label)).toEqual([
+      "device",
+      "pull_request",
+      "html_preview",
+    ]);
+    expect(t3.children[1]!.children.map((node) => node.label)).toEqual(["merge", "read"]);
+  });
+
   it("names the harness's own folder after it", () => {
     expect(
       buildPiToolTree([tool("Bash", true, false)], "Claude").map((node) => node.label),

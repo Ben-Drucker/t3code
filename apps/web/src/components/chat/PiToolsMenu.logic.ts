@@ -26,51 +26,85 @@ function sortNodes(nodes: Array<PiToolNode>): Array<PiToolNode> {
   });
 }
 
-/** Folds tools into source > group > tool, as `piToolPath` places them. */
+function groupBy<T>(items: ReadonlyArray<T>, key: (item: T) => string): Map<string, Array<T>> {
+  const groups = new Map<string, Array<T>>();
+  for (const item of items) {
+    const name = key(item);
+    const group = groups.get(name);
+    if (group === undefined) groups.set(name, [item]);
+    else group.push(item);
+  }
+  return groups;
+}
+
+const leafNode = (tool: PiTool, label: string): PiToolNode => ({
+  id: tool.name,
+  label,
+  tool,
+  children: [],
+});
+
+/**
+ * Folds a source's tools by their first name word, widened to every word the
+ * group shares. A word only one tool has stays a plain row.
+ */
+function groupByPrefix(
+  sourceId: string,
+  entries: ReadonlyArray<{ readonly tool: PiTool; readonly name: string }>,
+): Array<PiToolNode> {
+  const byFirst = groupBy(entries, (entry) => entry.name.split("_")[0]!);
+  const nodes: Array<PiToolNode> = [];
+  for (const [first, group] of byFirst) {
+    if (group.length === 1) {
+      nodes.push(leafNode(group[0]!.tool, group[0]!.tool.name.replace(/^mcp__.+?__/, "")));
+      continue;
+    }
+    const words = group.map((entry) => entry.name.split("_"));
+    let shared = 1;
+    while (
+      words.every((parts) => parts.length > shared + 1 && parts[shared] === words[0]![shared])
+    ) {
+      shared += 1;
+    }
+    const label = words[0]!.slice(0, shared).join("_") || first;
+    nodes.push({
+      id: `${sourceId}\u0000${label}`,
+      label,
+      tool: null,
+      children: sortNodes(
+        group.map((entry, index) =>
+          leafNode(entry.tool, words[index]!.slice(shared).join("_") || entry.name),
+        ),
+      ),
+    });
+  }
+  return sortNodes(nodes);
+}
+
+/** Folds tools into source > shared name prefix > tool. */
 export function buildPiToolTree(
   tools: ReadonlyArray<PiTool>,
   builtinSource = "Pi",
 ): ReadonlyArray<PiToolNode> {
-  interface Mutable {
-    id: string;
-    label: string;
-    tool: PiTool | null;
-    children: Map<string, Mutable>;
-  }
-  const root = new Map<string, Mutable>();
-  for (const tool of tools) {
-    const path = piToolPath(tool.name).map((segment, index) =>
-      index === 0 && segment === "Pi" ? builtinSource : segment,
-    );
-    let level = root;
-    let id = "";
-    path.forEach((segment, index) => {
-      id = id === "" ? segment : `${id}\u0000${segment}`;
-      const leaf = index === path.length - 1;
-      const key = leaf ? `tool:${tool.name}` : `group:${segment}`;
-      let node = level.get(key);
-      if (node === undefined) {
-        node = {
-          id: leaf ? tool.name : id,
-          label: segment,
-          tool: leaf ? tool : null,
-          children: new Map(),
-        };
-        level.set(key, node);
-      }
-      level = node.children;
-    });
-  }
-  const freeze = (nodes: Map<string, Mutable>): Array<PiToolNode> =>
-    sortNodes(
-      [...nodes.values()].map((node) => ({
-        id: node.id,
-        label: node.label,
-        tool: node.tool,
-        children: freeze(node.children),
-      })),
-    );
-  return freeze(root);
+  const bySource = groupBy(tools, (tool) => {
+    const source = piToolPath(tool.name)[0]!;
+    return source === "Pi" ? builtinSource : source;
+  });
+  return sortNodes(
+    [...bySource].map(([source, sourceTools]) => ({
+      id: source,
+      label: source,
+      tool: null,
+      children: groupByPrefix(
+        source,
+        sourceTools.map((tool) => {
+          const name = tool.name.replace(/^mcp__.+?__/, "");
+          // T3's thread tools share a `t3_` prefix that says nothing within the T3 folder.
+          return { tool, name: source === "T3" ? name.replace(/^t3_/, "") : name };
+        }),
+      ),
+    })),
+  );
 }
 
 export function piToolsUnder(node: PiToolNode): ReadonlyArray<PiTool> {
