@@ -37,7 +37,7 @@ describe("Pi tool tree", () => {
   it("lists T3 first, folders before tools", () => {
     const tree = buildPiToolTree(tools);
     expect(tree.map((node) => node.label)).toEqual(["T3", "Pi"]);
-    expect(tree[0]!.children.map((node) => node.label)).toEqual(["thread", "delegate_task"]);
+    expect(tree[0]!.children.map((node) => node.label)).toEqual(["t3_thread", "delegate_task"]);
     expect(tree[0]!.children[0]!.children.map((node) => node.label)).toEqual(["list", "read"]);
   });
 
@@ -56,6 +56,21 @@ describe("Pi tool tree", () => {
       "html_preview",
     ]);
     expect(t3.children[1]!.children.map((node) => node.label)).toEqual(["merge", "read"]);
+  });
+
+  it("keeps every t3_ tool in one folder, nested by the words they share", () => {
+    const t3 = buildPiToolTree([
+      tool("mcp__t3-code__t3_queue"),
+      tool("mcp__t3-code__t3_thread_read"),
+      tool("mcp__t3-code__t3_thread_list"),
+      tool("mcp__t3-code__t3_background_wait"),
+    ])[0]!;
+    expect(t3.children.map((node) => node.label)).toEqual(["t3"]);
+    expect(t3.children[0]!.children.map((node) => node.label)).toEqual([
+      "thread",
+      "background_wait",
+      "queue",
+    ]);
   });
 
   it("names the harness's own folder after it", () => {

@@ -196,7 +196,7 @@ function ToolStateToggle(props: {
   return (
     <ToggleGroup
       aria-label={props.label}
-      size="xs"
+      size={props.labeled ? "xs" : "icon-xs"}
       className="shrink-0"
       value={props.state === "mixed" ? [] : [props.state]}
       onValueChange={(next) => {

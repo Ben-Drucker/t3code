@@ -45,18 +45,18 @@ const leafNode = (tool: PiTool, label: string): PiToolNode => ({
 });
 
 /**
- * Folds a source's tools by their first name word, widened to every word the
- * group shares. A word only one tool has stays a plain row.
+ * Folds tools by their first name word, widened to every word the group shares,
+ * then folds each group's remainders the same way. A word only one tool has
+ * stays a plain row.
  */
 function groupByPrefix(
-  sourceId: string,
+  parentId: string,
   entries: ReadonlyArray<{ readonly tool: PiTool; readonly name: string }>,
 ): Array<PiToolNode> {
-  const byFirst = groupBy(entries, (entry) => entry.name.split("_")[0]!);
   const nodes: Array<PiToolNode> = [];
-  for (const [first, group] of byFirst) {
+  for (const [first, group] of groupBy(entries, (entry) => entry.name.split("_")[0]!)) {
     if (group.length === 1) {
-      nodes.push(leafNode(group[0]!.tool, group[0]!.tool.name.replace(/^mcp__.+?__/, "")));
+      nodes.push(leafNode(group[0]!.tool, group[0]!.name));
       continue;
     }
     const words = group.map((entry) => entry.name.split("_"));
@@ -67,15 +67,23 @@ function groupByPrefix(
       shared += 1;
     }
     const label = words[0]!.slice(0, shared).join("_") || first;
+    const id = `${parentId}\u0000${label}`;
+    const rest = group.map((entry, index) => ({
+      tool: entry.tool,
+      name: words[index]!.slice(shared).join("_"),
+    }));
     nodes.push({
-      id: `${sourceId}\u0000${label}`,
+      id,
       label,
       tool: null,
-      children: sortNodes(
-        group.map((entry, index) =>
-          leafNode(entry.tool, words[index]!.slice(shared).join("_") || entry.name),
+      children: sortNodes([
+        // A tool named just the prefix sits beside the tools that extend it.
+        ...rest.filter((entry) => entry.name === "").map((entry) => leafNode(entry.tool, label)),
+        ...groupByPrefix(
+          id,
+          rest.filter((entry) => entry.name !== ""),
         ),
-      ),
+      ]),
     });
   }
   return sortNodes(nodes);
@@ -97,11 +105,7 @@ export function buildPiToolTree(
       tool: null,
       children: groupByPrefix(
         source,
-        sourceTools.map((tool) => {
-          const name = tool.name.replace(/^mcp__.+?__/, "");
-          // T3's thread tools share a `t3_` prefix that says nothing within the T3 folder.
-          return { tool, name: source === "T3" ? name.replace(/^t3_/, "") : name };
-        }),
+        sourceTools.map((tool) => ({ tool, name: tool.name.replace(/^mcp__.+?__/, "") })),
       ),
     })),
   );
