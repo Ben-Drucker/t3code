@@ -227,7 +227,7 @@ import {
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
-import { readThreadShell } from "~/state/entities";
+import { readThreadShell, useQuietThreadProjection } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import type {
@@ -734,7 +734,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     contextWindowLiveUsage,
     contextWindowProviderThread,
   );
-  const compactionCount = countCompletedCompactions(contextWindowEntries);
+  const compactionsBeforeWindow =
+    useQuietThreadProjection(routeThreadRef)?.projection.compactionsBeforeWindow;
+  const compactionCount = countCompletedCompactions(
+    contextWindowEntries,
+    compactionsBeforeWindow,
+  );
   const contextBreakdown =
     activeContextWindow &&
     (contextWindowProviderThread?.driver !== "antigravity" || activeContextWindow.breakdown?.length)

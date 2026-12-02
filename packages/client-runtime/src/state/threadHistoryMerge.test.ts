@@ -43,6 +43,20 @@ function row(index: number): OrchestrationV2ProjectedTurnItem {
 }
 
 describe("threadHistoryMerge", () => {
+  it("moves loaded compactions out of the count before the window", () => {
+    const compaction = (index: number) =>
+      ({ ...row(index), item: { ...row(index).item, type: "compaction" } }) as never;
+    const initial = {
+      ...v2Projection,
+      turnItems: [row(4).item],
+      visibleTurnItems: [row(4)],
+      compactionsBeforeWindow: 3,
+    };
+    const merged = mergeOlderHistoryIntoProjection(initial, [compaction(1), row(2), compaction(3)]);
+    expect(merged.compactionsBeforeWindow).toBe(1);
+    expect(mergeOlderHistoryIntoProjection(merged, [compaction(3)])).toBe(merged);
+  });
+
   it("fills activity around partial messages in canonical order and preserves live edits", () => {
     const initial = { ...v2Projection, turnItems: [row(4).item], visibleTurnItems: [row(4)] };
     const preview = [row(1), row(3)];

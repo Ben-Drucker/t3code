@@ -933,8 +933,9 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
       yield* Ref.set(harness.capabilityCacheKey, "agy-binary-v2");
       const upgraded = yield* harness.provider.snapshot.refresh;
-      expect(upgraded.models).toEqual([]);
-      expect(upgraded.supportedRuntimeModes).not.toContain("auto");
+      // A self-updated agy keeps its last catalog until a probe lists the new one.
+      expect(upgraded.models).toEqual(snapshot.models);
+      expect(upgraded.supportedRuntimeModes).toEqual(snapshot.supportedRuntimeModes);
     }),
   );
 
@@ -949,7 +950,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(resolved.workspaceSnapshots?.[0]?.cwd).toBe("/workspace");
       expect(resolved.capabilityCacheKey).toBe("scope:agy-binary-v1");
       yield* Ref.set(harness.capabilityCacheKey, "scope:agy-binary-v2");
-      expect((yield* harness.provider.snapshot.refresh).models).toEqual([]);
+      expect((yield* harness.provider.snapshot.refresh).models).toEqual(resolved.models);
     }),
   );
 

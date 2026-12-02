@@ -2450,7 +2450,8 @@ it.layer(
             ...lightweight,
             capabilityCacheKey,
           });
-          assert.deepStrictEqual(merged.models, []);
+          // A self-updated agy keeps its last catalog until a probe lists the new one.
+          assert.deepStrictEqual(merged.models, cached.models);
           assert.deepStrictEqual(merged.supportedRuntimeModes, lightweight.supportedRuntimeModes);
         }
         // Resolving an unreadable executable is not a change: its identity was never disproved.
@@ -2465,7 +2466,7 @@ it.layer(
             ...resolved,
             capabilityCacheKey: "other:agy-binary-v1",
           }).models,
-          [],
+          cached.models,
         );
         for (const cleared of [
           { ...lightweight, installed: false, status: "error" },

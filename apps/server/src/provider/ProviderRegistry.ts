@@ -399,11 +399,8 @@ export const mergeProviderSnapshot = (
       previousProvider.capabilityCacheKey,
       nextProvider.capabilityCacheKey,
     );
-  const models = mergeProviderModels(
-    nextProvider,
-    sameExecutable ? previousProvider.models : [],
-    nextProvider.models,
-  );
+  // A self-updated agy keeps offering its last catalog until a probe lists the new one.
+  const models = mergeProviderModels(nextProvider, previousProvider.models, nextProvider.models);
   const supportedRuntimeModes =
     nextProvider.driver === ProviderDriverKind.make("antigravity") &&
     sameExecutable &&

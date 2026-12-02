@@ -38,7 +38,7 @@ export function ThreadContextIndicator(props: {
   readonly size?: "regular" | "large";
 }) {
   const thread = useQuietThreadStructure(props.threadRef);
-  const { entries, context } = activeThreadContextSnapshot(thread?.projection);
+  const { projection, entries, context } = activeThreadContextSnapshot(thread?.projection);
   const theme = useUniwindTheme();
   const gt = useGT();
   if (!context) return null;
@@ -69,7 +69,7 @@ export function ThreadContextIndicator(props: {
       : gt("Context window {tokens} tokens used", {
           tokens: formatContextWindowTokens(context.usedTokens),
         });
-  const compactionCount = countCompletedCompactions(entries);
+  const compactionCount = countCompletedCompactions(entries, projection?.compactionsBeforeWindow);
 
   return (
     <Pressable
@@ -144,7 +144,7 @@ export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef 
   );
   const gt = useGT();
   if (!context) return null;
-  const compactionCount = countCompletedCompactions(entries);
+  const compactionCount = countCompletedCompactions(entries, projection?.compactionsBeforeWindow);
   const breakdown =
     providerThread?.driver === "antigravity" && !context.breakdown?.length
       ? null

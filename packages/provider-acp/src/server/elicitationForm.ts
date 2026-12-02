@@ -260,18 +260,18 @@ export function parseElicitationForm(
       !required.has(writeInId) &&
       writeIn?.title === "Other" &&
       typeof property.title === "string" &&
-      writeIn.description === `Optional free-form answer to: ${property.title}`
+      // Older agy releases omit the "to: <question>" suffix.
+      typeof writeIn.description === "string" &&
+      writeIn.description.startsWith("Optional free-form answer")
     ) {
       companions.set(id, writeInId);
       writeInIds.set(id, writeInId);
       continue;
     }
-    const companionId = `${id}__other`;
-    if (
-      kind === "choice" &&
-      fields.get(companionId)?.kind === "text" &&
-      !required.has(companionId)
-    ) {
+    const companionId = [`${id}__other`, writeInId].find(
+      (candidate) => fields.get(candidate)?.kind === "text" && !required.has(candidate),
+    );
+    if (kind === "choice" && companionId !== undefined) {
       companions.set(id, companionId);
     }
   }

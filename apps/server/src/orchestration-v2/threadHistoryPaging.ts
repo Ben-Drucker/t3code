@@ -770,6 +770,10 @@ export function buildBoundedThreadProjection(input: {
         : { ...handoff, summaryText: "", detailInTurnItem: true as const },
     );
 
+  const completedCompactions = (rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) =>
+    rows.filter((row) => row.item.type === "compaction" && row.item.status === "completed").length;
+  const compactionsBeforeWindow =
+    completedCompactions(controlProjection.visibleTurnItems) - completedCompactions(window.items);
   const projection = {
     ...controlProjection,
     plans,
@@ -777,6 +781,7 @@ export function buildBoundedThreadProjection(input: {
     messages: messagesForBoundedProjection(controlProjection, turnItems),
     turnItems,
     visibleTurnItems,
+    ...(compactionsBeforeWindow > 0 ? { compactionsBeforeWindow } : {}),
   };
   return {
     projection,

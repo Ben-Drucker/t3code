@@ -671,7 +671,6 @@ export function buildAntigravityAcpSpawnInput(input: {
   readonly cwd: string;
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly auth?: AntigravityAuthConfig;
-  readonly runtimeTempDirectory?: string;
   readonly enableTerminalToolHook?: boolean;
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
@@ -691,7 +690,6 @@ export function buildAntigravityAcpSpawnInput(input: {
         input.profile,
         input.baseEnv ?? process.env,
         input.auth ?? ANTIGRAVITY_PERSONAL_AUTH,
-        input.runtimeTempDirectory,
       ),
       ...(input.enableTerminalToolHook === true
         ? { [T3_ANTIGRAVITY_TERMINAL_ENV]: T3_ANTIGRAVITY_TERMINAL_TOOL }

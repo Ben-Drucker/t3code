@@ -876,11 +876,10 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       geminiHome: "/tmp/t3-profile",
       acpDirectory: "/tmp/t3-profile/antigravity-acp",
       tokenPath: "/tmp/t3-profile/antigravity-acp/acp_token.json",
-      tempDirectory: "/tmp/t3-profile/antigravity-acp/tmp",
       browserCommand: "'/usr/bin/node' '-e' 'noop' '--' '%s'",
     };
     const enabled = buildAntigravityAcpSpawnInput({
-      installation: { executablePath: "/usr/bin/agy", harnessPath: null },
+      installation: { executablePath: "/usr/bin/agy" },
       profile: testProfile,
       cwd: "/project",
       baseEnv: { PATH: "/usr/bin" },
@@ -889,7 +888,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
     expect(enabled.env?.[T3_ANTIGRAVITY_TERMINAL_ENV]).toBe(T3_ANTIGRAVITY_TERMINAL_TOOL);
 
     const stripped = buildAntigravityAcpSpawnInput({
-      installation: { executablePath: "/usr/bin/agy", harnessPath: null },
+      installation: { executablePath: "/usr/bin/agy" },
       profile: testProfile,
       cwd: "/project",
       baseEnv: { PATH: "/usr/bin", [T3_ANTIGRAVITY_TERMINAL_ENV]: "stale" },

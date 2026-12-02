@@ -2481,6 +2481,8 @@ export const OrchestrationV2ThreadProjection = Schema.Struct({
       item: ForwardCompatibleUnion(OrchestrationV2TurnItem.members, "type"),
     })),
   ),
+  /** Bounded snapshots only: completed compaction rows older than the window, so counts survive paging. */
+  compactionsBeforeWindow: Schema.optionalKey(NonNegativeInt),
   updatedAt: Schema.DateTimeUtc,
 });
 export type OrchestrationV2ThreadProjection = typeof OrchestrationV2ThreadProjection.Type;

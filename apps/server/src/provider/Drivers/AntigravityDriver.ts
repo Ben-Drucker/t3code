@@ -319,7 +319,6 @@ export const AntigravityDriver: ProviderDriver<
           cwd,
           baseEnv,
           auth,
-          runtimeTempDirectory,
           enableTerminalToolHook,
         }),
       };

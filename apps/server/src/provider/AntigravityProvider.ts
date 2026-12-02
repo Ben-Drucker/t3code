@@ -371,9 +371,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const previousVersion =
         initialized?.invalidatedVersion === draft.version ? null : draft.version;
       const authenticated = draft.auth.status === "authenticated";
-      const changedExecutable =
-        currentCacheKey !== undefined &&
-        !isSameProviderCapabilityIdentity(draft.capabilityCacheKey, currentCacheKey);
       const message =
         errorMessage ??
         (authenticated
@@ -391,7 +388,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           status: errorMessage ? "error" : authenticated ? "ready" : "warning",
           checkedAt: updatedAt,
           ...(currentCacheKey === undefined ? {} : { capabilityCacheKey: currentCacheKey }),
-          ...(missingInstallation || changedExecutable
+          // agy updates itself often; its last catalog stays offered until the next probe replaces it.
+          ...(missingInstallation
             ? {
                 models: [],
                 slashCommands: [],

@@ -556,7 +556,7 @@ describe("Antigravity tool results", () => {
       {
         toolCallId: "edit-3",
         kind: "edit",
-        status: "in_progress",
+        status: "inProgress",
         data: { locations: [{ path }], content: [{ type: "diff", path, newText: "" }] },
       },
       undefined,

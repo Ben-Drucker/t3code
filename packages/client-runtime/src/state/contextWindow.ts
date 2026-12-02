@@ -130,11 +130,15 @@ function compactionSnapshot(
   };
 }
 
-/** Completed compactions in the thread, across every provider thread it has used. */
+/**
+ * Completed compactions in the thread, across every provider thread it has used.
+ * `beforeWindow` counts the ones older than a bounded snapshot's loaded rows.
+ */
 export function countCompletedCompactions(
   entries: ReadonlyArray<{ readonly item: ThreadStructureTurnItem }>,
+  beforeWindow = 0,
 ): number {
-  let count = 0;
+  let count = beforeWindow;
   for (const { item } of entries) {
     if (item.type === "compaction" && item.status === "completed") count++;
   }
