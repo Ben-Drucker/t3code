@@ -2,7 +2,7 @@
 
 ## Comparison and maintenance
 
-Canonical incorporated upstream nightly: `bc647ed53595888efacdd8ca435967d48888a952` (`v0.1.10-nightly.20261112.4564`). Mine comparison: `8e0e1b4439a2773bba732dca7ac920699659e5c8`. Later merges brought mine up to `84e4264bb347e36e97f6c3bd95d666eecfa12e07` (`v0.1.12-nightly.20261124.5209`, merge `089dd92411`); the section "Additions since November 25" covers fork commits through `7aec539c38`.
+Canonical incorporated upstream nightly: `bc647ed53595888efacdd8ca435967d48888a952` (`v0.1.10-nightly.20261112.4564`). Mine comparison: `8e0e1b4439a2773bba732dca7ac920699659e5c8`. Later merges brought mine up to `84e4264bb347e36e97f6c3bd95d666eecfa12e07` (`v0.1.12-nightly.20261124.5209`, merge `089dd92411`); the section "Additions since November 25" covers fork commits through `7aec539c38`. Merge `3de1fb9b5c` brought mine up to `772e3d4d69` (`v0.1.14-nightly.20261201.5530`).
 
 The nightly is the second parent of merge `1b92f55f099b2ac9d1fc4fde53a62d8567b7bb85`, which is in mine's first-parent history. This inventory compares that nightly's entire tree with mine, including fork work predating that merge; it is not a list of commits made after the merge.
 
@@ -139,6 +139,7 @@ These entries extend or replace a capability already present in the canonical ni
 - **Persistent preview controls.** Existing preview controls remain available, and agent-opened docked previews expose their browser surface instead of leaving it hidden. Areas: `ThreadPreviewMiniPlayer.tsx`, preview session/opened-preview helpers, right-panel actions; history: `61a4b51e00`, `12bc196828`, `6687fff71d`.
 - **Markdown details compatibility.** Details rendering locates a summary even when a custom Markdown component wraps it. Areas: `ChatMarkdown.tsx`, `MarkdownDetails.tsx`; history: `f35ecd2f91`.
 - **Packaged JSONC parsing.** The server imports the JSONC parser's ESM build so the packaged server includes it correctly. Area: `apps/server/src/composerTools/mcpConfigFiles.ts`; history: `5c87336cb0`.
+- **Nightly 5530 merge choices.** Thread rows use upstream's configurable row layout, and the fork's attention dot and child-thread toggle sit at fixed positions in the title line instead of being layout tokens. Our scrollable minimap and composer citation cards replace upstream's versions. Both MCP tool-exposure schemes share one `t3-tool-exposure` header: `chosen` when the thread's tool picker governs, else upstream's `deferred`/`deferred-proxy`. The Tasks panel stays, picks the newest todo list by run order, and upstream's Tasks details section defaults off. Pi's Kimi/GLM usage read requires the provider's usage-access toggle. Mobile adopts upstream Favorites. Deliver now hides while a turn is stopping. Areas: `SidebarThreadRow.tsx`, `mcpOverAcpBridge.ts`, `mcpExtensionSource.ts`, `tasksPanel.ts`, `subscriptionUsage.ts`, `TimelineUserMessageRow.tsx`, `DeliverSteerNowButton.tsx`; history: `3de1fb9b5c`.
 - **Agent context allocation.** The fork updates its model-facing context budget configuration and matching tests. Areas: `apps/server/src/provider/agentContextBudget.json` and budget/provider tests; history: `4ff9dcb2ff`, `001f4dc7da`.
 
 ## Coverage and limits
