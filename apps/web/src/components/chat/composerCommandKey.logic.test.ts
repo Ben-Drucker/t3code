@@ -37,6 +37,7 @@ it.each(["file", "directory"] as const)(
       followUpBehavior: "queue",
       isSoftwareKeyboardOpen: false,
       isLiteralPendingAnswer: false,
+      composerRichTextEnabled: false,
       pendingUserInputs: [],
       promptHistoryEntries: [],
       promptHistoryPositionRef: { current: null },

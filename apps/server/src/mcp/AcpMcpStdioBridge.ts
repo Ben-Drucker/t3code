@@ -7,8 +7,9 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { MCP_TOOL_EXPOSURE_HEADER } from "@t3tools/provider-core/server/mcpSession";
 import { discardResponseBody, responsePayloads } from "@t3tools/shared/mcpResponsePayloads";
+
+import { MCP_TOOL_EXPOSURE_HEADER } from "@t3tools/provider-core/server/mcpSession";
 
 /** ACP mandates stdio MCP support; HTTP/SSE support varies. */
 

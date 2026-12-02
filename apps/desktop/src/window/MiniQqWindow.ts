@@ -380,6 +380,7 @@ const make = Effect.gen(function* () {
             window,
             template,
             ...(params.frame ? { frame: params.frame } : {}),
+            source: Option.some(params.menuSourceType),
           }),
         );
       });

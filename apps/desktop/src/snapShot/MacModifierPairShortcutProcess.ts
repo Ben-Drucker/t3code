@@ -12,6 +12,8 @@ const MAC_MODIFIER_PAIR_DEVICE_MASKS: Record<SnapShotModifier, readonly [number,
 };
 
 // CoreGraphics registers osascript as a foreground app; go background-only first to avoid a Dock tile.
+// A key typed since the pair was last fully up means the overlap came from typing (rolled Shifts
+// for consecutive capitals, or a lost key-up), not a deliberate press, so it does not trigger.
 const POLLER_SCRIPT = `
 ObjC.import("AppKit");
 $.NSApplication.sharedApplication.setActivationPolicy($.NSApplicationActivationPolicyProhibited);
@@ -24,21 +26,24 @@ function run(argv) {
   const doubleTap = argv[2] === "double-tap";
   let pressedAt = 0;
   let lastTap = 0;
-  let previousKeyDowns = Number($.CGEventSourceCounterForEventType(0, 10));
+  const keyDowns = () => $.CGEventSourceCounterForEventType(0, $.kCGEventKeyDown);
+  let previousKeyDowns = Number(keyDowns());
   let active = false;
+  let idleKeyDowns = keyDowns();
   console.log("ready");
   while ($.getppid() !== 1) {
     const flags = $.CGEventSourceFlagsState(0);
     if (!doubleTap) {
       const pressed = (flags & both) === both;
-      if (pressed && !active) console.log("trigger");
+      if (pressed && !active && keyDowns() === idleKeyDowns) console.log("trigger");
       active = pressed;
+      if ((flags & both) === 0) idleKeyDowns = keyDowns();
     } else {
       const now = Date.now();
-      const keyDowns = Number($.CGEventSourceCounterForEventType(0, 10));
+      const currentKeyDowns = Number(keyDowns());
       const modifierFlags = flags & 0x1e0000;
       const optionOnly = modifierFlags === 0x80000 && (flags & both) !== both;
-      if (keyDowns !== previousKeyDowns || (modifierFlags !== 0 && !optionOnly)) {
+      if (currentKeyDowns !== previousKeyDowns || (modifierFlags !== 0 && !optionOnly)) {
         lastTap = 0;
         pressedAt = 0;
       } else if (optionOnly && !active) {
@@ -54,7 +59,7 @@ function run(argv) {
         }
         pressedAt = 0;
       }
-      previousKeyDowns = keyDowns;
+      previousKeyDowns = currentKeyDowns;
       active = optionOnly;
     }
     delay(doubleTap ? 0.025 : 0.05);

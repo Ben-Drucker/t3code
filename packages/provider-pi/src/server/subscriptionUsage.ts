@@ -10,6 +10,7 @@ import {
   clampPercent,
   makeUnavailableUsageLimits,
   makeUsageLimits,
+  needsUsageAccessLimits,
 } from "@t3tools/provider-core/server/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -140,9 +141,12 @@ export function piUsageFamilies(modelSlugs: ReadonlyArray<string>): {
 export const probePiSubscriptionUsage = Effect.fn("PiSubscriptionUsage.probe")(function* (
   environment: NodeJS.ProcessEnv,
   modelSlugs: ReadonlyArray<string>,
+  usageAccess: Effect.Effect<boolean>,
 ) {
   const families = piUsageFamilies(modelSlugs);
   if (!families.kimi && !families.glm) return undefined;
+  // Reads Pi's auth.json, so it waits for the user's usage access.
+  if (!(yield* usageAccess)) return yield* needsUsageAccessLimits;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const client = yield* HttpClient.HttpClient;

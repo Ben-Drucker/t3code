@@ -424,10 +424,13 @@ export function usePendingThreadRequests(input: {
           question.customAnswerId && Object.hasOwn(answers, question.customAnswerId)
             ? question.customAnswerId
             : question.id;
-        providerAnswers[answerId] = projectPendingUserInputAnswer(
-          answers[answerId],
-          answerContextRecords(draft, threadDraft),
-        );
+        // A skipped optional question has no entry and must not gain an undefined one.
+        if (Object.hasOwn(answers, answerId)) {
+          providerAnswers[answerId] = projectPendingUserInputAnswer(
+            answers[answerId],
+            answerContextRecords(draft, threadDraft),
+          );
+        }
         const attachments = draft ? [...draft.images, ...draft.files] : [];
         if (attachments.length === 0) continue;
         await refreshExpiredAttachmentUploads({

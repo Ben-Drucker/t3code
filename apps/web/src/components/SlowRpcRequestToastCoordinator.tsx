@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { msg, T, useGT, Var } from "gt-react";
 
+import { useClientSettings } from "../hooks/useSettings";
 import { m } from "../i18n/messages";
 import { type SlowRpcAckRequest, subscribeSlowRpcAckRequests } from "../rpc/requestLatencyState";
 import {
@@ -32,7 +34,15 @@ function describeSlowRequests(requests: ReadonlyArray<SlowRpcAckRequest>): strin
   );
 }
 
+function formatStartedAt(startedAt: string, timestampFormat: TimestampFormat): string {
+  return new Date(startedAt).toLocaleTimeString(
+    undefined,
+    timestampFormat === "locale" ? undefined : { hour12: timestampFormat === "12-hour" },
+  );
+}
+
 function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRequest> }) {
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   return (
     <ul className="space-y-2.5 text-xs text-muted-foreground">
       {requests.map((request) => (
@@ -43,7 +53,7 @@ function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRe
           <div className="wrap-break-word font-medium text-foreground">{request.tag}</div>
           <div className="mt-0.5 text-3xs opacity-75">
             <T>
-              Started <Var>{new Date(request.startedAt).toLocaleTimeString()}</Var>
+              Started <Var>{formatStartedAt(request.startedAt, timestampFormat)}</Var>
             </T>
           </div>
         </li>

@@ -1100,7 +1100,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     let chipFont = token.monospaced == true
       ? (UIFont(name: "Menlo", size: fontSize)
         ?? UIFont.monospacedSystemFont(ofSize: fontSize, weight: .medium))
-      : (UIFont(name: "DMSans-Medium", size: fontSize)
+      : ((fontFamily.hasPrefix("DMSans") ? UIFont(name: "DMSans-Medium", size: fontSize) : nil)
         ?? UIFont.systemFont(ofSize: fontSize, weight: .medium))
     let icon = token.iconUri.flatMap(iconImage(for:)).map {
       token.tintsIcon == true ? Self.tinted($0, color: color) : $0

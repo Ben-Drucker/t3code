@@ -116,8 +116,9 @@ export const choicesFor = Effect.fn("ToolChoices.choicesFor")(function* (
   if (cached !== undefined && now - cached.at < CACHE_MS) return cached.choices;
   // Optional so MCP servers built without the app's config (tests) list the defaults.
   const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
-  if (Option.isNone(config)) return {};
-  const fileSystem = yield* FileSystem.FileSystem;
+  const fileSystemOption = yield* Effect.serviceOption(FileSystem.FileSystem);
+  if (Option.isNone(config) || Option.isNone(fileSystemOption)) return {};
+  const fileSystem = fileSystemOption.value;
   const files = toolsFiles(config.value.providerStatusCacheDir, threadId, driver);
   const choices =
     (yield* readChoices(fileSystem, files.choices)) ??

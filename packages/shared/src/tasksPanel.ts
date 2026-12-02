@@ -15,18 +15,29 @@ export interface TasksPanelModel {
  * The agent's current todo list: the most recent `todo_list` plan, ignoring ones a newer list
  * superseded. Plans arrive in projection order, so the last one wins.
  */
+type RunOrder = ReadonlyArray<{ readonly id: string; readonly ordinal: number }>;
+
+/** The newest run's list wins; plans can arrive out of run order. */
 export function selectLatestTodoList(
   plans: ReadonlyArray<OrchestrationV2PlanArtifact>,
+  runs: RunOrder = [],
 ): TodoListPlan | null {
   const todoLists = plans.filter((plan): plan is TodoListPlan => plan.kind === "todo_list");
   const live = todoLists.filter((plan) => plan.status !== "superseded");
-  return (live.length > 0 ? live : todoLists).at(-1) ?? null;
+  const ordinals = new Map<string | null, number>(runs.map((run) => [run.id, run.ordinal]));
+  const ordinal = (plan: TodoListPlan) => ordinals.get(plan.runId) ?? -1;
+  let latest: TodoListPlan | null = null;
+  for (const plan of live.length > 0 ? live : todoLists) {
+    if (latest === null || ordinal(plan) >= ordinal(latest)) latest = plan;
+  }
+  return latest;
 }
 
 export function deriveTasksPanelModel(
   plans: ReadonlyArray<OrchestrationV2PlanArtifact>,
+  runs: RunOrder = [],
 ): TasksPanelModel | null {
-  const plan = selectLatestTodoList(plans);
+  const plan = selectLatestTodoList(plans, runs);
   if (plan === null) return null;
   const completed = plan.steps.filter((step) => step.status === "completed").length;
   const running = plan.steps.filter((step) => step.status === "running").length;

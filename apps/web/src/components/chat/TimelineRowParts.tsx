@@ -1,9 +1,9 @@
 import { useMessages } from "gt-react";
 import { type ReactNode } from "react";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const MESSAGE_HEADING_LEVEL = 3;
 
@@ -24,23 +24,22 @@ export function TimelineRowTimestamp({
 }) {
   const m = useMessages();
   const timestamp = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded-md text-muted-foreground text-xs tabular-nums",
-              alwaysVisible
-                ? cn("me-1", className)
-                : "pointer-events-none absolute end-0 top-0 flex h-full max-h-6 items-center bg-background ps-2 pe-1 opacity-0 group-hover/timeline-row:pointer-events-auto group-hover/timeline-row:opacity-100 group-focus-within/timeline-row:pointer-events-auto group-focus-within/timeline-row:opacity-100",
-            )}
-          />
-        }
-      >
-        {formatDayAwareTimestamp(createdAt, timestampFormat, undefined, undefined, m)}
-      </TooltipTrigger>
-      <TooltipPopup>{formatChatTimestampTooltip(createdAt, timestampFormat, m)}</TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      holdPositionOnExit={!alwaysVisible}
+      render={
+        <span
+          className={cn(
+            "shrink-0 whitespace-nowrap rounded-md text-muted-foreground text-xs tabular-nums",
+            alwaysVisible
+              ? cn("me-1", className)
+              : "pointer-events-none absolute end-0 top-0 flex h-full max-h-6 items-center bg-background ps-2 pe-1 opacity-0 group-hover/timeline-row:pointer-events-auto group-hover/timeline-row:opacity-100 group-focus-within/timeline-row:pointer-events-auto group-focus-within/timeline-row:opacity-100",
+          )}
+        />
+      }
+      label={formatChatTimestampTooltip(createdAt, timestampFormat, m)}
+    >
+      {formatDayAwareTimestamp(createdAt, timestampFormat, undefined, undefined, m)}
+    </SharedTooltipTrigger>
   );
   if (alwaysVisible) return timestamp;
   // A zero-width anchor: the revealed time overlays the label's end, so nothing reflows.

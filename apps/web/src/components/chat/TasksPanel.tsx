@@ -15,7 +15,7 @@ const STATUS_LABEL = {
 /** Fork: the agent's todo list for this thread, and nothing else. */
 export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: ScopedThreadRef }) {
   const projection = useQuietThreadProjection(props.threadRef);
-  const model = deriveTasksPanelModel(projection?.projection.plans ?? []);
+  const model = deriveTasksPanelModel(projection?.projection.plans ?? [], projection?.projection.runs);
 
   if (model === null || model.total === 0) {
     return (
