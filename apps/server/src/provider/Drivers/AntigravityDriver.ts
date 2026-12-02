@@ -845,18 +845,20 @@ export const AntigravityDriver: ProviderDriver<
       );
       // Startup's own health check and client refreshes go first.
       yield* Effect.sleep("15 seconds").pipe(
-        Effect.andThen(Stream.concat(Stream.make(undefined), provider.snapshot.streamChanges)),
-        Stream.unwrap,
-        Stream.runForEach(() =>
-          lacksCatalog.pipe(
-            Effect.flatMap((lacks) =>
-              lacks
-                ? refreshModels().pipe(
-                    Effect.ignore({ log: true }),
-                    // Bounds retries while agy keeps failing.
-                    Effect.andThen(Effect.sleep("2 minutes")),
-                  )
-                : Effect.void,
+        Effect.andThen(() =>
+          Stream.concat(Stream.make(undefined), provider.snapshot.streamChanges).pipe(
+            Stream.runForEach(() =>
+              lacksCatalog.pipe(
+                Effect.flatMap((lacks) =>
+                  lacks
+                    ? refreshModels().pipe(
+                        Effect.ignore({ log: true }),
+                        // Bounds retries while agy keeps failing.
+                        Effect.andThen(Effect.sleep("2 minutes")),
+                      )
+                    : Effect.void,
+                ),
+              ),
             ),
           ),
         ),
