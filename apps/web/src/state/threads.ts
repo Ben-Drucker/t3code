@@ -15,8 +15,10 @@ import {
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { useEffect } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
@@ -67,6 +69,27 @@ export function useEnvironmentThread(
   );
   const state = AsyncResult.getOrElse(result, () => EMPTY_ENVIRONMENT_THREAD_STATE);
   return state;
+}
+
+/**
+ * A draft opens its thread detail before the server creates the thread, and the
+ * not-found retry backs off up to 30s, which hides the first turn's progress.
+ * Once the shell lists the thread, retry right away.
+ */
+export function useRetryThreadDetailWhenListed(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+  listed: boolean,
+): void {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restarts an external atom stream when the shell first lists the thread
+  useEffect(() => {
+    if (!listed || environmentId === null || threadId === null) return;
+    const stateAtom = environmentThreads.stateAtom(environmentId, threadId);
+    const state = appAtomRegistry.get(stateAtom);
+    if (AsyncResult.isSuccess(state) && state.value.status === "deleted") {
+      appAtomRegistry.refresh(stateAtom);
+    }
+  }, [environmentId, threadId, listed]);
 }
 
 const isRunning = (status: string) =>

@@ -289,7 +289,7 @@ import { revisionedQuery } from "../state/revisionedQuery";
 import { useEnvironmentScope } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { threadEnvironment } from "../state/threads";
+import { threadEnvironment, useRetryThreadDetailWhenListed } from "../state/threads";
 import {
   resolveProviderSkillsForCwd,
   resolveProvidersForCwd,
@@ -564,6 +564,7 @@ export default function ChatView(props: ChatViewProps) {
         : null,
   );
   const serverThreadShell = useQuietThreadShell(routeThreadRef);
+  useRetryThreadDetailWhenListed(environmentId, threadId, serverThreadShell !== null);
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
     shellExists: serverThreadShell !== null,
     waitForShell: draftThread !== null,
@@ -4065,7 +4066,9 @@ export default function ChatView(props: ChatViewProps) {
                                 contextWindowMessageChars={contextWindowMessageChars}
                                 contextWindowLiveUsage={activeThreadLiveTokenUsage}
                                 contextWindowProviderThread={activeProviderThread}
-                                compactThreadUnavailable={compactThreadUnavailable || !activeProject}
+                                compactThreadUnavailable={
+                                  compactThreadUnavailable || !activeProject
+                                }
                                 compactDisabled={compactDisabled}
                                 compactDisabledReason={compactDisabledReason}
                                 resolvedTheme={resolvedTheme}
