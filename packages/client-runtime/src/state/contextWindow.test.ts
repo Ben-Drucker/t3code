@@ -287,11 +287,19 @@ it("keeps newer child usage out of the active parent meter", () => {
 describe("countCompletedCompactions", () => {
   it("counts completed compactions from every provider thread and nothing else", () => {
     const entries = [
-      { item: { type: "compaction", status: "completed", providerThreadId: "a" } },
-      { item: { type: "compaction", status: "running", providerThreadId: "b" } },
-      { item: { type: "compaction", status: "completed", providerThreadId: "b" } },
-      { item: { type: "assistant_message", status: "completed" } },
+      { item: { type: "compaction", status: "completed", providerThreadId: "a", ordinal: 1 } },
+      { item: { type: "compaction", status: "running", providerThreadId: "b", ordinal: 2 } },
+      { item: { type: "compaction", status: "completed", providerThreadId: "b", ordinal: 3 } },
+      { item: { type: "assistant_message", status: "completed", ordinal: 4 } },
     ] as unknown as Parameters<typeof countCompletedCompactions>[0];
     expect(countCompletedCompactions(entries)).toBe(2);
+  });
+
+  it("adds only compactions past the server's tally", () => {
+    const entries = [
+      { item: { type: "compaction", status: "completed", ordinal: 3 } },
+      { item: { type: "compaction", status: "completed", ordinal: 9 } },
+    ] as unknown as Parameters<typeof countCompletedCompactions>[0];
+    expect(countCompletedCompactions(entries, { count: 5, throughOrdinal: 7 })).toBe(6);
   });
 });

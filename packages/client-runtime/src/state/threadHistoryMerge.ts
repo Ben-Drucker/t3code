@@ -195,21 +195,10 @@ export function mergeOlderHistoryIntoProjection(
     visible.every((row, index) => row === projection.visibleTurnItems[index])
   )
     return projection;
-  // Loaded rows leave the server's count of compactions before the window.
-  const before = projection.compactionsBeforeWindow;
-  const loadedCompactions = page.filter(
-    (row) =>
-      !currentByKey.has(projectedItemKey(row)) &&
-      row.item.type === "compaction" &&
-      row.item.status === "completed",
-  ).length;
   return {
     ...projection,
     turnItems: [...turnItemById.values()],
     visibleTurnItems: renumberVisible(visible),
-    ...(before === undefined
-      ? {}
-      : { compactionsBeforeWindow: Math.max(0, before - loadedCompactions) }),
   };
 }
 

@@ -69,7 +69,7 @@ export function ThreadContextIndicator(props: {
       : gt("Context window {tokens} tokens used", {
           tokens: formatContextWindowTokens(context.usedTokens),
         });
-  const compactionCount = countCompletedCompactions(entries, projection?.compactionsBeforeWindow);
+  const compactionCount = countCompletedCompactions(entries, projection?.compactionTally);
 
   return (
     <Pressable
@@ -144,7 +144,7 @@ export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef 
   );
   const gt = useGT();
   if (!context) return null;
-  const compactionCount = countCompletedCompactions(entries, projection?.compactionsBeforeWindow);
+  const compactionCount = countCompletedCompactions(entries, projection?.compactionTally);
   const breakdown =
     providerThread?.driver === "antigravity" && !context.breakdown?.length
       ? null

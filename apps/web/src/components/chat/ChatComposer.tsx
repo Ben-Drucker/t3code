@@ -734,12 +734,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     contextWindowLiveUsage,
     contextWindowProviderThread,
   );
-  const compactionsBeforeWindow =
-    useQuietThreadProjection(routeThreadRef)?.projection.compactionsBeforeWindow;
-  const compactionCount = countCompletedCompactions(
-    contextWindowEntries,
-    compactionsBeforeWindow,
-  );
+  const compactionTally = useQuietThreadProjection(routeThreadRef)?.projection.compactionTally;
+  const compactionCount = countCompletedCompactions(contextWindowEntries, compactionTally);
   const contextBreakdown =
     activeContextWindow &&
     (contextWindowProviderThread?.driver !== "antigravity" || activeContextWindow.breakdown?.length)

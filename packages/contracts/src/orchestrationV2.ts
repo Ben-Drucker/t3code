@@ -2481,8 +2481,13 @@ export const OrchestrationV2ThreadProjection = Schema.Struct({
       item: ForwardCompatibleUnion(OrchestrationV2TurnItem.members, "type"),
     })),
   ),
-  /** Bounded snapshots only: completed compaction rows older than the window, so counts survive paging. */
-  compactionsBeforeWindow: Schema.optionalKey(NonNegativeInt),
+  /**
+   * Bounded snapshots only: every completed compaction in the thread with an ordinal at or below
+   * `throughOrdinal`, whatever rows are loaded. Clients add completed compactions past it.
+   */
+  compactionTally: Schema.optionalKey(
+    Schema.Struct({ count: NonNegativeInt, throughOrdinal: Schema.Number }),
+  ),
   updatedAt: Schema.DateTimeUtc,
 });
 export type OrchestrationV2ThreadProjection = typeof OrchestrationV2ThreadProjection.Type;

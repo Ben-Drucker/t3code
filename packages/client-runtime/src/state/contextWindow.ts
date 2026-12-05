@@ -131,16 +131,18 @@ function compactionSnapshot(
 }
 
 /**
- * Completed compactions in the thread, across every provider thread it has used.
- * `beforeWindow` counts the ones older than a bounded snapshot's loaded rows.
+ * Completed compactions in the thread, across every provider thread it has used. A bounded
+ * snapshot's `tally` already counts the whole thread through its ordinal, so loaded rows add only
+ * compactions that settled after it, and paging in older history never changes the total.
  */
 export function countCompletedCompactions(
   entries: ReadonlyArray<{ readonly item: ThreadStructureTurnItem }>,
-  beforeWindow = 0,
+  tally?: { readonly count: number; readonly throughOrdinal: number },
 ): number {
-  let count = beforeWindow;
+  let count = tally?.count ?? 0;
+  const after = tally?.throughOrdinal ?? Number.NEGATIVE_INFINITY;
   for (const { item } of entries) {
-    if (item.type === "compaction" && item.status === "completed") count++;
+    if (item.type === "compaction" && item.status === "completed" && item.ordinal > after) count++;
   }
   return count;
 }

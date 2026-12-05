@@ -1,7 +1,12 @@
-import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2Subagent } from "@t3tools/contracts";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2Subagent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 
+import { countCompletedCompactions } from "./contextWindow.ts";
 import { v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import {
   mergeOlderHistoryIntoProjection,
@@ -43,18 +48,25 @@ function row(index: number): OrchestrationV2ProjectedTurnItem {
 }
 
 describe("threadHistoryMerge", () => {
-  it("moves loaded compactions out of the count before the window", () => {
+  it("keeps the compaction count the same however much older history is loaded", () => {
     const compaction = (index: number) =>
-      ({ ...row(index), item: { ...row(index).item, type: "compaction" } }) as never;
+      ({
+        ...row(index),
+        item: { ...row(index).item, type: "compaction", status: "completed", ordinal: index },
+      }) as never;
     const initial = {
       ...v2Projection,
       turnItems: [row(4).item],
       visibleTurnItems: [row(4)],
-      compactionsBeforeWindow: 3,
+      compactionTally: { count: 2, throughOrdinal: 4 },
     };
-    const merged = mergeOlderHistoryIntoProjection(initial, [compaction(1), row(2), compaction(3)]);
-    expect(merged.compactionsBeforeWindow).toBe(1);
-    expect(mergeOlderHistoryIntoProjection(merged, [compaction(3)])).toBe(merged);
+    const count = (projection: OrchestrationV2ThreadProjection) =>
+      countCompletedCompactions(projection.visibleTurnItems as never, projection.compactionTally);
+    const partial = mergeOlderHistoryIntoProjection(initial, [compaction(3)]);
+    const full = mergeOlderHistoryIntoProjection(partial, [compaction(1), row(2)]);
+    expect([count(initial), count(partial), count(full)]).toEqual([2, 2, 2]);
+    const live = { ...full, visibleTurnItems: [...full.visibleTurnItems, compaction(5)] };
+    expect(count(live)).toBe(3);
   });
 
   it("fills activity around partial messages in canonical order and preserves live edits", () => {

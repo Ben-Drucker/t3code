@@ -106,6 +106,30 @@ export class InvalidThreadHistoryCursorError extends Schema.TaggedError<InvalidT
   }
 }
 
+const UNSETTLED_STATUSES = new Set(["idle", "pending", "running", "waiting"]);
+
+/**
+ * The thread's completed compactions up to the first one still in progress, so a client adds only
+ * compactions that settle after this snapshot, never ones it counted here.
+ */
+export function tallyCompactions(rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) {
+  let count = 0;
+  let throughOrdinal = Number.NEGATIVE_INFINITY;
+  let unsettledOrdinal = Number.POSITIVE_INFINITY;
+  for (const { item } of rows) {
+    throughOrdinal = Math.max(throughOrdinal, item.ordinal);
+    if (item.type !== "compaction") continue;
+    if (UNSETTLED_STATUSES.has(item.status))
+      unsettledOrdinal = Math.min(unsettledOrdinal, item.ordinal);
+  }
+  throughOrdinal = Math.min(throughOrdinal, unsettledOrdinal - 1);
+  for (const { item } of rows) {
+    if (item.type === "compaction" && item.status === "completed" && item.ordinal <= throughOrdinal)
+      count++;
+  }
+  return { count, throughOrdinal: Number.isFinite(throughOrdinal) ? throughOrdinal : -1 };
+}
+
 function bytesOfJson(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
 }
@@ -770,10 +794,6 @@ export function buildBoundedThreadProjection(input: {
         : { ...handoff, summaryText: "", detailInTurnItem: true as const },
     );
 
-  const completedCompactions = (rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) =>
-    rows.filter((row) => row.item.type === "compaction" && row.item.status === "completed").length;
-  const compactionsBeforeWindow =
-    completedCompactions(controlProjection.visibleTurnItems) - completedCompactions(window.items);
   const projection = {
     ...controlProjection,
     plans,
@@ -781,7 +801,7 @@ export function buildBoundedThreadProjection(input: {
     messages: messagesForBoundedProjection(controlProjection, turnItems),
     turnItems,
     visibleTurnItems,
-    ...(compactionsBeforeWindow > 0 ? { compactionsBeforeWindow } : {}),
+    compactionTally: tallyCompactions(controlProjection.visibleTurnItems),
   };
   return {
     projection,
