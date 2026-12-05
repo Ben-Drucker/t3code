@@ -1101,7 +1101,7 @@ describe("pending mobile thread moves", () => {
     }).items.map((item) => item.thread.id);
   }
 
-  it.each(["active", "pinned"] as const)(
+  it.each(["pinned"] as const)(
     "holds %s order through every intermediate key upsert",
     (section) => {
       const { rows, assignments, pending, update } = fixture(section);
@@ -1124,7 +1124,7 @@ describe("pending mobile thread moves", () => {
   );
 
   it("keeps the action guard pending when receipts precede canonical shells", () => {
-    const { rows, assignments, pending, update } = fixture();
+    const { rows, assignments, pending, update } = fixture("pinned");
     let hold: PendingThreadOrder | null = { ...pending, commandsComplete: true };
     let current = rows;
     expect(reconcilePendingThreadOrder(hold, current)).toBe(hold);
@@ -1173,6 +1173,34 @@ describe("pending mobile thread moves", () => {
         rows.map((row, index) => (index === 0 ? { ...row, unsettledAt: NOW } : row)),
       ),
     ).toBeNull();
+  });
+});
+
+describe("active order without the Working shelf", () => {
+  it("puts the thread with the latest prompt on top, like desktop", () => {
+    const rows = [
+      makeThread({
+        id: ThreadId.make("old-prompt"),
+        title: "old",
+        createdAt: "2026-06-01T01:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-06-01T02:00:00.000Z",
+        activeOrderKey: "a",
+      }),
+      makeThread({
+        id: ThreadId.make("new-prompt"),
+        title: "new",
+        createdAt: "2026-06-01T00:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-06-01T05:00:00.000Z",
+        activeOrderKey: "b",
+      }),
+    ];
+    const ids = buildThreadListV2Items({
+      threads: rows,
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    }).items.map((item) => item.thread.id);
+    expect(ids).toEqual(["new-prompt", "old-prompt"]);
   });
 });
 
