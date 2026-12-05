@@ -596,7 +596,15 @@ export function collectLimitPools(
   now: number,
 ): readonly LimitPool[] {
   const byDriver = new Map<ServerProvider["driver"], LimitAccount[]>();
+  // A stale Antigravity reading shows no future reset; hide it beside a live one.
+  const liveAntigravity = (account: LimitAccount) =>
+    account.limits.windows.some((window) => (resetMillis(window) ?? 0) > now);
+  const hasLiveAntigravity = accounts.some(
+    (account) => account.driver === "antigravity" && liveAntigravity(account),
+  );
   for (const account of accounts) {
+    if (account.driver === "antigravity" && hasLiveAntigravity && !liveAntigravity(account))
+      continue;
     const list = byDriver.get(account.driver);
     if (list) list.push(account);
     else byDriver.set(account.driver, [account]);

@@ -2084,3 +2084,41 @@ describe("ChatGPT sharing presentation", () => {
     ).toBe(false);
   });
 });
+
+describe("collectLimitPools stale Antigravity readings", () => {
+  const now = Date.parse("2026-12-05T12:00:00.000Z");
+  const agy = (key: string, resetsAt: string | undefined) =>
+    ({
+      key,
+      driver: ProviderDriverKind.make("antigravity"),
+      limits: {
+        checkedAt: "2026-12-05T11:59:00.000Z",
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini · 5-hour",
+            usedPercent: 5,
+            ...(resetsAt === undefined ? {} : { resetsAt }),
+          },
+        ],
+      },
+    }) as unknown as LimitAccount;
+
+  it("hides an account with no future reset beside a live one", () => {
+    const [pool] = collectLimitPools(
+      [
+        agy("live", "2026-12-05T13:00:00.000Z"),
+        agy("past", "2026-12-05T10:00:00.000Z"),
+        agy("none", undefined),
+      ],
+      now,
+    );
+    expect(pool?.accounts.map((account) => account.key)).toEqual(["live"]);
+  });
+
+  it("keeps stale accounts when none is live", () => {
+    const [pool] = collectLimitPools([agy("past", "2026-12-05T10:00:00.000Z")], now);
+    expect(pool?.accounts).toHaveLength(1);
+  });
+});
