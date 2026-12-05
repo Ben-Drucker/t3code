@@ -12,6 +12,7 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
+import { formatContextWindowTokens } from "./contextWindow.ts";
 
 const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
 
@@ -168,6 +169,10 @@ function resolveDescriptorChoiceValue(
   }
   if (descriptor.options.some((option) => option.id === trimmed)) {
     return trimmed;
+  }
+  if (descriptor.tokenRange && /^\d+$/.test(trimmed)) {
+    const tokens = Number(trimmed);
+    if (tokens >= descriptor.tokenRange.min && tokens <= descriptor.tokenRange.max) return trimmed;
   }
   return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
 }
@@ -340,6 +345,9 @@ export function getProviderOptionCurrentLabel(
   const currentValue = getProviderOptionCurrentValue(descriptor, selection, reportedSelection);
   return (
     descriptor.options.find((option) => option.id === currentValue)?.label ??
+    (descriptor.tokenRange && typeof currentValue === "string" && /^\d+$/.test(currentValue)
+      ? formatContextWindowTokens(Number(currentValue))
+      : undefined) ??
     (getReportedOptionValue(descriptor.id, selection, reportedSelection) === "default"
       ? "Default"
       : descriptor.id === "variant"

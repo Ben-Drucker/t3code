@@ -8,7 +8,6 @@ import { createContext, memo, use, type SVGProps } from "react";
 import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
-import { Badge } from "../ui/badge";
 import {
   type ChipCatalogEntry,
   type ParsedAgentModelChip,
@@ -78,12 +77,7 @@ function AgentModelChip(props: {
             className="size-[1em]"
             iconClassName="size-[1em]"
           />
-          <ContextChipLabel>{view.modelLabel}</ContextChipLabel>
-          {view.badges.map((badge) => (
-            <Badge key={badge} size="sm" variant="secondary">
-              {badge}
-            </Badge>
-          ))}
+          <ContextChipLabel>{[view.modelLabel, ...view.badges].join(" • ")}</ContextChipLabel>
         </>
       ) : (
         <ContextChipLabel>{view.text}</ContextChipLabel>

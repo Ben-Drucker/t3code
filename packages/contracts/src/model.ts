@@ -35,6 +35,8 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
    * `thought_level`. `mode` marks the agent's own session mode, which can skip approvals.
    */
   role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
+  /** Also accepts any whole token count in this range; `options` are the snap points. */
+  tokenRange: Schema.optional(Schema.Struct({ min: Schema.Number, max: Schema.Number })),
 });
 export type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
 

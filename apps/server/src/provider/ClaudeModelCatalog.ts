@@ -24,7 +24,8 @@ import {
 } from "./ClaudeModelManifest.ts";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { BUNDLED_MODEL_MANIFEST, resolveProviderCatalog } from "./ModelManifest.ts";
-import { CLAUDE_COMPACT_BUFFER_OPTION, CLAUDE_CONTEXT_LIMIT_OPTION } from "./claudeCompaction.ts";
+import { CONTEXT_LIMIT_OPTION, contextLimitDescriptor } from "@t3tools/shared/contextWindow";
+import { claudeMaxCompactAt } from "./claudeCompaction.ts";
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const EMPTY_CAPABILITIES: ModelCapabilities = { optionDescriptors: [] };
@@ -52,9 +53,20 @@ function tryResolveClaudeModelCatalog(
     const adapter = decodeClaudeModelAdapter(entry.adapter ?? {});
     if (Option.isNone(profile) || Option.isNone(adapter)) return null;
     const model = ModelCatalog.catalogServerModel(resolved, entry);
+    const runtime = profile.value.claudeCode ?? {};
+    const windows = [
+      ...Object.values(runtime.contextWindowTokens ?? {}),
+      ...(runtime.fixedContextWindowTokens ? [runtime.fixedContextWindowTokens] : []),
+    ];
     models.push({
-      model: { ...model, capabilities: withClaudeModelControls(model.capabilities) },
-      runtime: profile.value.claudeCode ?? {},
+      model: {
+        ...model,
+        capabilities: withClaudeModelControls(
+          model.capabilities,
+          windows.length === 0 ? null : Math.max(...windows),
+        ),
+      },
+      runtime,
       compatibility: adapter.value.claudeCode ?? {},
     });
   }
@@ -107,51 +119,30 @@ function withUltracodeToggle(capabilities: ModelCapabilities | null): ModelCapab
   };
 }
 
-const CONTEXT_LIMITS = [150_000, 200_000, 250_000, 300_000, 375_000, 500_000, 750_000, 1_000_000];
-const COMPACT_BUFFER_PERCENTS = [5, 10, 15, 20, 25, 30, 40];
-const formatTokens = (tokens: number) =>
-  tokens >= 1_000_000 ? `${tokens / 1_000_000}M` : `${tokens / 1_000}K`;
-
-/** Every Claude model can cap its context and choose how much of that cap stays free before compaction. */
+/** Every Claude model can choose the context size it compacts at. */
 function withClaudeContextControls(
   capabilities: ModelCapabilities | null,
+  windowTokens: number | null,
 ): ModelCapabilities | null {
-  const descriptors = capabilities?.optionDescriptors ?? [];
-  if (descriptors.some((descriptor) => descriptor.id === CLAUDE_CONTEXT_LIMIT_OPTION))
-    return capabilities;
+  const descriptors = (capabilities?.optionDescriptors ?? []).filter(
+    (descriptor) => descriptor.id !== "compactBuffer",
+  );
+  if (descriptors.some((descriptor) => descriptor.id === CONTEXT_LIMIT_OPTION))
+    return { ...capabilities, optionDescriptors: descriptors };
   return {
     ...capabilities,
     optionDescriptors: [
       ...descriptors,
-      {
-        id: CLAUDE_CONTEXT_LIMIT_OPTION,
-        label: "Context limit",
-        type: "select",
-        options: [
-          { id: "default", label: "Default", isDefault: true },
-          ...CONTEXT_LIMITS.map((tokens) => ({ id: String(tokens), label: formatTokens(tokens) })),
-        ],
-      },
-      {
-        id: CLAUDE_COMPACT_BUFFER_OPTION,
-        label: "Compaction buffer",
-        type: "select",
-        options: [
-          { id: "default", label: "Default", isDefault: true },
-          ...COMPACT_BUFFER_PERCENTS.map((percent) => ({
-            id: String(percent),
-            label: `${percent}% free`,
-          })),
-        ],
-      },
+      contextLimitDescriptor({ max: claudeMaxCompactAt(windowTokens) }),
     ],
   };
 }
 
 export function withClaudeModelControls(
   capabilities: ModelCapabilities | null,
+  windowTokens: number | null = null,
 ): ModelCapabilities | null {
-  return withClaudeContextControls(withUltracodeToggle(capabilities));
+  return withClaudeContextControls(withUltracodeToggle(capabilities), windowTokens);
 }
 
 /** Resolve the fallback on each read so its new-model badges can expire. */
@@ -265,22 +256,25 @@ export function claudeReportedModels(
       slug,
       name: info.displayName.trim() || slug,
       isCustom: false,
-      capabilities: withClaudeContextControls({
-        optionDescriptors: efforts.length
-          ? [
-              {
-                id: "effort",
-                label: "Reasoning",
-                type: "select",
-                // `default` is not an effort, so choosing it sends none and Claude Code picks.
-                options: [
-                  { id: "default", label: "Default", isDefault: true },
-                  ...efforts.map((id) => ({ id, label: CLAUDE_EFFORT_LABELS[id] ?? id })),
-                ],
-              },
-            ]
-          : [],
-      }),
+      capabilities: withClaudeContextControls(
+        {
+          optionDescriptors: efforts.length
+            ? [
+                {
+                  id: "effort",
+                  label: "Reasoning",
+                  type: "select",
+                  // `default` is not an effort, so choosing it sends none and Claude Code picks.
+                  options: [
+                    { id: "default", label: "Default", isDefault: true },
+                    ...efforts.map((id) => ({ id, label: CLAUDE_EFFORT_LABELS[id] ?? id })),
+                  ],
+                },
+              ]
+            : [],
+        },
+        null,
+      ),
     });
   }
   return { models, hasNonCatalogModels };

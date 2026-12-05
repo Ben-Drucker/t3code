@@ -116,7 +116,7 @@ describe("assistant markdown %[...] chip rendering", () => {
     expect(html).toContain("Opus 4.6");
     expect(html).toContain("Max");
     expect(html).toContain("500K");
-    expect(html).toContain("10% free");
+    expect(html).toContain("Buffer: 10%");
   });
 
   it("keeps partial streaming syntax as plain text until the closing bracket arrives", () => {

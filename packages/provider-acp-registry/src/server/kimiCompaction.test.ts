@@ -13,14 +13,14 @@ it.each([
   { name: "defaults", options: {}, expected: {} },
   { name: "buffer without a limit", options: { compactBuffer: "10" }, expected: {} },
   {
-    name: "limit only",
+    name: "the window adds the reserve to the chosen point",
     options: { contextLimit: "200000" },
-    expected: { KIMI_MODEL_MAX_CONTEXT_SIZE: "200000" },
+    expected: { KIMI_MODEL_MAX_CONTEXT_SIZE: "250000" },
   },
   {
-    name: "limit and buffer add back the reserve",
-    options: { contextLimit: "200000", compactBuffer: "20" },
-    expected: { KIMI_MODEL_MAX_CONTEXT_SIZE: "210000" },
+    name: "the window stops at Kimi's maximum",
+    options: { contextLimit: "340000" },
+    expected: { KIMI_MODEL_MAX_CONTEXT_SIZE: "375000" },
   },
 ])("$name", ({ options, expected }) => {
   expect(kimiLaunchEnvironment(select(options), 50_000)).toEqual(expected);

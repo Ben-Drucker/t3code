@@ -44,10 +44,7 @@ describe("summarizeContext", () => {
           usage("pt-2", 100_000, "2026-11-24T01:00:00Z"),
           usage("pt-2", 120_000, "2026-11-24T02:00:00Z"),
         ],
-        options: [
-          { id: "contextLimit", value: "400000" },
-          { id: "compactBuffer", value: "25" },
-        ],
+        options: [{ id: "contextLimit", value: "300000" }],
       }),
     );
     expect(summary).toMatchObject({
@@ -57,8 +54,7 @@ describe("summarizeContext", () => {
       autoCompactThreshold: 300_000,
       tokensUntilCompaction: 180_000,
       compactionCount: 0,
-      contextLimitSetting: 400_000,
-      compactBufferPercentSetting: 25,
+      compactAtSetting: 300_000,
     });
   });
 

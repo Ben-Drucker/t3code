@@ -294,7 +294,7 @@ describe("Claude model catalog", () => {
       getClaudeCatalogModelCapabilities(catalog, "claude-custom-tuned").optionDescriptors?.map(
         ({ id, type }) => `${id}:${type}`,
       ),
-      ["effort:select", "ultracode:boolean", "contextLimit:select", "compactBuffer:select"],
+      ["effort:select", "ultracode:boolean", "contextLimit:select"],
     );
     assert.strictEqual(
       normalizeClaudeCatalogEffort(catalog, "brutal", "claude-custom-tuned"),

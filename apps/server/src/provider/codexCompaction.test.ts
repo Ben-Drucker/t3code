@@ -11,32 +11,19 @@ const select = (options: Record<string, string>) =>
 
 describe("resolveCodexContextConfig", () => {
   it.each([
-    { name: "defaults", options: {}, known: 272_000, expected: {} },
+    { name: "defaults", options: {}, expected: {} },
     {
-      name: "limit only",
+      name: "a chosen point",
       options: { contextLimit: "200000" },
-      known: null,
-      expected: { model_context_window: 210_526 },
+      expected: { model_context_window: 222_223, model_auto_compact_token_limit: 200_000 },
     },
     {
-      name: "limit and buffer",
-      options: { contextLimit: "200000", compactBuffer: "20" },
-      known: 272_000,
-      expected: { model_context_window: 210_526, model_auto_compact_token_limit: 160_000 },
+      name: "a custom point",
+      options: { contextLimit: "123456" },
+      expected: { model_context_window: 137_174, model_auto_compact_token_limit: 123_456 },
     },
-    {
-      name: "buffer against the known window",
-      options: { compactBuffer: "10" },
-      known: 250_000,
-      expected: { model_auto_compact_token_limit: 225_000 },
-    },
-    {
-      name: "buffer with no known window",
-      options: { compactBuffer: "10" },
-      known: null,
-      expected: {},
-    },
-  ])("$name", ({ options, known, expected }) => {
-    expect(resolveCodexContextConfig(select(options), known)).toEqual(expected);
+    { name: "an old buffer alone", options: { compactBuffer: "10" }, expected: {} },
+  ])("$name", ({ options, expected }) => {
+    expect(resolveCodexContextConfig(select(options))).toEqual(expected);
   });
 });

@@ -37,20 +37,11 @@ const fastMode = {
 const contextLimit = {
   type: "select",
   id: "contextLimit",
-  label: "Context limit",
+  label: "Compact at",
+  tokenRange: { min: 10_000, max: 500_000 },
   options: [
     { id: "default", label: "Default", isDefault: true },
     { id: "500000", label: "500K" },
-  ],
-} satisfies ProviderOptionDescriptor;
-
-const compactBuffer = {
-  type: "select",
-  id: "compactBuffer",
-  label: "Buffer",
-  options: [
-    { id: "default", label: "Default", isDefault: true },
-    { id: "10", label: "10%" },
   ],
 } satisfies ProviderOptionDescriptor;
 
@@ -58,7 +49,7 @@ const haiku = {
   slug: "claude-haiku-5-5",
   name: "Claude Haiku 5.5",
   isCustom: false,
-  capabilities: { optionDescriptors: [effort, fastMode, contextLimit, compactBuffer] },
+  capabilities: { optionDescriptors: [effort, fastMode, contextLimit] },
 } satisfies ServerProviderModel;
 
 const claude: ChipCatalogEntry = {
@@ -155,26 +146,25 @@ describe("splitAgentConfigText", () => {
 });
 
 describe("chipBadges", () => {
-  it("shows the reasoning label, Fast, the context limit, and the buffer when they differ from defaults", () => {
+  it("names every option the chip sets, in picker order", () => {
     expect(
       chipBadges(haiku, [
+        { id: "contextLimit", value: "123456" },
         { id: "effort", value: "high" },
         { id: "fastMode", value: "true" },
-        { id: "contextLimit", value: "500000" },
-        { id: "compactBuffer", value: "10" },
       ]),
-    ).toEqual(["High", "Fast", "500K", "10% free"]);
+    ).toEqual(["Effort: High", "Fast mode: On", "Compact at: 123K"]);
   });
 
-  it("skips options that are on their defaults", () => {
+  it("names options left on their defaults and drops ones the model lacks", () => {
     expect(
       chipBadges(haiku, [
         { id: "effort", value: "medium" },
         { id: "fastMode", value: "false" },
         { id: "contextLimit", value: "default" },
-        { id: "compactBuffer", value: "default" },
+        { id: "compactBuffer", value: "10" },
       ]),
-    ).toEqual([]);
+    ).toEqual(["Effort: Medium", "Fast mode: Off", "Compact at: Default"]);
   });
 });
 
@@ -187,7 +177,7 @@ describe("modelChipView", () => {
       kind: "model",
       entry: claude,
       modelLabel: "Haiku 5.5",
-      badges: ["High"],
+      badges: ["Effort: High"],
     });
   });
 
@@ -220,6 +210,6 @@ describe("agentConfigPlainText", () => {
         "Ran %[tool: T3 > task_status] on %[model: claudeAgent/claude-haiku-5-5, effort=high]",
         [claude],
       ),
-    ).toBe("Ran T3 › task_status on Haiku 5.5 · High");
+    ).toBe("Ran T3 › task_status on Haiku 5.5 • Effort: High");
   });
 });

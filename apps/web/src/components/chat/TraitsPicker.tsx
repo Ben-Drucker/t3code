@@ -28,12 +28,8 @@ import {
 import { msg, T, useMessages } from "gt-react";
 import { recordModelRecent } from "../../modelRecents";
 import { memo } from "react";
-import {
-  chosenContextLimit,
-  contextControlReadout,
-  useComposerContextLimit,
-  useComposerThreadStarted,
-} from "./ComposerContextLimit";
+import { useComposerContextLimit, useComposerThreadStarted } from "./ComposerContextLimit";
+import { ContextLimitSlider, hasTokenRange } from "./ContextLimitSlider";
 import { GaugeIcon } from "lucide-react";
 import {
   Menu,
@@ -470,48 +466,49 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
                 {resolve(ULTRATHINK_IN_BODY_NOTE)}
               </div>
             ) : null}
-            <MenuRadioGroup
-              value={traits.selectValue(descriptor)}
-              onValueChange={(value) => traits.changeSelect(descriptor, value)}
-            >
-              {selectableProviderOptionChoices(descriptor).map((option) => (
-                <MenuRadioItem
-                  key={option.id}
-                  value={option.id}
-                  hideIndicator
-                  closeOnClick
-                  disabled={
-                    (ultrathinkInBodyText && descriptor.id === primarySelectDescriptor?.id) ||
-                    descriptor.disabledReason !== undefined ||
-                    (descriptor.lockedOnceStarted === true && threadStarted)
-                  }
-                >
-                  <span className="flex w-full min-w-0 flex-col">
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="min-w-0 truncate">{option.label}</span>
-                      {option.isDefault ? <DefaultBadge /> : null}
-                    </span>
-                    {(option.description ??
-                    contextControlReadout(
-                      descriptor.id,
-                      option.id,
-                      chosenContextLimit(selectDescriptors),
-                      currentContextLimit,
-                    )) ? (
-                      <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">
-                        {option.description ??
-                          contextControlReadout(
-                            descriptor.id,
-                            option.id,
-                            chosenContextLimit(selectDescriptors),
-                            currentContextLimit,
-                          )}
+            {hasTokenRange(descriptor) ? (
+              <ContextLimitSlider
+                descriptor={descriptor}
+                value={traits.selectValue(descriptor)}
+                currentLimit={currentContextLimit}
+                disabled={
+                  descriptor.disabledReason !== undefined ||
+                  (descriptor.lockedOnceStarted === true && threadStarted)
+                }
+                onChange={(value) => traits.changeSelect(descriptor, value)}
+              />
+            ) : (
+              <MenuRadioGroup
+                value={traits.selectValue(descriptor)}
+                onValueChange={(value) => traits.changeSelect(descriptor, value)}
+              >
+                {selectableProviderOptionChoices(descriptor).map((option) => (
+                  <MenuRadioItem
+                    key={option.id}
+                    value={option.id}
+                    hideIndicator
+                    closeOnClick
+                    disabled={
+                      (ultrathinkInBodyText && descriptor.id === primarySelectDescriptor?.id) ||
+                      descriptor.disabledReason !== undefined ||
+                      (descriptor.lockedOnceStarted === true && threadStarted)
+                    }
+                  >
+                    <span className="flex w-full min-w-0 flex-col">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="min-w-0 truncate">{option.label}</span>
+                        {option.isDefault ? <DefaultBadge /> : null}
                       </span>
-                    ) : null}
-                  </span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
+                      {option.description ? (
+                        <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">
+                          {option.description}
+                        </span>
+                      ) : null}
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            )}
           </MenuGroup>
         </div>
       ))}

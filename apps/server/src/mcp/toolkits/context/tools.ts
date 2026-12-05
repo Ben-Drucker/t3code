@@ -26,8 +26,7 @@ const ContextReadTool = Tool.make("t3_context_read", {
     autoCompactThreshold: Tokens,
     tokensUntilCompaction: Tokens,
     compactionCount: Schema.Number,
-    contextLimitSetting: Tokens,
-    compactBufferPercentSetting: Tokens,
+    compactAtSetting: Tokens,
     updatedAt: Schema.NullOr(Schema.String),
   }),
 })

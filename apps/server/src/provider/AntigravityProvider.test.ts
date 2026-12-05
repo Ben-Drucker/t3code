@@ -317,12 +317,6 @@ describe("Antigravity model catalog", () => {
           currentValue: model.slug === "gemini-4-carbon" ? "512000" : "256000",
           disabledReason: "Fixed for Antigravity models",
         },
-        {
-          id: "compactBuffer",
-          currentValue: "auto",
-          disabledReason: "Fixed by Antigravity",
-          options: [{ id: "auto", label: "Auto" }],
-        },
       ]);
     }
   });

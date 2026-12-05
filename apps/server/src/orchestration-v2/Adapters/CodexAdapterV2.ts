@@ -130,6 +130,7 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
 import { resolveCodexContextConfig } from "../../provider/codexCompaction.ts";
+import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
 import {
@@ -322,10 +323,13 @@ export function codexProviderTurnTokenUsage(
   tokenUsage: CodexSchema.V2ThreadTokenUsageUpdatedNotification["tokenUsage"],
   updatedAt: string,
   reasoningAtCompaction = 0,
+  compactAt: number | null = null,
 ) {
   return {
     usedTokens: Math.max(0, tokenUsage.last.totalTokens),
-    maxTokens: tokenUsage.modelContextWindow ?? null,
+    ...(compactAt === null
+      ? { maxTokens: tokenUsage.modelContextWindow ?? null }
+      : { maxTokens: compactAt, autoCompactThreshold: compactAt }),
     inputTokens: Math.max(0, tokenUsage.last.inputTokens),
     cachedInputTokens: Math.max(0, tokenUsage.last.cachedInputTokens),
     outputTokens: Math.max(0, tokenUsage.last.outputTokens),
@@ -1787,8 +1791,6 @@ function codexThreadRuntimeParams(input: {
   readonly stdioMcpServers?: ReadonlyArray<string>;
   readonly modelSelection?: ModelSelection;
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
-  /** The usable window Codex last reported for the thread, for a buffer with no chosen limit. */
-  readonly knownWindow?: number | null;
   readonly toolConfig?: Readonly<Record<string, Schema.Json>>;
   readonly reasoningEffort?: string | undefined;
 }): {
@@ -1815,7 +1817,7 @@ function codexThreadRuntimeParams(input: {
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
     config: {
       ...CODEX_THREAD_CONFIG,
-      ...resolveCodexContextConfig(input.modelSelection, input.knownWindow ?? null),
+      ...resolveCodexContextConfig(input.modelSelection),
       ...input.toolConfig,
       ...(input.reasoningEffort === undefined
         ? {}
@@ -2498,7 +2500,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const turnTokenUsageByThread = new Map<string, CodexTurnTokenUsageState>();
         // Codex reads thread config only when it loads a thread, so a changed context limit or
         // buffer reloads the idle thread before its next turn.
-        const reportedWindowByThread = new Map<string, number>();
         const appliedContextConfigByThread = new Map<string, string>();
         const appliedToolConfigByThread = new Map<string, string>();
         const usageStateForThread = (nativeThreadId: string) => {
@@ -5627,8 +5628,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerNotification("thread/tokenUsage/updated", (payload) =>
           Effect.gen(function* () {
-            if (payload.tokenUsage.modelContextWindow != null)
-              reportedWindowByThread.set(payload.threadId, payload.tokenUsage.modelContextWindow);
             accumulateCodexTurnTokenUsage(
               usageStateForThread(payload.threadId),
               payload.turnId,
@@ -5661,6 +5660,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   payload.tokenUsage,
                   DateTime.formatIso(now),
                   usageStateForThread(payload.threadId).reasoningAtCompaction,
+                  chosenCompactAtTokens(context.input.modelSelection),
                 ),
                 turnTokenUsage: snapshotCodexTurnTokenUsage(
                   usageStateForThread(payload.threadId),
@@ -8369,9 +8369,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               yield* reportStartupPhase();
             }
             const mcpSession = yield* mcpSessions.read(turnInput.threadId);
-            const knownWindow = reportedWindowByThread.get(threadId) ?? null;
             const contextConfigKey = Object.entries(
-              resolveCodexContextConfig(turnInput.modelSelection, knownWindow),
+              resolveCodexContextConfig(turnInput.modelSelection),
             ).join(";");
             const appliedContextConfig = appliedContextConfigByThread.get(threadId);
             // The tool picker's removals are thread config, so a change resumes the thread.
@@ -8397,7 +8396,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   stdioMcpServers: pinnedServers,
                   modelSelection: turnInput.modelSelection,
                   runtimePolicy: turnInput.runtimePolicy,
-                  knownWindow,
                   toolConfig,
                 }),
               });
@@ -8896,9 +8894,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 appThreadByNativeThread.set(response.thread.id, threadInput.threadId);
                 appliedContextConfigByThread.set(
                   response.thread.id,
-                  Object.entries(resolveCodexContextConfig(threadInput.modelSelection, null)).join(
-                    ";",
-                  ),
+                  Object.entries(resolveCodexContextConfig(threadInput.modelSelection)).join(";"),
                 );
                 return reportStartupPhase();
               }),
@@ -8963,12 +8959,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
               appliedContextConfigByThread.set(
                 response.thread.id,
-                Object.entries(
-                  resolveCodexContextConfig(
-                    threadInput.modelSelection,
-                    reportedWindowByThread.get(response.thread.id) ?? null,
-                  ),
-                ).join(";"),
+                Object.entries(resolveCodexContextConfig(threadInput.modelSelection)).join(";"),
               );
               const resumed = {
                 ...threadInput.providerThread,

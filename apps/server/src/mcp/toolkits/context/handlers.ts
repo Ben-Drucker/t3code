@@ -78,8 +78,7 @@ export function summarizeContext(projection: ContextProjection) {
     tokensUntilCompaction:
       used !== null && threshold !== null ? Math.max(0, threshold - used) : null,
     compactionCount: compactions.length,
-    contextLimitSetting: positiveOption(projection, "contextLimit"),
-    compactBufferPercentSetting: positiveOption(projection, "compactBuffer"),
+    compactAtSetting: positiveOption(projection, "contextLimit"),
     updatedAt: usage?.at ?? null,
   };
 }

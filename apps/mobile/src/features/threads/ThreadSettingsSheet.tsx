@@ -7,6 +7,7 @@ import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { tokenThroughput } from "@t3tools/shared/tokenThroughput";
 import { ThreadContextUsage } from "./ThreadContextUsage";
+import { TokenRangeControls } from "./TokenRangeControls";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
@@ -1570,6 +1571,17 @@ function ThreadSettingsChoiceContent(props: {
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
     >
+      {activeDescriptor?.type === "select" && activeDescriptor.tokenRange ? (
+        <TokenRangeControls
+          descriptor={{ ...activeDescriptor, tokenRange: activeDescriptor.tokenRange }}
+          value={getProviderOptionCurrentValue(
+            activeDescriptor,
+            session.displayedModelSelection,
+            session.reportedModelSelection,
+          )?.toString()}
+          onChange={(value) => session.applyOptionChange(activeDescriptor.id, value)}
+        />
+      ) : null}
       <View className="overflow-hidden rounded-2xl bg-grouped-card">
         {submenuContent.rows.map((row, index) => (
           <ChoiceRow

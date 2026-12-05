@@ -348,8 +348,7 @@ export function makeAntigravityAcpAdapterFlavor(
               (option) =>
                 option.id === "model" ||
                 option.category === "model" ||
-                option.id === "contextLimit" ||
-                option.id === "compactBuffer",
+                option.id === "contextLimit",
             )
             .map((option) => [option.id, String(option.currentValue)] as const)
             .toSorted(([left], [right]) => left.localeCompare(right));

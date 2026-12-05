@@ -1,9 +1,5 @@
-import {
-  chosenContextLimit,
-  contextControlReadout,
-  useComposerContextLimit,
-  useComposerThreadStarted,
-} from "./ComposerContextLimit";
+import { useComposerContextLimit, useComposerThreadStarted } from "./ComposerContextLimit";
+import { ContextLimitSlider, hasTokenRange, tokenRangeValueLabel } from "./ContextLimitSlider";
 import { Button } from "../ui/button";
 import {
   buildTraitsTriggerDisplay,
@@ -420,13 +416,12 @@ function OptionMenuRow(props: {
   const popupRef = useRef<HTMLDivElement>(null);
   const choices = selectableProviderOptionChoices(descriptor);
   const value = traits.selectValue(descriptor);
-  const chosenLimit = chosenContextLimit(traits.selectDescriptors);
   const currentLimit = useComposerContextLimit();
   const threadStarted = useComposerThreadStarted();
   const locked =
     descriptor.disabledReason !== undefined ||
     (descriptor.lockedOnceStarted === true && threadStarted);
-  const current = choices.find((choice) => choice.id === value)?.label ?? "";
+  const current = tokenRangeValueLabel(descriptor, value);
   return (
     <Menu
       open={open}
@@ -492,36 +487,44 @@ function OptionMenuRow(props: {
           setOpen(false);
         }}
       >
-        <MenuRadioGroup
-          aria-label={descriptor.label}
-          value={value}
-          onValueChange={(next: string) => {
-            if (next !== value) traits.changeSelect(descriptor, next);
-          }}
-        >
-          {choices.map((choice) => (
-            <MenuRadioItem key={choice.id} value={choice.id} closeOnClick disabled={locked}>
-              <span className="flex items-center gap-3">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{choice.label}</span>
-                  {(choice.description ??
-                  contextControlReadout(descriptor.id, choice.id, chosenLimit, currentLimit)) ? (
-                    <span className="line-clamp-2 text-muted-foreground text-xs">
-                      {choice.description ??
-                        contextControlReadout(descriptor.id, choice.id, chosenLimit, currentLimit)}
+        {hasTokenRange(descriptor) ? (
+          <ContextLimitSlider
+            descriptor={descriptor}
+            value={value}
+            currentLimit={currentLimit}
+            disabled={locked}
+            onChange={(next) => traits.changeSelect(descriptor, next)}
+          />
+        ) : (
+          <MenuRadioGroup
+            aria-label={descriptor.label}
+            value={value}
+            onValueChange={(next: string) => {
+              if (next !== value) traits.changeSelect(descriptor, next);
+            }}
+          >
+            {choices.map((choice) => (
+              <MenuRadioItem key={choice.id} value={choice.id} closeOnClick disabled={locked}>
+                <span className="flex items-center gap-3">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{choice.label}</span>
+                    {choice.description ? (
+                      <span className="line-clamp-2 text-muted-foreground text-xs">
+                        {choice.description}
+                      </span>
+                    ) : null}
+                  </span>
+                  {choice.isDefault ? (
+                    <span className="text-muted-foreground/70 text-xs">
+                      {gt("Default", { $context: "marks the default option" })}
                     </span>
                   ) : null}
+                  <MenuRadioItemIndicator />
                 </span>
-                {choice.isDefault ? (
-                  <span className="text-muted-foreground/70 text-xs">
-                    {gt("Default", { $context: "marks the default option" })}
-                  </span>
-                ) : null}
-                <MenuRadioItemIndicator />
-              </span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        )}
       </MenuPopup>
     </Menu>
   );

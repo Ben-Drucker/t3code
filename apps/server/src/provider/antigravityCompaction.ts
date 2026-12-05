@@ -25,14 +25,6 @@ export function withAntigravityContextControls(
           { id: String(contextWindow), label: `${contextWindow / 1000}K`, isDefault: true },
         ],
       },
-      {
-        id: "compactBuffer",
-        label: "Compaction",
-        type: "select",
-        disabledReason: "Fixed by Antigravity",
-        currentValue: "auto",
-        options: [{ id: "auto", label: "Auto", isDefault: true }],
-      },
     ],
   };
 }

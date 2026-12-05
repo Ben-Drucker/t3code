@@ -1,8 +1,7 @@
 import { ProviderDriverKind, type ServerProviderModel } from "@t3tools/contracts";
 import { parseAgentConfigChip, parseAgentToolChip } from "@t3tools/shared/composerInlineTokens";
-import { getProviderOptionDescriptors } from "@t3tools/shared/model";
+import { getProviderOptionCurrentLabel, getProviderOptionDescriptors } from "@t3tools/shared/model";
 
-import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
 
@@ -130,11 +129,9 @@ export function modelChipView(
   };
 }
 
-const BADGE_RANK = { reasoning: 0, fast: 1, contextLimit: 2, compactBuffer: 3 } as const;
-
 /**
- * Badges for the options that differ from the model's defaults, in the order the picker reads
- * them: reasoning level, Fast, context limit, buffer. Defaults come from the catalog, not the chip.
+ * Every option the chip sets, as `Label: value`, in the order the picker lists them. Options the
+ * model no longer offers are left out.
  */
 export function chipBadges(
   model: ServerProviderModel,
@@ -150,37 +147,11 @@ export function chipBadges(
       return { id: option.id, value: kind === "boolean" ? option.value === "true" : option.value };
     }),
   });
-  const badges: Array<{ readonly rank: number; readonly text: string }> = [];
-  for (const option of options) {
-    const descriptor = descriptors.find((candidate) => candidate.id === option.id);
-    const fallback = defaults.find((candidate) => candidate.id === option.id);
-    if (!descriptor || !fallback) continue;
-    if (descriptor.type === "boolean") {
-      const on = descriptor.currentValue === true;
-      const defaultOn = fallback.type === "boolean" && fallback.currentValue === true;
-      if (on && !defaultOn && /fast/iu.test(descriptor.id)) {
-        badges.push({ rank: BADGE_RANK.fast, text: "Fast" });
-      }
-      continue;
-    }
-    const defaultValue =
-      fallback.type === "select"
-        ? (fallback.currentValue ?? fallback.options.find((item) => item.isDefault)?.id)
-        : undefined;
-    if (option.value === defaultValue) continue;
-    if (option.id === "contextLimit") {
-      const limit = Number(option.value);
-      if (limit > 0) {
-        badges.push({ rank: BADGE_RANK.contextLimit, text: formatContextWindowTokens(limit) });
-      }
-    } else if (option.id === "compactBuffer") {
-      badges.push({ rank: BADGE_RANK.compactBuffer, text: `${option.value}% free` });
-    } else if (descriptor.type === "select" && descriptor.role === "reasoning") {
-      const label = descriptor.options.find((item) => item.id === option.value)?.label;
-      badges.push({ rank: BADGE_RANK.reasoning, text: label ?? option.value });
-    }
-  }
-  return badges.toSorted((left, right) => left.rank - right.rank).map((badge) => badge.text);
+  return descriptors.flatMap((descriptor) => {
+    if (!options.some((option) => option.id === descriptor.id)) return [];
+    const value = getProviderOptionCurrentLabel(descriptor);
+    return value === undefined ? [] : [`${descriptor.label}: ${value}`];
+  });
 }
 
 export type ToolSourceKind =
@@ -211,7 +182,7 @@ export function agentConfigPlainText(
       if (segment.type === "tool") return `${segment.chip.source} › ${segment.chip.tool}`;
       const view = modelChipView(segment.chip, entries);
       if (view.kind === "raw") return view.text;
-      return [view.modelLabel, ...view.badges].join(" · ");
+      return [view.modelLabel, ...view.badges].join(" • ");
     })
     .join("");
 }

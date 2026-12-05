@@ -227,7 +227,7 @@ import {
 } from "../../provider/ClaudeModelCatalog.ts";
 import {
   CLAUDE_AUTO_COMPACT_RESERVE_TOKENS,
-  claudeSelectedCompaction,
+  claudeSelectedCompactAt,
   resolveClaudeCompaction,
 } from "../../provider/claudeCompaction.ts";
 import {
@@ -311,6 +311,7 @@ function claudeAutoCompactLimits(
   catalogTokens: number | null,
   contextLimit: number | null = null,
 ) {
+  if (contextLimit !== null) return { maxTokens: contextLimit, autoCompactThreshold: contextLimit };
   const windowTokens = Number(autoCompactWindow);
   return windowTokens > 0 && (catalogTokens === null || windowTokens < catalogTokens)
     ? {
@@ -6000,6 +6001,10 @@ interface ClaudeLiveQueryContext {
   selection: CompiledClaudeModelSelection;
   /** The auto-compact window last pushed to this process by a picker choice; undefined until one is. */
   pushedCompactWindow?: number | null;
+  /** The flag-layer env the process started with; a pushed env replaces it whole. */
+  readonly flagEnv: Readonly<Record<string, string>> | undefined;
+  /** `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` last pushed; undefined until one is. */
+  pushedCompactPct?: string;
   /** The tool picker's off tools last pushed as deny rules, newline-joined. */
   pushedToolDeny?: string;
   // A model change made during a turn; applied when the turn settles, before a wake can start.
@@ -6675,19 +6680,23 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
       modelSelection,
       launchArgSettings,
     );
-    const chosen = claudeSelectedCompaction(modelSelection);
-    if (chosen.limit === null && chosen.bufferPercent === null)
-      return { autoCompactWindow: configured, contextLimit: null, pushWindow: null };
+    const compactAt = claudeSelectedCompactAt(modelSelection);
+    if (compactAt === null)
+      return {
+        autoCompactWindow: configured,
+        contextLimit: null,
+        pushWindow: null,
+        pctOverride: null,
+      };
     const compaction = resolveClaudeCompaction({
-      ...chosen,
-      baseWindow: Number(configured) > 0 ? Number(configured) : null,
+      compactAt,
       catalogTokens: claudeContextWindow(modelSelection),
     });
     return {
-      autoCompactWindow: compaction.window === null ? "" : String(compaction.window),
+      autoCompactWindow: String(compaction.window),
       contextLimit: compaction.maxTokens,
-      // Claude falls back to its settings files when told nothing, so a full window is stated outright.
-      pushWindow: compaction.window ?? compaction.maxTokens,
+      pushWindow: compaction.window,
+      pctOverride: compaction.pctOverride,
     };
   });
 
@@ -14966,6 +14975,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             nativeThreadId,
             settingsCwd: turnInput.runtimePolicy.cwd,
             launchArgSettings,
+            flagEnv:
+              typeof queryOptions.settings === "object"
+                ? (queryOptions.settings.env as Record<string, string> | undefined)
+                : undefined,
             query: querySession,
             queryPolicyKey,
             selection: compiledSelection,
@@ -15319,6 +15332,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 })
                 .pipe(Effect.ignore);
               querySession.pushedCompactWindow = compaction.pushWindow;
+            }
+            // Claude copies flag env into its process env and never removes a key, so a cleared
+            // choice pushes 100, which leaves Claude's own threshold.
+            const compactPct =
+              compaction.pctOverride ??
+              (querySession.pushedCompactPct === undefined ? undefined : "100");
+            if (compactPct !== undefined && querySession.pushedCompactPct !== compactPct) {
+              yield* querySession.query
+                .applyFlagSettings({
+                  env: { ...querySession.flagEnv, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: compactPct },
+                })
+                .pipe(Effect.ignore);
+              querySession.pushedCompactPct = compactPct;
             }
             if (adapterOptions.loadToolChoices !== undefined) {
               const choices = yield* adapterOptions.loadToolChoices(turnInput.appThread.id);

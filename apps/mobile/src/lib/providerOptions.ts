@@ -54,7 +54,8 @@ export function applyProviderOptionSelection(
     (descriptor.type === "boolean" && typeof change.value !== "boolean") ||
     (descriptor.type === "select" &&
       (typeof change.value !== "string" ||
-        !descriptor.options.some((option) => option.id === change.value)))
+        (!descriptor.options.some((option) => option.id === change.value) &&
+          !(descriptor.tokenRange && /^\d+$/.test(change.value)))))
   ) {
     return null;
   }

@@ -1,6 +1,10 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import { pipe } from "effect/Function";
-import { CODEX_COMPACT_BUFFER_OPTION, CODEX_CONTEXT_LIMIT_OPTION } from "./codexCompaction.ts";
+import {
+  CONTEXT_LIMIT_OPTION,
+  contextLimitDescriptor,
+  formatContextWindowTokens,
+} from "@t3tools/shared/contextWindow";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -255,47 +259,30 @@ function codexAccountEmail(account: CodexSchema.V2GetAccountResponse["account"])
   return account.email;
 }
 
-const CODEX_CONTEXT_LIMITS = [
-  100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000, 750_000,
-];
+/** Used until Codex reports the model's window. */
+const CODEX_FALLBACK_MAX_COMPACT_AT = 750_000;
 
-const formatCodexTokens = (tokens: number) =>
-  tokens >= 1_000_000 ? `${tokens / 1_000_000}M` : `${Math.round(tokens / 1000)}K`;
-
-/** Offers only limits the model can run, topped by its own maximum, and names its current window. */
+/** Stops the slider at the model's own window and names its current one. */
 function withCodexContextWindow(
   model: ServerProviderModel,
   window: { readonly current: number; readonly max: number } | undefined,
 ): ServerProviderModel {
   if (window === undefined || !model.capabilities?.optionDescriptors) return model;
-  const limits = [...CODEX_CONTEXT_LIMITS.filter((tokens) => tokens < window.max), window.max];
   return {
     ...model,
     capabilities: {
       ...model.capabilities,
       optionDescriptors: model.capabilities.optionDescriptors.map((descriptor) =>
-        descriptor.id === CODEX_CONTEXT_LIMIT_OPTION && descriptor.type === "select"
-          ? {
-              ...descriptor,
-              options: [
-                {
-                  id: "default",
-                  label: "Default",
-                  isDefault: true,
-                  description: `Currently ${formatCodexTokens(window.current)}`,
-                },
-                ...limits.map((tokens) => ({
-                  id: String(tokens),
-                  label: formatCodexTokens(tokens),
-                })),
-              ],
-            }
+        descriptor.id === CONTEXT_LIMIT_OPTION && descriptor.type === "select"
+          ? contextLimitDescriptor({
+              max: window.max,
+              defaultDescription: `Currently ${formatContextWindowTokens(window.current)}`,
+            })
           : descriptor,
       ),
     },
   };
 }
-const CODEX_COMPACT_BUFFER_PERCENTS = [5, 10, 15, 20, 25, 30, 40];
 
 export function codexDefaultReasoningEffortOverride(model: string): "medium" | undefined {
   return codexModelFamily(model) === "gpt-6-astra" ? "medium" : undefined;
@@ -388,35 +375,10 @@ export function mapCodexModelCapabilities(
   }
 
   optionDescriptors.push(
-    {
-      id: CODEX_CONTEXT_LIMIT_OPTION,
-      label: "Context limit",
-      type: "select",
-      options: [
-        { id: "default", label: "Default", isDefault: true },
-        ...CODEX_CONTEXT_LIMITS.map((tokens) => ({
-          id: String(tokens),
-          label: `${tokens / 1000}K`,
-        })),
-      ],
-    },
-    {
-      id: CODEX_COMPACT_BUFFER_OPTION,
-      label: "Compaction buffer",
-      type: "select",
-      options: [
-        {
-          id: "default",
-          label: "Default",
-          isDefault: true,
-          description: "Codex's own threshold",
-        },
-        ...CODEX_COMPACT_BUFFER_PERCENTS.map((percent) => ({
-          id: String(percent),
-          label: `${percent}% free`,
-        })),
-      ],
-    },
+    contextLimitDescriptor({
+      max: CODEX_FALLBACK_MAX_COMPACT_AT,
+      defaultDescription: "Codex's own threshold",
+    }),
   );
 
   return createModelCapabilities({
