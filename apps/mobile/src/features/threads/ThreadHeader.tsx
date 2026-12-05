@@ -25,6 +25,8 @@ export function ThreadHeader(props: {
   readonly onOpenFilesInspector: () => void;
   readonly onOpenTasks?: () => void;
   readonly onOpenTools?: () => void;
+  /** For threads without a list row, such as delegates, where settling otherwise lives. */
+  readonly settle?: { readonly settled: boolean; readonly onPress: () => void };
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -60,6 +62,17 @@ export function ThreadHeader(props: {
       accessibilityLabel: gt("Tools: on, deferred, or off"),
       icon: "wrench.and.screwdriver",
       onPress: props.onOpenTools,
+      separateBackground: false,
+    });
+  }
+  if (props.settle) {
+    actions.unshift({
+      accessibilityLabel: props.settle.settled
+        ? gt("Unsettle", { $context: "verb, thread action" })
+        : gt("Settle", { $context: "verb, thread action" }),
+      icon: props.settle.settled ? "checkmark.circle.fill" : "checkmark.circle",
+      selected: props.settle.settled,
+      onPress: props.settle.onPress,
       separateBackground: false,
     });
   }

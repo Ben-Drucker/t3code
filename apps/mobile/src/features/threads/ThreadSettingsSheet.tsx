@@ -620,14 +620,7 @@ function ThreadSettingsSessionProvider(
     });
   };
   const [showLegacyToggle, setShowLegacyToggle] = useState(false);
-  const [favoritesOnly, setFavoritesOnly] = useState(
-    () =>
-      props.onModelPicked !== undefined &&
-      !props.lockedProviderInstanceId &&
-      props.providerGroups.some((group) =>
-        group.models.some((model) => !model.isHidden && favoriteKeys.has(model.key)),
-      ),
-  );
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState(props.initialSearchQuery ?? "");
   const [providerExpansionOverrides, setProviderExpansionOverrides] = useState<ReadonlySet<string>>(

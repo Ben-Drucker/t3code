@@ -127,6 +127,7 @@ import {
   olderHistoryPagePolicy,
   selectHistoryPageFromCursor,
   selectRecentTimelineWindow,
+  tallyCompactions,
   THREAD_HISTORY_PAGE_POLICY,
   THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT,
   THREAD_HISTORY_TURN_SNAPSHOT_ROW_LIMIT,
@@ -8574,10 +8575,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 AND aggregate_kind = 'thread'
                 AND stream_id = ${threadId}
             `;
+            // The window holds only recent rows, so the thread's compaction total comes from here.
+            const compactions = yield* sql<{ readonly ordinal: number; readonly status: string }>`
+              SELECT item.ordinal, item.status
+              FROM orchestration_v2_projection_turn_items AS item
+              LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
+              WHERE item.thread_id = ${threadId}
+                AND item.type = 'compaction'
+                AND (item.run_id IS NULL OR run.status IS NULL OR run.status <> 'rolled_back')
+            `;
             return {
               schemaVersion: ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
               snapshotSequence: rows[0]?.snapshot_sequence ?? 0,
-              projection: windowProjection,
+              projection: {
+                ...windowProjection,
+                compactionTally: tallyCompactions(
+                  compactions.map((item) => ({ item: { ...item, type: "compaction" } })),
+                ),
+              },
             };
           }),
         )

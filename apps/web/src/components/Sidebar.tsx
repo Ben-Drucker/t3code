@@ -2767,9 +2767,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         // Search results also reach threads in collapsed shelves, which are not rendered rows.
-        const thread =
+        const listed =
           threadByKeyRef.current.get(threadKey) ??
           searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey);
+        // Delegates and side chats nest under their parent outside every shelf.
+        const nested = listed
+          ? undefined
+          : threads.find((candidate) => threadShellKey(candidate) === threadKey);
+        const thread = listed ?? nested;
         if (!thread) return;
         const threadWorkspacePath =
           thread.worktreePath ??
@@ -2780,7 +2785,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           serverConfigs.get(thread.environmentId)?.environment.capabilities
             .threadAutoSettleOptOut === true;
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const isSettled = settledThreadKeysRef.current.has(threadKey);
+        const isSettled = nested
+          ? nested.settledOverride === "settled"
+          : settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
@@ -2832,8 +2839,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               supports: {
                 settlement: configLoaded,
                 autoSettleOptOut: supportsAutoSettleOptOut,
-                snooze: configLoaded,
-                pinning: configLoaded,
+                snooze: configLoaded && !nested,
+                pinning: configLoaded && !nested,
                 titleRegeneration: configLoaded,
               },
               snoozePresets,
@@ -3742,29 +3749,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (!hasChildRows) return row;
                       return [
                         row,
-                        ...listSidebarChildRows(threadKey, listedChildrenByParent, foldedChildKeys).map(
-                          ({ thread: child, depth, hasChildren, isLast, continuingLevels }) => {
-                            const childKey = scopedThreadKey(
-                              scopeThreadRef(child.environmentId, child.id),
-                            );
-                            return (
-                              <SidebarChildThreadRow
-                                key={childKey}
-                                thread={child}
-                                depth={depth}
-                                isLast={isLast}
-                                continuingLevels={continuingLevels}
-                                expanded={hasChildren ? !foldedChildKeys.has(childKey) : null}
-                                descendantStatus={summarizeDescendantStatus(
-                                  listSidebarDescendants(childKey, childrenByParent),
-                                )}
-                                isActive={routeThreadKey === childKey}
-                                onActivate={navigateToThread}
-                                onToggle={toggleChildRows}
-                              />
-                            );
-                          },
-                        ),
+                        ...listSidebarChildRows(
+                          threadKey,
+                          listedChildrenByParent,
+                          foldedChildKeys,
+                        ).map(({ thread: child, depth, hasChildren, isLast, continuingLevels }) => {
+                          const childKey = scopedThreadKey(
+                            scopeThreadRef(child.environmentId, child.id),
+                          );
+                          return (
+                            <SidebarChildThreadRow
+                              key={childKey}
+                              thread={child}
+                              depth={depth}
+                              isLast={isLast}
+                              continuingLevels={continuingLevels}
+                              expanded={hasChildren ? !foldedChildKeys.has(childKey) : null}
+                              descendantStatus={summarizeDescendantStatus(
+                                listSidebarDescendants(childKey, childrenByParent),
+                              )}
+                              isActive={routeThreadKey === childKey}
+                              onActivate={navigateToThread}
+                              onToggle={toggleChildRows}
+                              onContextMenu={handleThreadContextMenu}
+                            />
+                          );
+                        }),
                       ];
                     };
                     const from = isContextDrag ? null : (dragState?.activeSection ?? null);

@@ -1,5 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ContextMenuSource, ScopedThreadRef } from "@t3tools/contracts";
 import {
   ChevronRightIcon,
   CircleAlertIcon,
@@ -10,6 +10,7 @@ import {
 import { memo, type KeyboardEvent, type MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
+import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useThreadShell } from "../../state/entities";
 import type { SidebarThreadSummary } from "../../types";
 import {
@@ -128,7 +129,7 @@ const STATUS_GLYPHS: Partial<
   limited: { label: "Limited", Icon: CircleAlertIcon, className: "text-warning-foreground" },
 };
 
-/** A subagent or side chat nested under its parent row: open and fold only. */
+/** A subagent or side chat nested under its parent row. */
 export const SidebarChildThreadRow = memo(function SidebarChildThreadRow(props: {
   thread: SidebarThreadSummary;
   depth: number;
@@ -140,6 +141,11 @@ export const SidebarChildThreadRow = memo(function SidebarChildThreadRow(props: 
   isActive: boolean;
   onActivate: (threadRef: ScopedThreadRef) => void;
   onToggle: (threadKey: string) => void;
+  onContextMenu: (
+    threadRef: ScopedThreadRef,
+    position: { x: number; y: number },
+    source: ContextMenuSource,
+  ) => void;
 }) {
   const threadRef = scopeThreadRef(props.thread.environmentId, props.thread.id);
   const threadKey = scopedThreadKey(threadRef);
@@ -175,6 +181,14 @@ export const SidebarChildThreadRow = memo(function SidebarChildThreadRow(props: 
         onClick={(event: MouseEvent) => {
           event.preventDefault();
           activate();
+        }}
+        onContextMenu={(event: MouseEvent) => {
+          event.preventDefault();
+          props.onContextMenu(
+            threadRef,
+            { x: event.clientX, y: event.clientY },
+            contextMenuSourceOf(event),
+          );
         }}
         onKeyDown={(event: KeyboardEvent) => {
           if (event.target !== event.currentTarget) return;

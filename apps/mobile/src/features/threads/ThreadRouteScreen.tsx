@@ -31,6 +31,7 @@ import {
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  isListedThreadLineage,
   isProviderNativeSubagentThread,
   MessageId,
   ThreadId,
@@ -688,6 +689,8 @@ function ThreadRouteContent(
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
+  const settleThread = useAtomCommand(threadEnvironment.settle, "settle thread");
+  const unsettleThread = useAtomCommand(threadEnvironment.unsettle, "unsettle thread");
   const mergeBackTargetThreadId = resolveMergeBackTargetThreadId(selectedThreadDetail);
   const mergeBackRun =
     selectedThreadDetail === null ? null : resolveLatestMergeBackRun(selectedThreadDetail);
@@ -1305,6 +1308,23 @@ function ThreadRouteContent(
                       }),
                   }
                 : {})}
+              {...(isListedThreadLineage(selectedThread.lineage) || !canOperateThread
+                ? {}
+                : {
+                    settle: {
+                      settled: selectedThread.settledOverride === "settled",
+                      onPress: () =>
+                        void (selectedThread.settledOverride === "settled"
+                          ? unsettleThread({
+                              environmentId: selectedThread.environmentId,
+                              input: { threadId: selectedThread.id, reason: "user" },
+                            })
+                          : settleThread({
+                              environmentId: selectedThread.environmentId,
+                              input: { threadId: selectedThread.id },
+                            })),
+                    },
+                  })}
               onReturnToThread={props.onReturnToThread}
             />
           )

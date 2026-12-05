@@ -112,7 +112,11 @@ const UNSETTLED_STATUSES = new Set(["idle", "pending", "running", "waiting"]);
  * The thread's completed compactions up to the first one still in progress, so a client adds only
  * compactions that settle after this snapshot, never ones it counted here.
  */
-export function tallyCompactions(rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) {
+export function tallyCompactions(
+  rows: ReadonlyArray<{
+    readonly item: { readonly ordinal: number; readonly status: string; readonly type: string };
+  }>,
+) {
   let count = 0;
   let throughOrdinal = Number.NEGATIVE_INFINITY;
   let unsettledOrdinal = Number.POSITIVE_INFINITY;
@@ -801,7 +805,8 @@ export function buildBoundedThreadProjection(input: {
     messages: messagesForBoundedProjection(controlProjection, turnItems),
     turnItems,
     visibleTurnItems,
-    compactionTally: tallyCompactions(controlProjection.visibleTurnItems),
+    compactionTally:
+      input.projection.compactionTally ?? tallyCompactions(controlProjection.visibleTurnItems),
   };
   return {
     projection,
