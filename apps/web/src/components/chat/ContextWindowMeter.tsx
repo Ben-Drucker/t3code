@@ -1,4 +1,5 @@
 import { Button } from "../ui/button";
+import { cn } from "~/lib/utils";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -117,9 +118,13 @@ export function ContextWindowMeter(props: {
               {compactionCount > 0 ? (
                 <span
                   data-testid="context-window-compaction-count"
-                  className="relative font-medium text-5xs text-muted-foreground leading-none tabular-nums"
+                  className={cn(
+                    "relative font-medium text-5xs text-muted-foreground leading-none tabular-nums",
+                    compactionCount >= 10 && "tracking-tighter",
+                  )}
                 >
-                  ×{compactionCount}
+                  {compactionCount >= 10 ? <span className="text-[0.7em]">×</span> : "×"}
+                  {compactionCount}
                 </span>
               ) : null}
             </span>

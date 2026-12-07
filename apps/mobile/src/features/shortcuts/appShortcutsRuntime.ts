@@ -14,10 +14,13 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells } from "../../state/threads";
 import {
   activeThreadRef,
+  buildQuickQuestionActions,
   buildShortcutActions,
+  quickQuestionShortcutPreset,
   shortcutHref,
   withRecentThreadShortcut,
 } from "./appShortcuts";
+import { requestQuickQuestion } from "./quickQuestionLaunch";
 
 export interface RecentThreadShortcutsDependencies {
   readonly load: () => Promise<ReadonlyArray<RecentThreadShortcut>>;
@@ -107,6 +110,13 @@ let installedRecents: ReturnType<typeof createRecentThreadShortcuts> | null = nu
 
 export function republishAppShortcuts(): void {
   installedRecents?.republish();
+  if (Platform.OS === "ios") publishQuickQuestionActions();
+}
+
+function publishQuickQuestionActions(): void {
+  void QuickActions.setItems(buildQuickQuestionActions()).catch((error: unknown) => {
+    console.warn("[app-shortcuts] failed to update home screen actions", error);
+  });
 }
 
 const activeThreadRefAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
@@ -149,12 +159,15 @@ export function recordAppShortcutNavigationState(state: NavigationState): void {
  * initial Home route makes back return home instead of exiting the app.
  */
 export function installAppShortcuts(navigate: (href: string) => void): () => void {
-  const initialHref = QuickActions.initial ? shortcutHref(QuickActions.initial) : null;
-  if (initialHref !== null) navigate(initialHref);
-  const subscription = QuickActions.addListener((action) => {
-    const href = shortcutHref(action);
-    if (href !== null) navigate(href);
-  });
+  const open = (href: string | null) => {
+    if (href === null) return;
+    const preset = quickQuestionShortcutPreset(href);
+    if (preset !== null) requestQuickQuestion(preset);
+    else navigate(href);
+  };
+  open(QuickActions.initial ? shortcutHref(QuickActions.initial) : null);
+  const subscription = QuickActions.addListener((action) => open(shortcutHref(action)));
+  if (Platform.OS === "ios") publishQuickQuestionActions();
   if (Platform.OS !== "android") return () => subscription.remove();
 
   const recents = createRecentThreadShortcuts({

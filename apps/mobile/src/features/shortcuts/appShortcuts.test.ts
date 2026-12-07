@@ -5,6 +5,7 @@ import type { RecentThreadShortcut } from "../../persistence/imperative";
 import {
   activeThreadRef,
   buildShortcutActions,
+  quickQuestionShortcutPreset,
   shortcutHref,
   withRecentThreadShortcut,
 } from "./appShortcuts";
@@ -94,5 +95,14 @@ describe("launcher shortcut ids", () => {
     const a = buildShortcutActions([{ environmentId: "a-b", threadId: "c", title: "x" }]);
     const b = buildShortcutActions([{ environmentId: "a", threadId: "b-c", title: "x" }]);
     expect(a[1]?.id).not.toBe(b[1]?.id);
+  });
+});
+
+describe("quick question shortcuts", () => {
+  it("allows only known presets", () => {
+    expect(shortcutHref({ id: "x", title: "x", params: { href: "/qq/kimi" } })).toBe("/qq/kimi");
+    expect(quickQuestionShortcutPreset("/qq/sonnet")).toBe("sonnet");
+    expect(shortcutHref({ id: "x", title: "x", params: { href: "/qq/other" } })).toBe(null);
+    expect(quickQuestionShortcutPreset("/new")).toBe(null);
   });
 });

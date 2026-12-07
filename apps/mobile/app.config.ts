@@ -409,6 +409,11 @@ const config: ExpoConfig = {
               : {}),
           },
         },
+        iosIcons: {
+          qa_gemini: "./assets/quick-actions/qa_gemini.png",
+          qa_claude: "./assets/quick-actions/qa_claude.png",
+          qa_kimi: "./assets/quick-actions/qa_kimi.png",
+        },
       },
     ],
     [

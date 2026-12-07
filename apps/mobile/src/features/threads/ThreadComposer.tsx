@@ -135,6 +135,7 @@ import type {
   ExistingThreadSettingsRouteParams,
 } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
+import { takeComposerFocus } from "../shortcuts/quickQuestionLaunch";
 import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
@@ -590,6 +591,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // A pending sheet presentation or focus restore has no composer left to act on.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the pending settings sheet presentation and focus restore on unmount
   useEffect(() => () => disposeSettingsSheetPresentation(), []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- raises the keyboard once the screen a home screen quick action opened has finished its push
+  useEffect(() => {
+    if (!takeComposerFocus(composerDraftKey)) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 350);
+    return () => clearTimeout(timer);
+  }, [composerDraftKey, inputRef]);
 
   const onPressPreview = (source: FilePreviewSource) => {
     wasExpandedBeforePreviewRef.current = isFocused;

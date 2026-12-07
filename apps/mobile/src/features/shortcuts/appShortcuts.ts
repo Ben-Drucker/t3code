@@ -5,6 +5,7 @@ import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contract
 
 import { m } from "../../i18n/messages";
 import type { RecentThreadShortcut } from "../../persistence/imperative";
+import { isQuickQuestionPreset, type QuickQuestionPreset } from "./quickQuestionPresets";
 
 const MAX_RECENT_THREAD_SHORTCUTS = 3;
 
@@ -14,6 +15,7 @@ const NEW_TASK_SHORTCUT_HREF = "/new";
 const SHORTCUT_ICON = "shortcut_icon";
 
 const THREAD_SHORTCUT_HREF_PATTERN = /^\/threads\/[^/?#]+\/[^/?#]+$/;
+const QUICK_QUESTION_HREF_PREFIX = "/qq/";
 
 function threadShortcutHref(thread: RecentThreadShortcut): string {
   return `/threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
@@ -70,7 +72,17 @@ export function shortcutHref(action: Action): string | null {
     return null;
   }
 
-  return href === NEW_TASK_SHORTCUT_HREF || THREAD_SHORTCUT_HREF_PATTERN.test(href) ? href : null;
+  return href === NEW_TASK_SHORTCUT_HREF ||
+    THREAD_SHORTCUT_HREF_PATTERN.test(href) ||
+    quickQuestionShortcutPreset(href) !== null
+    ? href
+    : null;
+}
+
+export function quickQuestionShortcutPreset(href: string): QuickQuestionPreset | null {
+  if (!href.startsWith(QUICK_QUESTION_HREF_PREFIX)) return null;
+  const preset = href.slice(QUICK_QUESTION_HREF_PREFIX.length);
+  return isQuickQuestionPreset(preset) ? preset : null;
 }
 
 export function withRecentThreadShortcut(
@@ -107,5 +119,26 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
       icon: SHORTCUT_ICON,
       params: { href: threadShortcutHref(thread) },
     })),
+  ];
+}
+
+/** iOS home screen actions: a quick question with each preset model, then New task (iOS shows four). */
+export function buildQuickQuestionActions(): Action[] {
+  const quickQuestion = (preset: QuickQuestionPreset, title: string, icon: string): Action => ({
+    id: `qq:${preset}`,
+    title,
+    icon: `asset:${icon}`,
+    params: { href: `${QUICK_QUESTION_HREF_PREFIX}${preset}` },
+  });
+  return [
+    quickQuestion("hydrogen", m(msg("QQ with Hydrogen")), "qa_gemini"),
+    quickQuestion("sonnet", m(msg("QQ with Sonnet")), "qa_claude"),
+    quickQuestion("kimi", m(msg("QQ with Kimi")), "qa_kimi"),
+    {
+      id: NEW_TASK_SHORTCUT_ID,
+      title: m(msg("New task")),
+      icon: "symbol:square.and.pencil",
+      params: { href: NEW_TASK_SHORTCUT_HREF },
+    },
   ];
 }

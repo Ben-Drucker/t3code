@@ -127,9 +127,19 @@ export function ThreadContextIndicator(props: {
         >
           <Text
             className="font-medium text-foreground-muted"
-            style={{ fontSize: 7, lineHeight: 8, fontVariant: ["tabular-nums"] }}
+            style={
+              compactionCount >= 10
+                ? {
+                    fontSize: 6.5,
+                    lineHeight: 8,
+                    letterSpacing: -0.4,
+                    fontVariant: ["tabular-nums"],
+                  }
+                : { fontSize: 7, lineHeight: 8, fontVariant: ["tabular-nums"] }
+            }
           >
-            ×{compactionCount}
+            {compactionCount >= 10 ? <Text style={{ fontSize: 4.5 }}>×</Text> : "×"}
+            {compactionCount}
           </Text>
         </View>
       ) : null}

@@ -106,8 +106,23 @@ import {
   QUICK_QUESTION_DOUBLE_PRESS_MS,
   toggleComposerQuickQuestion,
 } from "@t3tools/shared/composerInlineTokens";
-import { createNewTaskDraft, setComposerDraftText } from "../../state/use-composer-drafts";
+import {
+  createNewTaskDraft,
+  setComposerDraftText,
+  updateComposerDraftSettings,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 import { environmentServerConfigsAtom } from "../../state/server";
+import {
+  registerQuickQuestionOpener,
+  requestComposerFocus,
+} from "../shortcuts/quickQuestionLaunch";
+import {
+  resolveQuickQuestionSelection,
+  type QuickQuestionPreset,
+} from "../shortcuts/quickQuestionPresets";
+
+const QUICK_ACTION_CONNECT_TIMEOUT_MS = 15_000;
 import { useAtomCommand } from "../../state/use-atom-command";
 import { projectEnvironment } from "../../state/projects";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
@@ -705,25 +720,45 @@ function AdaptiveWorkspaceLayoutContent(
     }
     clearTimeout(composePressTimer.current);
     composePressTimer.current = null;
-    const scratch = resolveNewTaskScratchOption({
+    if (!openQuickQuestion()) handleStartNewTask();
+  };
+
+  const resolveScratch = () =>
+    resolveNewTaskScratchOption({
       environments: appAtomRegistry.get(workspaceConnections.environmentsAtom),
       serverConfigs: appAtomRegistry.get(environmentServerConfigsAtom),
       selectedEnvironmentId: null,
     });
-    if (!scratch?.ready) {
-      handleStartNewTask();
-      return;
-    }
+
+  /** False when no environment can host a chat without a project yet. */
+  const openQuickQuestion = (preset?: QuickQuestionPreset): boolean => {
+    if (quickQuestionOpening.current) return true;
+    const scratch = resolveScratch();
+    if (!scratch?.ready) return false;
     quickQuestionOpening.current = true;
-    void openScratch({ environmentId: scratch.environmentId, input: {} }).then((result) => {
-      quickQuestionOpening.current = false;
-      if (result._tag !== "Success") return;
+    void (async () => {
+      const result = await openScratch({ environmentId: scratch.environmentId, input: {} });
+      if (result._tag !== "Success") {
+        quickQuestionOpening.current = false;
+        return;
+      }
       const project = result.value;
+      await waitForComposerDraftsLoaded().catch(() => undefined);
+      quickQuestionOpening.current = false;
       const draftId = createNewTaskDraft({
         environmentId: project.environmentId,
         projectId: project.id,
       });
       setComposerDraftText(draftId, toggleComposerQuickQuestion(""));
+      const modelSelection =
+        preset &&
+        resolveQuickQuestionSelection(
+          appAtomRegistry.get(environmentServerConfigsAtom).get(project.environmentId)?.providers ??
+            [],
+          preset,
+        );
+      if (modelSelection) updateComposerDraftSettings(draftId, { modelSelection });
+      if (preset) requestComposerFocus(draftId);
       handleSelectThreadRoute({
         draft: {
           requestId: uuidv4(),
@@ -732,8 +767,36 @@ function AdaptiveWorkspaceLayoutContent(
           projectId: project.id,
         },
       });
-    });
+    })();
+    return true;
   };
+
+  const handleQuickAction = useEffectEvent((preset: QuickQuestionPreset) => {
+    if (openQuickQuestion(preset)) return;
+    // A cold launch reaches here before any environment connects; wait for one briefly.
+    let stop: (() => void) | null = null;
+    const giveUp = setTimeout(() => {
+      stop?.();
+      handleStartNewTask();
+    }, QUICK_ACTION_CONNECT_TIMEOUT_MS);
+    const retry = () => {
+      if (!resolveScratch()?.ready) return;
+      clearTimeout(giveUp);
+      stop?.();
+      openQuickQuestion(preset);
+    };
+    const stopConfigs = appAtomRegistry.subscribe(environmentServerConfigsAtom, retry);
+    const stopEnvironments = appAtomRegistry.subscribe(
+      workspaceConnections.environmentsAtom,
+      retry,
+    );
+    stop = () => {
+      stopConfigs();
+      stopEnvironments();
+    };
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- receives home screen quick actions, which arrive from outside React
+  useEffect(() => registerQuickQuestionOpener((preset) => handleQuickAction(preset)), []);
 
   useHardwareKeyboardCommand("newTask", () => {
     handleStartNewTask();
