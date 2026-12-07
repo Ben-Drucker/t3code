@@ -1,0 +1,45 @@
+diff --git a/ios/AppDelegate.swift b/ios/AppDelegate.swift
+index 37558e0..24228a7 100644
+--- a/ios/AppDelegate.swift
++++ b/ios/AppDelegate.swift
+@@ -17,6 +17,8 @@ public class ExpoQuickActionsAppDelegate: ExpoAppDelegateSubscriber {
+   }
+ 
+   public func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
++    // Under the scene life cycle a cold-start action arrives here before JS listens; keep it until then.
++    pendingAction = shortcutItem
+     NotificationCenter.default.post(name: Notification.Name(onQuickAction), object: shortcutItem)
+     completionHandler(true)
+   }
+diff --git a/ios/ExpoQuickActionsModule.swift b/ios/ExpoQuickActionsModule.swift
+index 252da49..2f2fd9d 100644
+--- a/ios/ExpoQuickActionsModule.swift
++++ b/ios/ExpoQuickActionsModule.swift
+@@ -72,6 +72,7 @@ func toActionObject(item: UIApplicationShortcutItem?) -> ActionObject? {
+ }
+ 
+ var initialAction: UIApplicationShortcutItem?
++var pendingAction: UIApplicationShortcutItem?
+ 
+ public class ExpoQuickActionsModule: Module {
+     
+@@ -109,6 +110,11 @@ public class ExpoQuickActionsModule: Module {
+                 name: Notification.Name(onQuickAction),
+                 object: nil
+             )
++            DispatchQueue.main.async {
++                guard let item = pendingAction, let action = toActionObject(item: item) else { return }
++                pendingAction = nil
++                self.sendEvent(onQuickAction, action.toDictionary())
++            }
+         }
+         
+         OnStopObserving {
+@@ -124,6 +130,7 @@ public class ExpoQuickActionsModule: Module {
+     func quickActionListener(notifications: Notification) {
+         guard let item = notifications.object as? UIApplicationShortcutItem,
+               let action = toActionObject(item: item) else { return }
++        pendingAction = nil
+         sendEvent(onQuickAction, action.toDictionary())
+     }
+ }

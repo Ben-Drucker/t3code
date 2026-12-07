@@ -122,7 +122,7 @@ import {
   type QuickQuestionPreset,
 } from "../shortcuts/quickQuestionPresets";
 
-const QUICK_ACTION_CONNECT_TIMEOUT_MS = 15_000;
+const QUICK_ACTION_CONNECT_TIMEOUT_MS = 30_000;
 import { useAtomCommand } from "../../state/use-atom-command";
 import { projectEnvironment } from "../../state/projects";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
