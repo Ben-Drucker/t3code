@@ -3779,6 +3779,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       [
         browserHost.pointers.pipe(Stream.runForEach(emitAgentPointer), listen),
         browserHost.painting.pipe(Stream.runForEach(updateServerTabCapturing), listen),
+        browserHost.virtualPasskeyBypasses.pipe(
+          Stream.runForEach(({ webContents, active }) =>
+            Effect.sync(() => passkeys.setVirtualAuthenticatorBypass?.(webContents.id, active)),
+          ),
+          listen,
+        ),
       ],
       { discard: true },
     );

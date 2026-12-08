@@ -5,7 +5,8 @@ import { PASSKEY_CREATE_CHANNEL, PASSKEY_GET_CHANNEL } from "./GuestProtocol.ts"
 export type PasskeyCeremonyResult =
   | Extract<CreateCredentialResult, { success: true }>
   | Extract<GetCredentialResult, { success: true }>
-  | { readonly success: false; readonly error: string };
+  | { readonly success: false; readonly error: string }
+  | { readonly success: false; readonly fallbackNative: true };
 
 type PasskeyChannel = typeof PASSKEY_CREATE_CHANNEL | typeof PASSKEY_GET_CHANNEL;
 // Credential Management Level 1 added `mediation` to creation requests.
@@ -202,16 +203,29 @@ export function installPasskeyBridge(invoke: InvokePasskeyCeremony) {
   if (typeof CredentialsContainer === "undefined" || typeof PublicKeyCredential === "undefined") {
     return;
   }
-  const run = async (
+
+  const container = CredentialsContainer.prototype;
+  const nativeCreate = container.create;
+  const nativeGet = container.get;
+  const define = (target: object, key: string, value: unknown) =>
+    Object.defineProperty(target, key, { value, configurable: true, writable: true });
+
+  const invokeWithFallback = (
     channel: PasskeyChannel,
     publicKey: unknown,
     signal: AbortSignal | undefined,
-  ): Promise<PublicKeyCredential> => {
-    if (signal?.aborted) throw abortReason(signal);
+    fallback: () => Promise<Credential | null>,
+  ): Promise<Credential | null> => {
+    if (signal?.aborted) return Promise.reject(abortReason(signal));
     const ceremony = invoke(channel, toCloneable(publicKey)).then(
       (value) => {
         const result = value as PasskeyCeremonyResult;
-        if (!result.success) throw ceremonyError(result.error);
+        if (!result.success) {
+          if ("fallbackNative" in result && result.fallbackNative) {
+            return fallback();
+          }
+          throw ceremonyError("error" in result ? result.error : "NotAllowedError");
+        }
         return "attestationObject" in result.data
           ? credentialFromCreateResult(result.data)
           : credentialFromGetResult(result.data);
@@ -230,18 +244,14 @@ export function installPasskeyBridge(invoke: InvokePasskeyCeremony) {
     });
   };
 
-  const container = CredentialsContainer.prototype;
-  const nativeCreate = container.create;
-  const nativeGet = container.get;
-  const define = (target: object, key: string, value: unknown) =>
-    Object.defineProperty(target, key, { value, configurable: true, writable: true });
-
   define(
     container,
     "create",
     function create(this: CredentialsContainer, options?: CreationOptions) {
       return options?.publicKey && options.mediation !== "conditional"
-        ? run(PASSKEY_CREATE_CHANNEL, options.publicKey, options.signal)
+        ? invokeWithFallback(PASSKEY_CREATE_CHANNEL, options.publicKey, options.signal, () =>
+            Reflect.apply(nativeCreate, this, [options]),
+          )
         : Reflect.apply(nativeCreate, this, [options]);
     },
   );
@@ -250,7 +260,9 @@ export function installPasskeyBridge(invoke: InvokePasskeyCeremony) {
     "get",
     function get(this: CredentialsContainer, options?: CredentialRequestOptions) {
       return options?.publicKey && options.mediation !== "conditional"
-        ? run(PASSKEY_GET_CHANNEL, options.publicKey, options.signal)
+        ? invokeWithFallback(PASSKEY_GET_CHANNEL, options.publicKey, options.signal, () =>
+            Reflect.apply(nativeGet, this, [options]),
+          )
         : Reflect.apply(nativeGet, this, [options]);
     },
   );

@@ -46,11 +46,12 @@ const layerFor = (packageJson: object, isPackaged = true) =>
 
 type Handler = (event: { readonly senderFrame: object | null }, publicKey: unknown) => unknown;
 
-const makeGuest = (origin = "https://accounts.example.com") => {
+const makeGuest = (origin = "https://accounts.example.com", id = 42) => {
   const handlers = new Map<string, Handler>();
   const state = { focused: true };
   const mainFrame = { origin, isDestroyed: () => false };
   const guest = {
+    id,
     mainFrame,
     hostWebContents: {},
     isFocused: () => state.focused,
@@ -344,5 +345,35 @@ describe("PreviewPasskeys", () => {
       electron.showMessageBox.mockResolvedValueOnce({ response: 2 });
       assert.isUndefined(yield* select([alice, bob]));
     }).pipe(Effect.provide(layerFor({}))),
+  );
+
+  it.effect("bypasses interception cleanly while virtual authenticator bypass is active", () =>
+    Effect.gen(function* () {
+      const passkeys = yield* PreviewPasskeys.PreviewPasskeys;
+      const { guest, state, call } = makeGuest("https://github.com", 77);
+      state.focused = false;
+      webauthn.getCredential.mockResolvedValue({
+        success: false,
+        error: "NotAllowedError",
+      });
+
+      const detach = passkeys.attachGuest(guest);
+      const publicKey = { challenge: new Uint8Array([1]), rpId: "github.com" };
+
+      passkeys.setVirtualAuthenticatorBypass?.(77, true);
+      const bypassed = yield* call(PASSKEY_GET_CHANNEL, publicKey);
+      assert.deepStrictEqual(bypassed, { success: false, fallbackNative: true });
+      assert.strictEqual(webauthn.getCredential.mock.calls.length, 0);
+
+      passkeys.setVirtualAuthenticatorBypass?.(77, false);
+      const unfocusedAfterReset = yield* call(PASSKEY_GET_CHANNEL, publicKey);
+      assert.deepStrictEqual(unfocusedAfterReset, { success: false, error: "NotAllowedError" });
+
+      state.focused = true;
+      yield* call(PASSKEY_GET_CHANNEL, publicKey);
+      assert.strictEqual(webauthn.getCredential.mock.calls.length, 1);
+
+      detach();
+    }).pipe(Effect.provide(bridgeLayer)),
   );
 });

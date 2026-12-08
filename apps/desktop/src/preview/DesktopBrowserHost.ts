@@ -208,6 +208,10 @@ export class DesktopBrowserHost extends Context.Service<
       readonly key: DesktopBrowserTabKey;
       readonly active: boolean;
     }>;
+    readonly virtualPasskeyBypasses: Stream.Stream<{
+      readonly webContents: Electron.WebContents;
+      readonly active: boolean;
+    }>;
   }
 >()("@t3tools/desktop/preview/DesktopBrowserHost") {}
 
@@ -224,6 +228,10 @@ export const make = Effect.gen(function* () {
     readonly active: boolean;
   }>();
   const dockCommands = yield* PubSub.unbounded<DockCommand>();
+  const virtualPasskeyBypasses = yield* PubSub.unbounded<{
+    readonly webContents: Electron.WebContents;
+    readonly active: boolean;
+  }>();
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const tabs = new Map<string, AttachedTab>();
   /** Threads whose agent turn runs, by the server's account. */
@@ -863,6 +871,15 @@ export const make = Effect.gen(function* () {
         dropRelay(tab);
         return;
       }
+      if (command.value.type === "setVirtualPasskeyBypass") {
+        runFork(
+          PubSub.publish(virtualPasskeyBypasses, {
+            webContents: tab.debuggee.webContents,
+            active: command.value.active,
+          }),
+        );
+        return;
+      }
       if (AGENT_INPUT_COMMAND.test(command.value.message)) tab.agentInputAt = performance.now();
       relayFor(tab).receive(command.value.message);
     });
@@ -903,6 +920,7 @@ export const make = Effect.gen(function* () {
     pointers: Stream.fromPubSub(pointers),
     painting: Stream.fromPubSub(painting),
     dockCommands: Stream.fromPubSub(dockCommands),
+    virtualPasskeyBypasses: Stream.fromPubSub(virtualPasskeyBypasses),
     emitDockEvent: emit,
     // Subscribes before announcing, so no attach falls between the two.
     events: Stream.unwrap(

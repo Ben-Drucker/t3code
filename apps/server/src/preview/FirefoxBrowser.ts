@@ -849,6 +849,18 @@ export class FirefoxBrowser implements ServerBrowserBackend {
           { click: (target) => this.nativeClick(target), ...this.options.autofill! },
           () => this.autofillFrames(),
         );
+      case "opAccessPasskeyFill":
+        return unsupported(
+          "preview_op_access_passkey_fill requires the built-in Chromium preview browser (CDP WebAuthn).",
+        );
+      case "opAccessCredentialFill":
+        return unsupported(
+          "preview_op_access_credential_fill targets the built-in Chromium preview browser (use preview_autofill on Firefox).",
+        );
+      case "opAccessImessageOtp":
+        return unsupported(
+          "preview_op_access_imessage_otp targets the built-in Chromium preview browser.",
+        );
       case "dialog": {
         const input = request.input as PreviewAutomationDialogInput;
         if (input.accept && input.promptText !== undefined)

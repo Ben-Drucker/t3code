@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
+  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
   PreviewTabId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ProviderInstanceId,
@@ -72,6 +73,7 @@ it.effect("preview_open navigates the opened tab to a dev server in one tool cal
     const events = yield* broker.connect({
       clientId: "client-1",
       environmentId: scope.environmentId,
+      supportedOperations: PREVIEW_AUTOMATION_SERVER_OPERATIONS,
     });
     yield* Stream.runForEach(events, (event) => {
       if (event.type === "connected") return Deferred.succeed(connected, undefined);
@@ -119,6 +121,7 @@ it.effect("preview_recording_start reports the recording size limit", () =>
     const events = yield* broker.connect({
       clientId: "client-1",
       environmentId: scope.environmentId,
+      supportedOperations: PREVIEW_AUTOMATION_SERVER_OPERATIONS,
     });
     yield* Stream.runForEach(events, (event) =>
       event.type === "connected"
@@ -142,6 +145,122 @@ it.effect("preview_recording_start reports the recording size limit", () =>
       ...status,
       maxSizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
+  }).pipe(withPreviewScope),
+);
+
+it.effect("op-access MCP preview tools dispatch exact operations through broker", () =>
+  Effect.gen(function* () {
+    const scope = yield* McpInvocationContext.McpInvocationContext;
+    const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
+    const connected = yield* Deferred.make<void>();
+    const tabId = PreviewTabId.make("auth-tab");
+    const requests: PreviewAutomationRequest[] = [];
+    const events = yield* broker.connect({
+      clientId: "client-1",
+      environmentId: scope.environmentId,
+      supportedOperations: PREVIEW_AUTOMATION_SERVER_OPERATIONS,
+    });
+    yield* Stream.runForEach(events, (event) => {
+      if (event.type === "connected") return Deferred.succeed(connected, undefined);
+      requests.push(event.request);
+      if (event.request.operation === "opAccessCredentialFill") {
+        return broker.respond({
+          clientId: "client-1",
+          connectionId: event.connectionId,
+          requestId: event.request.requestId,
+          ok: true,
+          result: {
+            selected: { title: "Groome Transportation", username: "ben@example.com" },
+            filledFields: ["username", "password"],
+            submitted: true,
+            url: "https://groometransportation.com/account",
+            outcome: "redirected",
+          },
+        });
+      }
+      if (event.request.operation === "opAccessPasskeyFill") {
+        return broker.respond({
+          clientId: "client-1",
+          connectionId: event.connectionId,
+          requestId: event.request.requestId,
+          ok: true,
+          result: {
+            selected: { title: "GitHub", rpId: "github.com", userName: "Ben-Drucker" },
+            ceremonyTriggered: true,
+            asserted: true,
+            url: "https://github.com/",
+            outcome: "redirected",
+          },
+        });
+      }
+      return broker.respond({
+        clientId: "client-1",
+        connectionId: event.connectionId,
+        requestId: event.request.requestId,
+        ok: true,
+        result: {
+          filled: true,
+          boxCount: 6,
+          digitsLength: 6,
+          submitted: true,
+          url: "https://example.com/verified",
+          outcome: "redirected",
+        },
+      });
+    }).pipe(Effect.forkScoped);
+    yield* Deferred.await(connected);
+
+    const standardToolkit = yield* PreviewStandardToolkit.pipe(
+      Effect.provide(McpToolAccess.HandlersLayer.layer(layerStandard)),
+    );
+
+    const credResult = yield* standardToolkit
+      .handle("preview_op_access_credential_fill", {
+        tabId,
+        item: "Groome Transportation",
+        submit: true,
+      })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    const passkeyResult = yield* standardToolkit
+      .handle("preview_op_access_passkey_fill", {
+        tabId,
+        rpId: "github.com",
+        username: "Ben-Drucker",
+      })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    const otpResult = yield* standardToolkit
+      .handle("preview_op_access_imessage_otp", {
+        tabId,
+        keywords: ["Groome"],
+        timeoutMs: 30_000,
+      })
+      .pipe(Stream.unwrap, Stream.runCollect);
+
+    expect(credResult.at(-1)?.result).toMatchObject({ outcome: "redirected" });
+    expect(passkeyResult.at(-1)?.result).toMatchObject({ outcome: "redirected", asserted: true });
+    expect(otpResult.at(-1)?.result).toMatchObject({ outcome: "redirected", boxCount: 6 });
+
+    expect(
+      requests
+        .filter((r) => r.operation !== "status")
+        .map((r) => ({ operation: r.operation, tabId: r.tabId, input: r.input })),
+    ).toEqual([
+      {
+        operation: "opAccessCredentialFill",
+        tabId,
+        input: { item: "Groome Transportation", submit: true },
+      },
+      {
+        operation: "opAccessPasskeyFill",
+        tabId,
+        input: { rpId: "github.com", username: "Ben-Drucker" },
+      },
+      {
+        operation: "opAccessImessageOtp",
+        tabId,
+        input: { keywords: ["Groome"], timeoutMs: 30_000 },
+      },
+    ]);
   }).pipe(withPreviewScope),
 );
 

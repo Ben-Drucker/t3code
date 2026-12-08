@@ -29,6 +29,9 @@ import {
   type PreviewAutomationLoadError,
   type PreviewAutomationNavigateInput,
   type PreviewAutomationNetworkEntry,
+  type PreviewAutomationOpAccessCredentialFillInput,
+  type PreviewAutomationOpAccessImessageOtpInput,
+  type PreviewAutomationOpAccessPasskeyFillInput,
   type PreviewAutomationOpenInput,
   type PreviewAutomationPressInput,
   type PreviewAutomationRequest,
@@ -105,6 +108,7 @@ import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 import * as FirefoxServerBrowser from "./FirefoxServerBrowser.ts";
 import * as MarionetteClient from "./MarionetteClient.ts";
+import * as OpAccessBridge from "./OpAccessBridge.ts";
 import type { ServerBrowserBackend } from "./ServerBrowserBackend.ts";
 
 const SERVER_HOST_CLIENT_ID = SERVER_BROWSER_AUTOMATION_CLIENT_ID;
@@ -2931,6 +2935,49 @@ const make = Effect.gen(function* () {
           message:
             "preview_autofill requires Firefox on macOS. Select Firefox (docked) or set T3CODE_SERVER_BROWSER=firefox.",
         });
+      case "opAccessCredentialFill": {
+        const tab = await requireTab(request);
+        const fillInput = input as PreviewAutomationOpAccessCredentialFillInput;
+        return recordAction(tab, "opAccessCredentialFill", () =>
+          OpAccessBridge.opAccessCredentialFillInPlaywright({
+            page: tab.page,
+            threadId: request.threadId,
+            params: fillInput,
+            timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
+          }),
+        );
+      }
+      case "opAccessPasskeyFill": {
+        const tab = await requireTab(request);
+        const passkeyInput = input as PreviewAutomationOpAccessPasskeyFillInput;
+        return recordAction(tab, "opAccessPasskeyFill", () =>
+          OpAccessBridge.opAccessPasskeyFillInPlaywright({
+            page: tab.page,
+            cdp: tab.cdp,
+            threadId: request.threadId,
+            setPasskeyBypass: (active) =>
+              runPromise(
+                desktopChannel.setVirtualPasskeyBypass(
+                  { threadId: tab.threadId, tabId: tab.tabId },
+                  active,
+                ),
+              ),
+            params: passkeyInput,
+            timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
+          }),
+        );
+      }
+      case "opAccessImessageOtp": {
+        const tab = await requireTab(request);
+        const otpInput = input as PreviewAutomationOpAccessImessageOtpInput;
+        return recordAction(tab, "opAccessImessageOtp", () =>
+          OpAccessBridge.opAccessImessageOtpInPlaywright({
+            page: tab.page,
+            threadId: request.threadId,
+            params: otpInput,
+          }),
+        );
+      }
       case "status":
         return statusWithTitle(
           request.tabId === undefined

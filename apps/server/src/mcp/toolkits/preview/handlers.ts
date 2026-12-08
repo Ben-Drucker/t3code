@@ -197,6 +197,27 @@ const handlers = {
       60_000,
     ),
   ),
+  preview_op_access_credential_fill: McpToolAccess.actsAsCaller((input) =>
+    invokeTargeted<import("@t3tools/contracts").PreviewAutomationOpAccessCredentialFillResult>(
+      "opAccessCredentialFill",
+      input,
+      Math.max(60_000, input.timeoutMs ?? 60_000),
+    ),
+  ),
+  preview_op_access_passkey_fill: McpToolAccess.actsAsCaller((input) =>
+    invokeTargeted<import("@t3tools/contracts").PreviewAutomationOpAccessPasskeyFillResult>(
+      "opAccessPasskeyFill",
+      input,
+      Math.max(60_000, input.timeoutMs ?? 60_000),
+    ),
+  ),
+  preview_op_access_imessage_otp: McpToolAccess.actsAsCaller((input) =>
+    invokeTargeted<import("@t3tools/contracts").PreviewAutomationOpAccessImessageOtpResult>(
+      "opAccessImessageOtp",
+      input,
+      Math.max(120_000, (input.timeoutMs ?? 90_000) + 30_000),
+    ),
+  ),
   preview_dialog: McpToolAccess.actsAsCaller((input) =>
     invokeTargeted<PreviewAutomationStatus>("dialog", input),
   ),

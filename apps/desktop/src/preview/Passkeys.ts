@@ -47,6 +47,8 @@ export class PreviewPasskeys extends Context.Service<
     readonly configure: Effect.Effect<void>;
     readonly installSessionHandlers: (session: Session) => void;
     readonly attachGuest: (guest: WebContents) => () => void;
+    /** Bypasses JS PasskeyBridge for `webContentsId` so CDP WebAuthn virtual authenticators handle ceremonies. */
+    readonly setVirtualAuthenticatorBypass?: (webContentsId: number, active: boolean) => void;
   }
 >()("@t3tools/desktop/preview/Passkeys/PreviewPasskeys") {}
 
@@ -133,9 +135,14 @@ const make = Effect.gen(function* () {
   const backend = metadata?.browserPasskeys === true ? backendFor(environment.platform) : undefined;
   const bridgeEnabled = backend !== undefined;
   const sessionsWithHandlers = new WeakSet<Session>();
+  const virtualBypassIds = new Set<number>();
 
   return PreviewPasskeys.of({
     bridgeEnabled,
+    setVirtualAuthenticatorBypass: (webContentsId, active) => {
+      if (active) virtualBypassIds.add(webContentsId);
+      else virtualBypassIds.delete(webContentsId);
+    },
     configure: Effect.gen(function* () {
       if (keychainAccessGroup === undefined) return;
       yield* Effect.try({
@@ -165,6 +172,7 @@ const make = Effect.gen(function* () {
         // Only the guest's main frame runs the bridge preload.
         const frame = event.senderFrame;
         if (!frame || frame !== guest.mainFrame) return notAllowed;
+        if (virtualBypassIds.has(guest.id)) return { success: false, fallbackNative: true };
         // The page shares the preload's JS world; read the frame's committed origin before any await/navigation.
         const origin = frame.origin;
         if (!isTrustworthyOrigin(origin) || ceremonyPending || !guest.isFocused()) {
@@ -195,6 +203,7 @@ const make = Effect.gen(function* () {
         }
       };
       const detach = () => {
+        virtualBypassIds.delete(guest.id);
         guest.ipc.removeHandler(PASSKEY_CREATE_CHANNEL);
         guest.ipc.removeHandler(PASSKEY_GET_CHANNEL);
       };

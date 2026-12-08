@@ -158,4 +158,19 @@ describe("installPasskeyBridge", () => {
     assert.instanceOf(error, DOMException);
     assert.strictEqual((error as DOMException).name, "AbortError");
   });
+
+  it("delegates back to native WebAuthn when main process requests fallbackNative", async () => {
+    const { credentials, nativeCreate, nativeGet } = install(() => ({
+      success: false,
+      fallbackNative: true,
+    }));
+
+    const created = await credentials.create({ publicKey: creationOptions });
+    const fetched = await credentials.get({ publicKey: { challenge: new Uint8Array([1]) } });
+
+    assert.strictEqual(created as unknown, "native-create");
+    assert.strictEqual(fetched as unknown, "native-get");
+    assert.strictEqual(nativeCreate.mock.calls.length, 1);
+    assert.strictEqual(nativeGet.mock.calls.length, 1);
+  });
 });

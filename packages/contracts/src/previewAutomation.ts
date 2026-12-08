@@ -52,6 +52,9 @@ export const PREVIEW_AUTOMATION_SERVER_OPERATIONS = [
   "select",
   "drag",
   "autofill",
+  "opAccessPasskeyFill",
+  "opAccessCredentialFill",
+  "opAccessImessageOtp",
 ] as const;
 export const PreviewAutomationOperation = Schema.Literals(PREVIEW_AUTOMATION_SERVER_OPERATIONS);
 export type PreviewAutomationOperation = typeof PreviewAutomationOperation.Type;
@@ -76,6 +79,126 @@ export const PreviewAutomationAutofillResult = Schema.Struct({
 });
 export type PreviewAutomationAutofillInput = typeof PreviewAutomationAutofillInput.Type;
 export type PreviewAutomationAutofillResult = typeof PreviewAutomationAutofillResult.Type;
+
+const OpAccessGrantFields = {
+  grant: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))).annotate({
+    description: "Optional existing op-access 30-minute quasi-key grant.",
+  }),
+  approvedScope: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(400))).annotate({
+    description: "Verbatim scope shown in SecretAgent Touch ID prompt.",
+  }),
+  purpose: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(400))).annotate({
+    description: "Specific action purpose checked against approvedScope.",
+  }),
+  agent: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  project: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+};
+
+export const PreviewAutomationOpAccessCredentialFillInput = Schema.Struct({
+  ...PreviewAutomationTabTargetFields,
+  ...OpAccessGrantFields,
+  item: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))).annotate({
+    description: "1Password item title or ID (e.g. 'Groome Transportation').",
+  }),
+  title: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))).annotate({
+    description: "Alias for item title when filtering 1Password items.",
+  }),
+  username: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(320))).annotate({
+    description: "Optional username filter to disambiguate multiple items.",
+  }),
+  includeTotp: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Fill a visible OTP/TOTP input on the page if the item includes one (default true).",
+  }),
+  submit: Schema.optional(Schema.Boolean).annotate({
+    description: "Submit/click the form submit button after filling (default true).",
+  }),
+  timeoutMs: OptionalTimeoutMs,
+});
+export const PreviewAutomationOpAccessCredentialFillResult = Schema.Struct({
+  selected: Schema.Struct({
+    title: Schema.String,
+    username: Schema.String,
+  }),
+  filledFields: Schema.Array(Schema.Literals(["username", "password", "totp"])),
+  submitted: Schema.Boolean,
+  url: Schema.String,
+  outcome: Schema.Literals(["filled", "redirected", "no-fields"]),
+});
+export type PreviewAutomationOpAccessCredentialFillInput =
+  typeof PreviewAutomationOpAccessCredentialFillInput.Type;
+export type PreviewAutomationOpAccessCredentialFillResult =
+  typeof PreviewAutomationOpAccessCredentialFillResult.Type;
+
+export const PreviewAutomationOpAccessPasskeyFillInput = Schema.Struct({
+  ...PreviewAutomationTabTargetFields,
+  ...OpAccessGrantFields,
+  rpId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(253))).annotate({
+    description: "WebAuthn relying party ID (defaults to current tab hostname).",
+  }),
+  title: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(256))).annotate({
+    description: "Optional 1Password item title filter.",
+  }),
+  username: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(320))).annotate({
+    description: "Optional passkey username filter (e.g. 'Ben-Drucker').",
+  }),
+  triggerSelector: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).annotate({
+    description: "Optional CSS/Playwright selector for the page's Sign in with Passkey control.",
+  }),
+  triggerText: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))).annotate({
+    description: "Optional button/link text substring to click to start the WebAuthn ceremony.",
+  }),
+  timeoutMs: OptionalTimeoutMs,
+});
+export const PreviewAutomationOpAccessPasskeyFillResult = Schema.Struct({
+  selected: Schema.Struct({
+    title: Schema.String,
+    rpId: Schema.String,
+    userName: Schema.String,
+  }),
+  ceremonyTriggered: Schema.Boolean,
+  asserted: Schema.Boolean,
+  url: Schema.String,
+  outcome: Schema.Literals(["asserted", "redirected", "armed"]),
+});
+export type PreviewAutomationOpAccessPasskeyFillInput =
+  typeof PreviewAutomationOpAccessPasskeyFillInput.Type;
+export type PreviewAutomationOpAccessPasskeyFillResult =
+  typeof PreviewAutomationOpAccessPasskeyFillResult.Type;
+
+export const PreviewAutomationOpAccessImessageOtpInput = Schema.Struct({
+  ...PreviewAutomationTabTargetFields,
+  ...OpAccessGrantFields,
+  since: Schema.optional(Schema.Number).annotate({
+    description: "Unix epoch seconds when the OTP request started (max 300s ago; defaults to now).",
+  }),
+  timeoutMs: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(120_000)),
+  ).annotate({ description: "Max wait for SMS OTP in milliseconds (default 90000)." }),
+  intervalMs: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(250)).check(Schema.isLessThanOrEqualTo(10_000)),
+  ).annotate({ description: "Polling interval in milliseconds (default 2000)." }),
+  keywords: Schema.optional(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  ).annotate({
+    description: "Additional case-insensitive SMS verification keywords.",
+  }),
+  submit: Schema.optional(Schema.Boolean).annotate({
+    description: "Submit after filling OTP fields if not auto-submitted (default true).",
+  }),
+});
+export const PreviewAutomationOpAccessImessageOtpResult = Schema.Struct({
+  filled: Schema.Boolean,
+  boxCount: Schema.Int,
+  digitsLength: Schema.Int,
+  submitted: Schema.Boolean,
+  url: Schema.String,
+  outcome: Schema.Literals(["filled", "redirected", "no-fields"]),
+});
+export type PreviewAutomationOpAccessImessageOtpInput =
+  typeof PreviewAutomationOpAccessImessageOtpInput.Type;
+export type PreviewAutomationOpAccessImessageOtpResult =
+  typeof PreviewAutomationOpAccessImessageOtpResult.Type;
 
 export const PreviewAutomationTabOwner = Schema.Literals(["agent", "human", "unclaimed"]);
 

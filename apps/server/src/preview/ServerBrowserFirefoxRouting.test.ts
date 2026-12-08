@@ -202,6 +202,7 @@ const dependencies = Layer.mergeAll(
           Stream.onStart(Effect.sync(() => subscribed.resolve())),
         ),
         turn: () => Effect.void,
+        setVirtualPasskeyBypass: () => Effect.void,
       });
     }),
   ),

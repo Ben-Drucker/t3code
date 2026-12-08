@@ -60,5 +60,11 @@ export const DesktopBrowserCommand = Schema.Union([
     threadId: TrimmedNonEmptyString,
     active: Schema.Boolean,
   }),
+  /** Temporarily bypasses JS PasskeyBridge so a CDP WebAuthn virtual authenticator handles the ceremony. */
+  Schema.Struct({
+    type: Schema.Literal("setVirtualPasskeyBypass"),
+    ...TabKey,
+    active: Schema.Boolean,
+  }),
 ]);
 export type DesktopBrowserCommand = typeof DesktopBrowserCommand.Type;

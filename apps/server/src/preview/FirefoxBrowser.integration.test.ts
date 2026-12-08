@@ -346,6 +346,7 @@ firefoxTest(
           undock: (key) => Queue.offer(undocks, key.tabId).pipe(Effect.asVoid),
           dockChanges: Stream.empty,
           turn: () => Effect.void,
+          setVirtualPasskeyBypass: () => Effect.void,
         }),
       ).pipe(
         Layer.provideMerge(ServerConfig.layerTest(fixture.directory, { prefix: "firefox-dock-" })),

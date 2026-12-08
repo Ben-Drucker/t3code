@@ -71,6 +71,7 @@ export class DesktopBrowserChannel extends Context.Service<
     readonly dockChanges: Stream.Stream<DockChange>;
     /** Never fails. A failed write means a broken channel; the next backend starts with no turns. */
     readonly turn: (threadId: string, active: boolean) => Effect.Effect<void>;
+    readonly setVirtualPasskeyBypass: (key: DesktopTabKey, active: boolean) => Effect.Effect<void>;
   }
 >()("t3/preview/DesktopBrowserChannel") {}
 
@@ -119,6 +120,11 @@ const make = Effect.gen(function* () {
       undock: Effect.fn("DesktopBrowserChannel.undock")(function () {
         return Effect.void;
       }),
+      setVirtualPasskeyBypass: Effect.fn("DesktopBrowserChannel.setVirtualPasskeyBypass")(
+        function () {
+          return Effect.void;
+        },
+      ),
       dockChanges: Stream.empty,
     });
   }
@@ -321,6 +327,11 @@ const make = Effect.gen(function* () {
     pointer: Effect.fn("DesktopBrowserChannel.pointer")(function (key, pointer) {
       return command({ type: "pointer", ...key, ...pointer });
     }),
+    setVirtualPasskeyBypass: Effect.fn("DesktopBrowserChannel.setVirtualPasskeyBypass")(
+      function (key, active) {
+        return command({ type: "setVirtualPasskeyBypass", ...key, active });
+      },
+    ),
   });
 });
 

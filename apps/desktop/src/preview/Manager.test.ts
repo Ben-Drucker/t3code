@@ -712,6 +712,7 @@ describe("PreviewManager", () => {
                 agentLedPage: () => false,
                 placeDownload: () => true,
                 emitDockEvent: () => {},
+                virtualPasskeyBypasses: Stream.empty,
               }),
               Layer.mock(PreviewPasskeys.PreviewPasskeys)({
                 bridgeEnabled: false,

@@ -9,6 +9,12 @@ import {
   PreviewAutomationError,
   PreviewAutomationEvaluateInput,
   PreviewAutomationNavigateInput,
+  PreviewAutomationOpAccessCredentialFillInput,
+  PreviewAutomationOpAccessCredentialFillResult,
+  PreviewAutomationOpAccessImessageOtpInput,
+  PreviewAutomationOpAccessImessageOtpResult,
+  PreviewAutomationOpAccessPasskeyFillInput,
+  PreviewAutomationOpAccessPasskeyFillResult,
   PreviewAutomationOpenInput,
   PreviewAutomationRecordingArtifact,
   PreviewAutomationRecordingStatus,
@@ -112,6 +118,39 @@ const PreviewAutofillTool = browserTool(
     failure: PreviewToolFailure,
     dependencies,
   }).annotate(Tool.Title, "Autofill with 1Password"),
+);
+
+const PreviewOpAccessCredentialFillTool = browserTool(
+  Tool.make("preview_op_access_credential_fill", {
+    description:
+      "Securely read a 1Password login credential (username, password, and optional TOTP) via op-access Touch ID scope approval and inject it directly into the matching fields of the active T3 preview browser tab. Credentials flow over an isolated local socket in memory and are never returned, logged, or exposed to the agent.",
+    parameters: PreviewAutomationOpAccessCredentialFillInput,
+    success: PreviewAutomationOpAccessCredentialFillResult,
+    failure: PreviewToolFailure,
+    dependencies,
+  }).annotate(Tool.Title, "Fill 1Password credential via op-access"),
+);
+
+const PreviewOpAccessPasskeyFillTool = browserTool(
+  Tool.make("preview_op_access_passkey_fill", {
+    description:
+      "Deep WebAuthn passkey sign-in for the built-in T3 preview browser: retrieves a matching P-256 passkey from 1Password via op-access Touch ID approval into volatile memory, arms an ephemeral per-ceremony CDP WebAuthn virtual authenticator, triggers the page's passkey sign-in control, waits for assertion/redirect, and tears down the authenticator immediately.",
+    parameters: PreviewAutomationOpAccessPasskeyFillInput,
+    success: PreviewAutomationOpAccessPasskeyFillResult,
+    failure: PreviewToolFailure,
+    dependencies,
+  }).annotate(Tool.Title, "Sign in with passkey via op-access"),
+);
+
+const PreviewOpAccessImessageOtpTool = browserTool(
+  Tool.make("preview_op_access_imessage_otp", {
+    description:
+      "Wait for an incoming SMS verification code via op-access (read-only Messages chat.db with Touch ID scope gate and strict recency/keyword guards) and inject the digits directly into single-box or split-box OTP inputs on the active T3 preview tab without exposing the code.",
+    parameters: PreviewAutomationOpAccessImessageOtpInput,
+    success: PreviewAutomationOpAccessImessageOtpResult,
+    failure: PreviewToolFailure,
+    dependencies,
+  }).annotate(Tool.Title, "Fill iMessage OTP via op-access"),
 );
 
 const PreviewNavigateTool = safeBrowserTool(
@@ -249,6 +288,9 @@ const PreviewRecordingStopTool = safeBrowserTool(
 
 export const PreviewToolkit = Toolkit.make(
   PreviewAutofillTool,
+  PreviewOpAccessCredentialFillTool,
+  PreviewOpAccessPasskeyFillTool,
+  PreviewOpAccessImessageOtpTool,
   PreviewDialogTool,
   PreviewStatusTool,
   PreviewOpenTool,
@@ -265,6 +307,9 @@ export const PreviewToolkit = Toolkit.make(
 
 export const PreviewStandardToolkit = Toolkit.make(
   PreviewAutofillTool,
+  PreviewOpAccessCredentialFillTool,
+  PreviewOpAccessPasskeyFillTool,
+  PreviewOpAccessImessageOtpTool,
   PreviewDialogTool,
   PreviewStatusTool,
   PreviewOpenTool,

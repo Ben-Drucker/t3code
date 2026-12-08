@@ -544,6 +544,7 @@ const dependencies = Layer.mergeAll(
       ),
     pointer: () => Effect.void,
     turn: (threadId, active) => Effect.sync(() => desktopTurns.emit("turn", threadId, active)),
+    setVirtualPasskeyBypass: () => Effect.void,
   }),
   PreviewAgentActivity.layer,
 ).pipe(
