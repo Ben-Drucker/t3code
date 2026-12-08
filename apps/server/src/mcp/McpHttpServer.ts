@@ -129,6 +129,8 @@ import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import * as TerminalHandlers from "./toolkits/terminal/handlers.ts";
 import { TerminalToolkit } from "./toolkits/terminal/tools.ts";
+import * as SecondaryBrowserHandlers from "./toolkits/secondaryBrowser/handlers.ts";
+import { SecondaryBrowserToolkit } from "./toolkits/secondaryBrowser/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -419,7 +421,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     // Antigravity freezes its toolbox per turn, so the tools its picker defers run through tool_call.
     const toolExposure =
       parseMcpToolExposureMode(exposureHeader) ??
-      (chosenToolDriver === AntigravityToolChoices.ANTIGRAVITY_DRIVER ? "deferred-proxy" : undefined);
+      (chosenToolDriver === AntigravityToolChoices.ANTIGRAVITY_DRIVER
+        ? "deferred-proxy"
+        : undefined);
     return {
       ...limited,
       linkedEnvironments,
@@ -1560,6 +1564,10 @@ const layerEnvironmentToolkit = toolkitRegistration(
 
 const layerUsageToolkit = toolkitRegistration(UsageToolkit, UsageHandlers.layer);
 const layerStopWhenToolkit = toolkitRegistration(StopWhenToolkit, StopWhenHandlers.layer);
+const layerSecondaryBrowserToolkit = toolkitRegistration(
+  SecondaryBrowserToolkit,
+  SecondaryBrowserHandlers.layer,
+);
 const layerContextToolkit = toolkitRegistration(ContextToolkit, ContextHandlers.layer);
 const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
   Layer.provide(ThreadCommandExecutor.layer),
@@ -1655,6 +1663,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerSecondaryBrowserToolkit,
 );
 
 /** The tools `layerTools` registers, read from the same registry the /mcp endpoint serves. */
@@ -1798,50 +1807,57 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
                     : Effect.void,
                 ),
               );
-        return allowed.pipe(Effect.andThen(server
-          .callTool({
-            name,
-            arguments: (rawArgs as Record<string, unknown> | undefined) ?? {},
-          })
-          .pipe(
-            Effect.provideService(McpSchema.McpServerClient, client),
-            Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
-            Effect.catch(
-              (
-                error,
-              ): Effect.Effect<
-                McpSchema.CallToolResult,
-                McpSchema.InternalError | McpSchema.InvalidParams
-              > => {
-                if (isMcpInvalidParams(error)) {
-                  const entry = server.tools.find(
-                    (candidate) =>
-                      candidate.tool.name === name &&
-                      isToolRegistrationEnabled(candidate.annotations, client.initializePayload),
-                  );
-                  if (entry !== undefined) {
-                    return Effect.succeed(
-                      new McpSchema.CallToolResult({
-                        isError: true,
-                        content: [
-                          {
-                            type: "text",
-                            text: `${error.message}\nExpected inputSchema: ${encodeJsonText(entry.tool.inputSchema)}`,
-                          },
-                        ],
-                      }),
+        return allowed.pipe(
+          Effect.andThen(
+            server
+              .callTool({
+                name,
+                arguments: (rawArgs as Record<string, unknown> | undefined) ?? {},
+              })
+              .pipe(
+                Effect.provideService(McpSchema.McpServerClient, client),
+                Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+                Effect.catch(
+                  (
+                    error,
+                  ): Effect.Effect<
+                    McpSchema.CallToolResult,
+                    McpSchema.InternalError | McpSchema.InvalidParams
+                  > => {
+                    if (isMcpInvalidParams(error)) {
+                      const entry = server.tools.find(
+                        (candidate) =>
+                          candidate.tool.name === name &&
+                          isToolRegistrationEnabled(
+                            candidate.annotations,
+                            client.initializePayload,
+                          ),
+                      );
+                      if (entry !== undefined) {
+                        return Effect.succeed(
+                          new McpSchema.CallToolResult({
+                            isError: true,
+                            content: [
+                              {
+                                type: "text",
+                                text: `${error.message}\nExpected inputSchema: ${encodeJsonText(entry.tool.inputSchema)}`,
+                              },
+                            ],
+                          }),
+                        );
+                      }
+                      return Effect.fail(error);
+                    }
+                    return Effect.fail(
+                      isMcpInternalError(error)
+                        ? error
+                        : new McpSchema.InternalError({ message: error.message }),
                     );
-                  }
-                  return Effect.fail(error);
-                }
-                return Effect.fail(
-                  isMcpInternalError(error)
-                    ? error
-                    : new McpSchema.InternalError({ message: error.message }),
-                );
-              },
-            ),
-          )));
+                  },
+                ),
+              ),
+          ),
+        );
       }),
   });
 });
@@ -1862,7 +1878,8 @@ const layerDeferredListing = McpServer.visibility(
         yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
       );
       const providerSessionId = scope?.thread?.providerSessionId;
-      const header = providerSessionId === undefined ? undefined : headers[MCP_TOOL_EXPOSURE_HEADER];
+      const header =
+        providerSessionId === undefined ? undefined : headers[MCP_TOOL_EXPOSURE_HEADER];
       const mode = parseMcpToolExposureMode(header);
       // The thread's tool picker decides; what it defers stays reachable through tool_search.
       const chosenDriver = AntigravityToolChoices.driverFromExposureHeader(header);
