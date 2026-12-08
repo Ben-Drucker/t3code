@@ -16,9 +16,17 @@ const SecondaryBrowserTool = Tool.make("t3_secondary_browser", {
   failureMode: "return",
   dependencies: [McpInvocationContext.McpInvocationContext],
   description:
-    "Drive the user's real Google Chrome via the local T3 Chrome Mirror extension without focusing Chrome or attaching CDP. Prefer T3 Code's built-in `preview_*` browser whenever possible; use this secondary browser only when a site requires the user's real Chrome profile, extensions, or fails in the built-in preview. Actions: `health` (check bridge/extension status), `tabs` (list open Chrome tabs), `js` (run JavaScript in a tab via `code`, optional `tabId` and `allFrames`), `start_stream` / `stop_stream` (control live tab frame streaming to the local viewer).",
+    "Drive the user's real Google Chrome via the local T3 Chrome Mirror extension without focusing Chrome or attaching CDP. Prefer T3 Code's built-in `preview_*` browser whenever possible; use this secondary browser only when a site requires the user's real Chrome profile, extensions, or fails in the built-in preview. Actions: `health` (check bridge/extension status), `tabs` (list open Chrome tabs), `js` (run JavaScript in a tab via `code`, optional `tabId` and `allFrames`), `start_stream` / `stop_stream` (control live tab frame streaming), `credential_fill` (pipe 1Password credentials from op-access in volatile RAM straight into Chrome form fields without exposing secrets), `imessage_otp` (pipe iMessage OTP digits from op-access in volatile RAM straight into Chrome OTP fields).",
   parameters: Schema.Struct({
-    action: Schema.Literals(["health", "tabs", "js", "start_stream", "stop_stream"]),
+    action: Schema.Literals([
+      "health",
+      "tabs",
+      "js",
+      "start_stream",
+      "stop_stream",
+      "credential_fill",
+      "imessage_otp",
+    ]),
     tabId: Schema.optionalKey(
       Schema.Number.annotate({ description: "Target Chrome tab id (defaults to active web tab)." }),
     ),
@@ -36,6 +44,51 @@ const SecondaryBrowserTool = Tool.make("t3_secondary_browser", {
     ),
     quality: Schema.optionalKey(
       Schema.Number.annotate({ description: "JPEG quality (20-95, default 70)." }),
+    ),
+    approvedScope: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "Exact verbatim op-access --approved-scope for credential_fill/imessage_otp.",
+      }),
+    ),
+    purpose: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "Short purpose string for op-access credential_fill/imessage_otp.",
+      }),
+    ),
+    grant: Schema.optionalKey(
+      Schema.String.annotate({ description: "Existing op-access 30-min grant quasi-key." }),
+    ),
+    item: Schema.optionalKey(
+      Schema.String.annotate({ description: "1Password item title or ID for credential_fill." }),
+    ),
+    url: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "Target URL to match in 1Password for credential_fill.",
+      }),
+    ),
+    username: Schema.optionalKey(
+      Schema.String.annotate({ description: "Optional username filter for credential_fill." }),
+    ),
+    includeTotp: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Whether to include TOTP when available (default true).",
+      }),
+    ),
+    submit: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: "Whether to click submit after filling (default false).",
+      }),
+    ),
+    since: Schema.optionalKey(
+      Schema.Number.annotate({ description: "Unix epoch seconds when SMS OTP was requested." }),
+    ),
+    timeoutSeconds: Schema.optionalKey(
+      Schema.Number.annotate({ description: "Seconds to wait for iMessage OTP (default 90)." }),
+    ),
+    keywords: Schema.optionalKey(
+      Schema.Array(Schema.String).annotate({
+        description: "Optional iMessage OTP sender/body keywords.",
+      }),
     ),
   }),
   success: Schema.Struct({
