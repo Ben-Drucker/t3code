@@ -326,6 +326,7 @@ export interface AcpAdapterV2ExtensionContext {
   readonly reportPromptUsage: (
     sessionId: string,
     usage: EffectAcpSchema.Usage,
+    outputGenerationMs?: number,
   ) => Effect.Effect<void>;
   /**
    * For agents that hold `session/prompt` past their foreground work on ACP v1. An idle settles
@@ -2226,6 +2227,8 @@ interface ActiveAcpTurn {
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
+  /** Null if any output-producing call lacked native timing. */
+  outputGenerationMs: number | null;
   generationBaseline: number | undefined;
   generationBaselineExecutionId: string | undefined;
   generationCursor: number | undefined;
@@ -9277,10 +9280,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   handlerGeneration,
                   markSessionCompacted(sessionId),
                 ).pipe(Effect.asVoid),
-              reportPromptUsage: (sessionId, usage) =>
+              reportPromptUsage: (sessionId, usage, outputGenerationMs) =>
                 runRuntimeCallbackAtGeneration(
                   handlerGeneration,
                   Effect.gen(function* () {
+                    if (yield* Ref.get(stoppedRunQuarantine)) return;
                     const context = yield* Ref.get(activeTurn);
                     if (
                       context?.nativeThreadId !== sessionId ||
@@ -9289,6 +9293,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     )
                       return;
                     context.promptUsage = addAcpUsage(context.promptUsage, usage);
+                    if (usage.outputTokens > 0 && context.outputGenerationMs !== null) {
+                      context.outputGenerationMs =
+                        outputGenerationMs === undefined
+                          ? null
+                          : context.outputGenerationMs + outputGenerationMs;
+                    }
                   }),
                 ).pipe(Effect.asVoid),
               reportForegroundWork: (notice) =>
@@ -10168,13 +10178,18 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               : {
                   // The prompt tap only captures usage for flavors that declared
                   // per-turn counters, so undeclared agents stay unavailable here.
-                  turnTokenUsage: acpPerTurnPromptUsage(
-                    context.promptUsage,
-                    context.subagents.size > 0,
-                    status,
-                    flavor.geminiPromptUsage,
-                    isCompactionMessage(context.input.message),
-                  ),
+                  turnTokenUsage: {
+                    ...acpPerTurnPromptUsage(
+                      context.promptUsage,
+                      context.subagents.size > 0,
+                      status,
+                      flavor.geminiPromptUsage,
+                      isCompactionMessage(context.input.message),
+                    ),
+                    ...(context.outputGenerationMs !== null && context.outputGenerationMs > 0
+                      ? { outputGenerationMs: context.outputGenerationMs }
+                      : {}),
+                  },
                 }),
         });
 
@@ -11595,6 +11610,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               promptSentAt: null,
               promptStarted,
               promptUsage: undefined,
+              outputGenerationMs: 0,
               generationBaseline: undefined,
               generationBaselineExecutionId: undefined,
               generationCursor: undefined,

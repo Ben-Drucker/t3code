@@ -41,6 +41,7 @@ import {
   acpRegistryProbeResult,
   normalizeAcpRegistryLiveConfiguration,
 } from "./probe.ts";
+import { copilotModelPromptLimits } from "./copilotModels.ts";
 
 const decodeSettings = Schema.decodeSync(AcpRegistrySettings);
 const identity = {
@@ -573,6 +574,26 @@ describe("acpRegistrySnapshotReadiness", () => {
         },
         slashCommands: [],
         skills: [],
+        copilotPromptLimits: copilotModelPromptLimits(
+          JSON.stringify({
+            id: 1,
+            result: {
+              models: [
+                {
+                  id: "plain",
+                  capabilities: {
+                    limits: {
+                      max_prompt_tokens: 922_000,
+                      max_context_window_tokens: 1_050_000,
+                      max_output_tokens: 128_000,
+                    },
+                  },
+                },
+                { id: "tiered", capabilities: { limits: { max_prompt_tokens: 936_000 } } },
+              ],
+            },
+          }),
+        ),
       },
     });
     const [tiered, plain] = snapshot.models.map(
@@ -588,6 +609,9 @@ describe("acpRegistrySnapshotReadiness", () => {
       tokenRange: { max: 936_000 },
     });
     expect(plain?.map(({ id }) => id)).toEqual(["mode", "allow_all", "contextLimit"]);
+    expect(plain?.find(({ id }) => id === "contextLimit")).toMatchObject({
+      tokenRange: { max: 922_000 },
+    });
   });
 
   it("projects discovery without claiming authentication when no login methods are advertised", () => {

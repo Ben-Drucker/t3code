@@ -20,7 +20,7 @@ export function tokenThroughput(turns: readonly Sample[]) {
     const measured = turn.completedAt
       ? DateTime.toEpochMillis(turn.completedAt)
       : Date.parse(usage?.updatedAt ?? turn.tokenUsage?.updatedAt ?? "");
-    const duration = (measured - started) / 1000;
+    const duration = (usage?.outputGenerationMs ?? measured - started) / 1000;
     const output = usage?.usageStatus === "unavailable" ? undefined : usage?.outputTokens;
     const rate =
       Number.isFinite(duration) && duration > 0 && output !== undefined ? output / duration : null;

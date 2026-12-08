@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { copilotQuotaLimits } from "./copilotQuota.ts";
 
 const checkedAt = "2026-12-03T12:00:00.000Z";
-const resetDate = "2027-01-01T00:00:00Z";
 const response = (premium: Record<string, unknown> | undefined) =>
   JSON.stringify({
     jsonrpc: "2.0",
@@ -16,7 +15,12 @@ const response = (premium: Record<string, unknown> | undefined) =>
   });
 
 describe("Copilot account quota", () => {
-  it("uses the monthly plan percentage and reset from the CLI account", () => {
+  it.each([
+    ["2027-01-01T00:00:00Z", 31],
+    ["2027-03-01T00:00:00Z", 28],
+    ["2028-03-01T00:00:00Z", 29],
+    ["2027-05-01T00:00:00Z", 30],
+  ] as const)("uses the actual month length for a %s reset", (resetDate, days) => {
     expect(
       copilotQuotaLimits(response({ remainingPercentage: 73.5, resetDate }), checkedAt).windows,
     ).toEqual([
@@ -25,7 +29,8 @@ describe("Copilot account quota", () => {
         kind: "monthly",
         label: "Plan",
         usedPercent: 26.5,
-        resetsAt: "2027-01-01T00:00:00.000Z",
+        resetsAt: resetDate.replace("Z", ".000Z"),
+        windowDurationMins: days * 24 * 60,
       },
     ]);
   });

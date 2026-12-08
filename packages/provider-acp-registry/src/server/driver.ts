@@ -72,6 +72,7 @@ import { isKimiAgent, probeKimiUsage } from "./kimiUsage.ts";
 import { withKimiRuntimeControls } from "./kimiModes.ts";
 import { isCopilotAgent, withCopilotContextControl } from "./copilotAcp.ts";
 import { copilotQuotaLimits, readCopilotQuota } from "./copilotQuota.ts";
+import { withCopilotModelPromptLimits } from "./copilotModels.ts";
 import {
   acpRegistryCurrentModelOptions,
   acpRegistryModelsToDiscover,
@@ -498,7 +499,7 @@ export function buildCheckedAcpRegistrySnapshot(
         ? `Set ${advertisedAuthMethod.envVarNames!.join(", ")} under this instance's environment variables in provider settings. T3 Code will detect it on the next provider refresh.`
         : `Sign in in provider settings using "${advertisedAuthMethod.name}".`
     : undefined;
-  return baseSnapshot({
+  const snapshot = baseSnapshot({
     ...input,
     ...(input.inspection.status === "ready" && input.inspection.documentationUrl
       ? { documentationUrl: input.inspection.documentationUrl }
@@ -533,6 +534,8 @@ export function buildCheckedAcpRegistrySnapshot(
         ? { message: readiness.message }
         : {}),
   });
+  const limits = input.probe?.copilotPromptLimits;
+  return limits === undefined ? snapshot : withCopilotModelPromptLimits(snapshot, limits);
 }
 
 export const checkAcpRegistryProviderStatus = Effect.fn("AcpRegistryDriver.checkProviderStatus")(
@@ -735,6 +738,11 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       instanceId,
       settings: effectiveConfig,
     });
+    const copilotPromptLimits = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
+    const withKnownCopilotLimits = (provider: ServerProvider) =>
+      Ref.get(copilotPromptLimits).pipe(
+        Effect.map((limits) => withCopilotModelPromptLimits(provider, limits)),
+      );
     const applyLiveConfiguration = Effect.fn("AcpRegistryDriver.applyLiveConfiguration")(function* (
       provider: ServerProvider,
       configuration: AcpRegistryLiveConfiguration,
@@ -883,6 +891,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         ),
       ),
       Effect.flatMap(withLiveRuntimeState),
+      Effect.flatMap(withKnownCopilotLimits),
       Effect.flatMap(withKimiUsage),
       Effect.flatMap(withCopilotQuota),
     );
@@ -933,7 +942,13 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         (input) =>
           probeAcpRegistryConfiguration(input).pipe(
             Effect.tap((result) =>
-              Ref.set(modelsFromSelectRef, result.modelsFromModelSelect === true),
+              Ref.set(modelsFromSelectRef, result.modelsFromModelSelect === true).pipe(
+                Effect.andThen(
+                  result.copilotPromptLimits?.size
+                    ? Ref.set(copilotPromptLimits, result.copilotPromptLimits)
+                    : Effect.void,
+                ),
+              ),
             ),
           ),
       ).pipe(
@@ -1156,7 +1171,8 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
                   }
                 }
               }
-              yield* publishSnapshot(yield* withLiveRuntimeState(provider));
+              const live = yield* withLiveRuntimeState(provider);
+              yield* publishSnapshot(yield* withKnownCopilotLimits(live));
             }),
           );
         const enrichment = enrichProviderCached(targetSnapshot, publishEnriched);
@@ -1207,7 +1223,9 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
                     if (live.revision !== revision && Option.isNone(live.configuration)) return;
                     yield* observeLiveRevision(revision);
                     const current = yield* getSnapshot;
-                    const updated = yield* applyLiveConfiguration(current, configuration);
+                    const updated = yield* applyLiveConfiguration(current, configuration).pipe(
+                      Effect.flatMap(withKnownCopilotLimits),
+                    );
                     if (configuration.models.length > 0) {
                       const builtIn = updated.models.filter((model) => !model.isCustom);
                       if (

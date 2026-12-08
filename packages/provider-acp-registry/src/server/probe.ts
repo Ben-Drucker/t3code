@@ -41,6 +41,7 @@ import {
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { COPILOT_CONTEXT_TIER_OPTION, isCopilotAgent } from "./copilotAcp.ts";
+import { readCopilotModelPromptLimits } from "./copilotModels.ts";
 
 const MAX_AUTH_METHODS = 32;
 const MAX_MODELS = 256;
@@ -424,6 +425,7 @@ export interface AcpRegistryConfigurationProbeResult {
   readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
   readonly modelsFromModelSelect?: boolean;
+  readonly copilotPromptLimits?: ReadonlyMap<string, number>;
 }
 
 export type AcpRegistryConfigurationProbe<Requirements = never> = (
@@ -712,8 +714,17 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
       }),
     );
     return yield* Effect.gen(function* () {
-      const session = yield* openSession;
+      const [session, copilotPromptLimits] = yield* Effect.all(
+        [
+          openSession,
+          isCopilotAgent(input.settings)
+            ? readCopilotModelPromptLimits(resolved.spawn)
+            : Effect.undefined,
+        ],
+        { concurrency: "unbounded" },
+      );
       const result: AcpRegistryConfigurationProbeResult = {
+        ...(copilotPromptLimits === undefined ? {} : { copilotPromptLimits }),
         probe: acpRegistryProbeResult(
           input.instanceId,
           session.started,

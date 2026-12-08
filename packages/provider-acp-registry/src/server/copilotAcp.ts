@@ -41,7 +41,10 @@ export function isCopilotAgent(settings: AcpRegistrySettings): boolean {
 
 export const COPILOT_CONTEXT_TIER_OPTION = "contextTier";
 
-export function withCopilotContextControl(capabilities: ModelCapabilities): ModelCapabilities {
+export function withCopilotContextControl(
+  capabilities: ModelCapabilities,
+  maxPromptTokens?: number,
+): ModelCapabilities {
   const descriptors = capabilities.optionDescriptors ?? [];
   const tier = descriptors.find((descriptor) => descriptor.id === COPILOT_CONTEXT_TIER_OPTION);
   // Copilot labels its advertised tiers with their token counts (e.g. 100K, 936K).
@@ -61,7 +64,7 @@ export function withCopilotContextControl(capabilities: ModelCapabilities): Mode
     ...capabilities,
     optionDescriptors: [
       ...descriptors.filter(({ id }) => id !== CONTEXT_LIMIT_OPTION),
-      contextLimitDescriptor({ max: max || 128_000 }),
+      contextLimitDescriptor({ max: Math.max(max, maxPromptTokens ?? 0) || 128_000 }),
     ],
   };
 }
@@ -211,14 +214,28 @@ export function makeCopilotSubagentRouting() {
           if (usage._tag === "None") return Effect.void;
           const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens } =
             usage.value;
-          return context.reportPromptUsage(event.sessionId, {
-            inputTokens,
-            outputTokens,
-            totalTokens: inputTokens + outputTokens,
-            ...(cacheReadTokens === undefined ? {} : { cachedReadTokens: cacheReadTokens }),
-            ...(cacheWriteTokens === undefined ? {} : { cachedWriteTokens: cacheWriteTokens }),
-            ...(reasoningTokens === undefined ? {} : { thoughtTokens: reasoningTokens }),
-          });
+          const { duration, timeToFirstTokenMs, outputTtftMs } = data;
+          const firstTokenMs = timeToFirstTokenMs ?? outputTtftMs;
+          const generationMs =
+            typeof duration === "number" &&
+            Number.isFinite(duration) &&
+            typeof firstTokenMs === "number" &&
+            firstTokenMs >= 0 &&
+            duration > firstTokenMs
+              ? duration - firstTokenMs
+              : undefined;
+          return context.reportPromptUsage(
+            event.sessionId,
+            {
+              inputTokens,
+              outputTokens,
+              totalTokens: inputTokens + outputTokens,
+              ...(cacheReadTokens === undefined ? {} : { cachedReadTokens: cacheReadTokens }),
+              ...(cacheWriteTokens === undefined ? {} : { cachedWriteTokens: cacheWriteTokens }),
+              ...(reasoningTokens === undefined ? {} : { thoughtTokens: reasoningTokens }),
+            },
+            generationMs,
+          );
         }
         // Copilot sends no ACP compaction_update; agentId marks a subagent's own compaction.
         // Older Copilot builds report a successful compaction without `outcome`.

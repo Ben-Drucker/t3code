@@ -67,6 +67,8 @@ const TurnTokenUsageCommonFields = {
   usageScope: Schema.Literal("main_agent"),
   // Timestamp of the measured counters, for event-driven live throughput.
   updatedAt: Schema.optional(Schema.String),
+  // Provider-measured generation time for these output tokens, excluding waits between calls.
+  outputGenerationMs: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
   cachedInputTokens: Schema.optional(NonNegativeInt),
   cacheCreationTokens: Schema.optional(NonNegativeInt),
   reasoningTokens: Schema.optional(NonNegativeInt),

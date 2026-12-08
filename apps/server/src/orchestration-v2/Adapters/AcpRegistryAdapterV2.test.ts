@@ -2363,11 +2363,15 @@ describe("AcpRegistryAdapterV2", () => {
             inputTokens: 35_000,
             outputTokens: 12,
             cacheReadTokens: 30_000,
+            duration: 1700,
+            timeToFirstTokenMs: 1400,
           }),
           nativeEvent("assistant.usage", {
             inputTokens: 36_000,
             outputTokens: 13,
             reasoningTokens: 5,
+            duration: 2500,
+            timeToFirstTokenMs: 2000,
           }),
           nativeEvent("assistant.idle"),
           {
@@ -2418,6 +2422,7 @@ describe("AcpRegistryAdapterV2", () => {
           usageStatus: "complete",
           inputTokens: 71_000,
           outputTokens: 25,
+          outputGenerationMs: 800,
           cachedInputTokens: 30_000,
           reasoningTokens: 5,
         },

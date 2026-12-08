@@ -48,6 +48,14 @@ it("weights chat throughput by duration and selects the latest measured turn", (
     turnTokenUsage: { ...live.turnTokenUsage, outputTokens: 120 },
   };
   expect(tokenThroughput([sample(0, 1000, 10), nextStep])).toEqual({ average: 26, last: 30 });
+  const native = sample(1_000, 60_000, 120);
+  const measuredUsage = { ...native.turnTokenUsage, outputGenerationMs: 2_000 };
+  expect(
+    tokenThroughput([sample(0, 1000, 10), { ...native, turnTokenUsage: measuredUsage }]),
+  ).toEqual({
+    average: 130 / 3,
+    last: 60,
+  });
   const finished = { ...nextStep, completedAt: DateTime.makeUnsafe(16_000) };
   expect(tokenThroughput([sample(0, 1000, 10), finished])).toEqual({ average: 130 / 7, last: 20 });
   expect(
