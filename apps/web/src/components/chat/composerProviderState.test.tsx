@@ -74,8 +74,12 @@ describe("getComposerProviderState", () => {
           selectDescriptor("serviceTier", [{ id: "priority", label: "Priority", isDefault: true }]),
           selectDescriptor("contextLimit", [{ id: "default", label: "Default", isDefault: true }]),
           selectDescriptor("compactBuffer", [{ id: "default", label: "Default", isDefault: true }]),
+          selectDescriptor("agent", [
+            { id: "plan", label: "Plan" },
+            { id: "build", label: "Build", isDefault: true },
+          ]),
         ]),
-        modelOptions: selections(["reasoningEffort", "high"]),
+        modelOptions: selections(["reasoningEffort", "high"], ["agent", "plan"]),
       }),
     ).toEqual(
       selections(
@@ -83,6 +87,7 @@ describe("getComposerProviderState", () => {
         ["serviceTier", "priority"],
         ["contextLimit", "default"],
         ["compactBuffer", "default"],
+        ["agent", "plan"],
       ),
     );
   });

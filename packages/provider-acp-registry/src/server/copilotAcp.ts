@@ -1,6 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as AcpSchema from "effect-acp/compat";
+import type { ModelCapabilities } from "@t3tools/contracts";
+import { CONTEXT_LIMIT_OPTION, contextLimitDescriptor } from "@t3tools/shared/contextWindow";
+import type { AcpRegistrySettings } from "../settings.ts";
 import * as AcpErrors from "effect-acp/errors";
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel";
 import type {
@@ -28,6 +31,39 @@ export const copilotClientCapabilitiesMeta = {
     ],
   },
 };
+
+export function isCopilotAgent(settings: AcpRegistrySettings): boolean {
+  return settings.source === "local"
+    ? /^copilot(\.exe|\.cmd)?$/i.test(settings.commandPath.split(/[\\/]/).at(-1) ?? "")
+    : settings.agentId === "github-copilot-cli";
+}
+
+export const COPILOT_CONTEXT_TIER_OPTION = "contextTier";
+
+export function withCopilotContextControl(capabilities: ModelCapabilities): ModelCapabilities {
+  const descriptors = capabilities.optionDescriptors ?? [];
+  const tier = descriptors.find((descriptor) => descriptor.id === COPILOT_CONTEXT_TIER_OPTION);
+  // Copilot labels its advertised tiers with their token counts (e.g. 100K, 936K).
+  const max =
+    tier?.type === "select"
+      ? Math.max(
+          0,
+          ...tier.options.map(({ label }) => {
+            const match = /^(\d+(?:\.\d+)?)\s*([KM])$/i.exec(label.trim());
+            return match
+              ? Number(match[1]) * (match[2]?.toUpperCase() === "K" ? 1_000 : 1_000_000)
+              : 0;
+          }),
+        )
+      : 0;
+  return {
+    ...capabilities,
+    optionDescriptors: [
+      ...descriptors.filter(({ id }) => id !== CONTEXT_LIMIT_OPTION),
+      contextLimitDescriptor({ max: max || 128_000 }),
+    ],
+  };
+}
 
 const isAcpRequestError = Schema.is(AcpErrors.AcpRequestError);
 

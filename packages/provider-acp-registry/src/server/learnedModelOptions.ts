@@ -1,5 +1,6 @@
 import {
   ProviderOptionDescriptor,
+  type ModelCapabilities,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderModel,
@@ -19,6 +20,7 @@ import * as Semaphore from "effect/Semaphore";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import type { AcpRegistrySettings } from "../settings.ts";
 import type { AcpRegistryLiveConfiguration } from "./probe.ts";
+import { isCopilotAgent } from "./copilotAcp.ts";
 
 /** The options an ACP agent reports for one model only (thought_level, model_config), by model. */
 export type AcpRegistryLearnedModelOptions = ReadonlyMap<
@@ -76,6 +78,8 @@ export const makeAcpRegistryLearnedModelOptionsStore = Effect.fn(
     commandPath: input.settings.commandPath,
     commandArgs: input.settings.commandArgs,
     distribution: input.settings.distribution,
+    // Older Copilot cache entries did not record context tiers per model.
+    ...(isCopilotAgent(input.settings) ? { modelOptionsVersion: 2 } : {}),
   });
   const saved = yield* fs.readFileString(filePath).pipe(
     Effect.flatMap(decodeStored),
@@ -168,6 +172,7 @@ export function acpRegistryCurrentModelOptions(
 export function withAcpRegistryLearnedModelOptions(
   provider: ServerProvider,
   learned: AcpRegistryLearnedModelOptions,
+  decorate: (capabilities: ModelCapabilities) => ModelCapabilities = (capabilities) => capabilities,
 ): ServerProvider {
   if (learned.size === 0) return provider;
   let changed = false;
@@ -181,7 +186,9 @@ export function withAcpRegistryLearnedModelOptions(
     changed = true;
     return {
       ...model,
-      capabilities: createModelCapabilities({ optionDescriptors: [...current, ...missing] }),
+      capabilities: decorate(
+        createModelCapabilities({ optionDescriptors: [...current, ...missing] }),
+      ),
     };
   });
   return changed ? { ...provider, models } : provider;

@@ -501,6 +501,95 @@ describe("acpRegistrySnapshotReadiness", () => {
     ]);
   });
 
+  it("keeps Copilot's context tiers model-specific while sharing modes and permissions", () => {
+    const configuration = normalizeAcpRegistryLiveConfiguration(
+      [
+        {
+          type: "select",
+          id: "model",
+          name: "Model",
+          category: "model",
+          currentValue: "tiered",
+          options: [
+            { value: "tiered", name: "Tiered" },
+            { value: "plain", name: "Plain" },
+          ],
+        },
+        {
+          type: "select",
+          id: "contextTier",
+          name: "Context Size",
+          currentValue: "long_context",
+          options: [
+            { value: "default", name: "100K" },
+            { value: "long_context", name: "936K" },
+          ],
+        },
+        {
+          type: "select",
+          id: "mode",
+          name: "Mode",
+          category: "mode",
+          currentValue: "agent",
+          options: [
+            { value: "agent", name: "Agent" },
+            { value: "plan", name: "Plan" },
+          ],
+        },
+        {
+          type: "select",
+          id: "allow_all",
+          name: "Permissions",
+          category: "permissions",
+          currentValue: "off",
+          options: [
+            { value: "off", name: "Manual" },
+            { value: "on", name: "Allow All" },
+          ],
+        },
+      ],
+      undefined,
+      undefined,
+      { isCopilot: true },
+    );
+    const snapshot = buildCheckedAcpRegistrySnapshot({
+      ...identity,
+      settings: decodeSettings({ agentId: "github-copilot-cli" }),
+      checkedAt: "2026-08-13T10:00:00.000Z",
+      inspection: {
+        status: "ready",
+        agentId: "github-copilot-cli",
+        version: "1.0.122",
+        distribution: "npx",
+      },
+      probe: {
+        probe: {
+          ...configuration,
+          instanceId: identity.instanceId,
+          ready: true,
+          icon: null,
+          authMethods: [],
+          sessionManagement: noSessionManagement,
+        },
+        slashCommands: [],
+        skills: [],
+      },
+    });
+    const [tiered, plain] = snapshot.models.map(
+      (model) => model.capabilities?.optionDescriptors ?? [],
+    );
+    expect(tiered?.map(({ id }) => id)).toEqual([
+      "contextTier",
+      "mode",
+      "allow_all",
+      "contextLimit",
+    ]);
+    expect(tiered?.find(({ id }) => id === "contextLimit")).toMatchObject({
+      tokenRange: { max: 936_000 },
+    });
+    expect(plain?.map(({ id }) => id)).toEqual(["mode", "allow_all", "contextLimit"]);
+  });
+
   it("projects discovery without claiming authentication when no login methods are advertised", () => {
     const snapshot = buildCheckedAcpRegistrySnapshot({
       ...identity,

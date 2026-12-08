@@ -1443,6 +1443,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           models: agentConfigEntry.snapshot.models,
           model: agentConfigDraft.model,
           modelOptions: agentConfigDraft.options,
+          includePlanAgent: true,
           allowPromptInjectedEffort: false,
           onModelOptionsChange: (nextOptions) =>
             setAgentConfigPickState({ ...agentConfigDraft, options: nextOptions ?? [] }),

@@ -40,6 +40,7 @@ import {
 } from "@t3tools/provider-acp/server/sessionConfig";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.ts";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { COPILOT_CONTEXT_TIER_OPTION, isCopilotAgent } from "./copilotAcp.ts";
 
 const MAX_AUTH_METHODS = 32;
 const MAX_MODELS = 256;
@@ -232,7 +233,7 @@ export function normalizeAcpRegistryLiveConfiguration(
   configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
   modeState?: Parameters<typeof acpProviderOptionDescriptors>[0]["modeState"],
   modelState?: EffectAcpSchema.SessionModelState | null,
-  options?: { readonly includeCatalog?: boolean },
+  options?: { readonly includeCatalog?: boolean; readonly isCopilot?: boolean },
 ): AcpRegistryLiveConfiguration {
   const modelOption = findModelConfigOption(configOptions);
   const currentModelId =
@@ -266,7 +267,12 @@ export function normalizeAcpRegistryLiveConfiguration(
   const descriptors = acpProviderOptionDescriptors({ configOptions, modeState });
   const modelOptionIds = new Set(
     configOptions
-      .filter((option) => isAcpThoughtLevelOption(option) || option.category === "model_config")
+      .filter(
+        (option) =>
+          isAcpThoughtLevelOption(option) ||
+          option.category === "model_config" ||
+          (options?.isCopilot === true && option.id === COPILOT_CONTEXT_TIER_OPTION),
+      )
       .map((option) => option.id),
   );
   const includeCatalog = options?.includeCatalog !== false;
@@ -430,6 +436,7 @@ const discoverAcpRegistryModelOptions = Effect.fn("AcpRegistryProbe.discoverMode
     originalModelId: string | null,
     result: AcpRegistryConfigurationProbeResult,
     discovery: AcpRegistryModelDiscovery,
+    isCopilot: boolean,
   ) {
     const modelOption = findModelConfigOption(yield* runtime.getConfigOptions);
     if (modelOption === undefined || originalModelId === null) return;
@@ -453,6 +460,8 @@ const discoverAcpRegistryModelOptions = Effect.fn("AcpRegistryProbe.discoverMode
                 const configuration = normalizeAcpRegistryLiveConfiguration(
                   configOptions,
                   modeState,
+                  undefined,
+                  { isCopilot },
                 );
                 return configuration.currentModelId === modelId
                   ? discovery.onDiscovered(configuration)
@@ -680,6 +689,7 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
         (yield* Ref.get(configOptionsRef)) ?? (yield* runtime.getConfigOptions),
         (yield* runtime.getModeState) ?? parseSessionModeState(started.sessionSetupResult),
         started.sessionSetupResult.models,
+        { isCopilot: isCopilotAgent(input.settings) },
       );
 
       return {
@@ -725,6 +735,7 @@ export const probeAcpRegistryConfiguration = Effect.fn("AcpRegistryProbe.probeCo
           session.liveConfiguration.currentModelId,
           result,
           input.modelDiscovery,
+          isCopilotAgent(input.settings),
         );
       }
       return result;

@@ -85,7 +85,7 @@ export function getAgentConfigOptions(input: ComposerProviderStateInput) {
     input.model,
     input.provider,
     input.modelOptions,
-    input.includePlanAgent,
+    true,
   );
   return (
     buildProviderOptionSelectionsFromDescriptors(

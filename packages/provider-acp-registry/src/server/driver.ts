@@ -70,15 +70,22 @@ import * as AcpRegistryAuthenticationState from "./authenticationState.ts";
 import { withKimiContextControls } from "./kimiCompaction.ts";
 import { isKimiAgent, probeKimiUsage } from "./kimiUsage.ts";
 import { withKimiRuntimeControls } from "./kimiModes.ts";
-
-const withKimiControls = (capabilities: ModelCapabilities) =>
-  withKimiRuntimeControls(withKimiContextControls(capabilities));
+import { isCopilotAgent, withCopilotContextControl } from "./copilotAcp.ts";
 import {
   acpRegistryCurrentModelOptions,
   acpRegistryModelsToDiscover,
   makeAcpRegistryLearnedModelOptionsStore,
   withAcpRegistryLearnedModelOptions,
 } from "./learnedModelOptions.ts";
+
+function modelControls(settings: AcpRegistrySettings) {
+  if (isCopilotAgent(settings)) return withCopilotContextControl;
+  if (isKimiAgent(settings)) {
+    return (capabilities: ModelCapabilities) =>
+      withKimiRuntimeControls(withKimiContextControls(capabilities));
+  }
+  return undefined;
+}
 
 const DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const decodeSettings = Schema.decodeSync(AcpRegistrySettings);
@@ -119,6 +126,7 @@ export function updateAcpRegistryEnrichmentCache(input: {
   readonly cache: AcpRegistryEnrichmentCache;
   readonly configuration: AcpRegistryLiveConfiguration;
   readonly customModels: ReadonlyArray<CustomModelSetting>;
+  readonly decorate?: ((capabilities: ModelCapabilities) => ModelCapabilities) | undefined;
   readonly now: number;
 }): AcpRegistryEnrichmentCache {
   const { cache, configuration, customModels, now } = input;
@@ -130,6 +138,8 @@ export function updateAcpRegistryEnrichmentCache(input: {
     cache.entry.provider,
     configuration,
     customModels,
+    undefined,
+    input.decorate,
   );
   if (Equal.equals(provider, cache.entry.provider)) return cache;
   const catalogChanged = !Equal.equals(
@@ -331,7 +341,7 @@ function baseSnapshot(
       input.probe?.probe,
       input.settings.customModels,
       [],
-      isKimiAgent(input.settings) ? withKimiControls : undefined,
+      modelControls(input.settings),
     ),
     ...(input.probe === undefined
       ? {}
@@ -738,9 +748,10 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           configuration,
           effectiveConfig.customModels,
           provider.models,
-          isKimiAgent(effectiveConfig) ? withKimiControls : undefined,
+          modelControls(effectiveConfig),
         ),
         yield* learnedModelOptions.get,
+        modelControls(effectiveConfig),
       );
     });
     // Tracks the latest live revision already applied so restarting enrichSnapshot skips replaying it.
@@ -783,9 +794,14 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           return withAcpRegistryLearnedModelOptions(
             { ...candidate, models: [...accepted, ...custom] },
             learned,
+            modelControls(effectiveConfig),
           );
         }
-        return withAcpRegistryLearnedModelOptions(candidate, learned);
+        return withAcpRegistryLearnedModelOptions(
+          candidate,
+          learned,
+          modelControls(effectiveConfig),
+        );
       });
       if (Option.isNone(runtimeCoordinator)) {
         return yield* withAcceptedFallback(provider);
@@ -1176,6 +1192,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
                         cache,
                         configuration,
                         customModels: effectiveConfig.customModels,
+                        decorate: modelControls(effectiveConfig),
                         now,
                       }),
                     );

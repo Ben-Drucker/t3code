@@ -25,6 +25,7 @@ import { KIMI_NATIVE_MODE_OPTION_IDS } from "./kimiModes.ts";
 import {
   copilotClientCapabilitiesMeta,
   extractCopilotSubagentUpdate,
+  isCopilotAgent,
   isCopilotLostSessionError,
   makeCopilotSubagentRouting,
 } from "./copilotAcp.ts";
@@ -35,6 +36,7 @@ import {
   type ModelSelection,
 } from "@t3tools/contracts";
 import { readCustomModelEntries } from "@t3tools/shared/model";
+import { chosenCompactAtTokens, CONTEXT_LIMIT_OPTION } from "@t3tools/shared/contextWindow";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
@@ -234,11 +236,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       /^opencode(?:-v2)?(\.exe|\.cmd)?$/i.test(
         options.settings.commandPath.split(/[\\/]/).pop() ?? "",
       ));
-  // Local installs launch the `copilot` binary directly with no registry id.
-  const isCopilot =
-    registryAgentId === "github-copilot-cli" ||
-    (options.settings.source === "local" &&
-      /^copilot(\.exe|\.cmd)?$/i.test(options.settings.commandPath.split(/[\\/]/).pop() ?? ""));
+  const isCopilot = isCopilotAgent(options.settings);
   const isKimi =
     registryAgentId === "kimi-code" ||
     (options.settings.source === "local" &&
@@ -409,6 +407,8 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       ? {}
       : {
           clientCapabilitiesMeta: copilotClientCapabilitiesMeta,
+          ownedModelOptionIds: [CONTEXT_LIMIT_OPTION],
+          compactAtTokens: chosenCompactAtTokens,
           deferMcpTools: true,
           registerExtensions: copilotRouting.registerExtensions,
           normalizeSessionUpdate: copilotRouting.normalizeSessionUpdate,
@@ -458,6 +458,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
               configOptions,
               modeState,
               modelState,
+              { isCopilot },
             );
             const catalogKey = acpRegistryLiveCatalogKey(normalized);
             const includeCatalog =
@@ -466,6 +467,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
               ? normalized
               : normalizeAcpRegistryLiveConfiguration(configOptions, modeState, modelState, {
                   includeCatalog: false,
+                  isCopilot,
                 });
             return runtimeCoordinator
               .publishLiveConfiguration(options.instanceId, published)

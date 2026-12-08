@@ -561,6 +561,8 @@ export interface AcpAdapterV2Flavor {
    */
   readonly modelOptionArrivesLate?: boolean;
   readonly contextUsageWindow?: (model: string) => number;
+  /** Uses the advertised /compact command between turns at an app-selected token threshold. */
+  readonly compactAtTokens?: (selection: ModelSelection) => number | null;
   readonly getModelContextWindow?: (
     selection: ModelSelection,
     session: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -3174,6 +3176,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         const compactionMarkers = yield* Ref.make(new Map<string, symbol>());
         // ACP may patch a completed compaction again; each compaction id marks its session once.
         const completedCompactionIds = yield* Ref.make(new Set<string>());
+        const earlyCompactionBaseline = new Map<string, { threshold: number; used: number }>();
         // The next prompt in a compacted session resends T3's instructions and runtime notes.
         // Only root sessions get prompts, so a marker on a child session is never read.
         const markSessionCompacted = Effect.fn("AcpAdapterV2.markSessionCompacted")(function* (
@@ -3189,6 +3192,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             );
             if (alreadyMarked) return;
           }
+          earlyCompactionBaseline.delete(sessionId);
           yield* Ref.update(compactionMarkers, (current) =>
             new Map(current).set(sessionId, Symbol()),
           );
@@ -7345,9 +7349,19 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 fixedMaxTokens ??
                 reportedUsage.maxTokens ??
                 (polledBreakdown === undefined ? undefined : previousUsage?.maxTokens);
+              const selection =
+                flavor.compactAtTokens === undefined
+                  ? null
+                  : context?.nativeThreadId === notification.sessionId
+                    ? context.input.modelSelection
+                    : notification.sessionId === (yield* Ref.get(activeSessionId))
+                      ? yield* Ref.get(activeSelection)
+                      : null;
+              const threshold = selection === null ? null : flavor.compactAtTokens?.(selection);
               const usage = {
                 ...reportedUsage,
                 ...(maxTokens === undefined ? {} : { maxTokens }),
+                ...(threshold == null ? {} : { autoCompactThreshold: threshold }),
                 ...(polledBreakdown !== undefined || retainNativeUsage
                   ? { breakdown: polledBreakdown }
                   : {}),
@@ -8682,7 +8696,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 );
                 yield* (
                   flavor.onAvailableCommandsUpdate?.(notification.update.availableCommands) ??
-                    Effect.void
+                  Effect.void
                 );
                 const sessionId = rawNotification.sessionId;
                 const advertisedCommands = notification.update.availableCommands;
@@ -9595,6 +9609,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             yield* Ref.set(deliveredAppContext, new Map());
             yield* Ref.set(compactionMarkers, new Map());
             yield* Ref.set(completedCompactionIds, new Set());
+            earlyCompactionBaseline.clear();
             yield* Ref.set(snapshot, emptySnapshotState());
             yield* failReleasedTools();
             yield* continuationPermit.withPermit(
@@ -11308,6 +11323,53 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
         };
 
+        const compactBeforePrompt = Effect.fn("AcpAdapterV2.compactBeforePrompt")(function* (
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          sessionId: string,
+        ) {
+          const threshold = flavor.compactAtTokens?.(turnInput.modelSelection);
+          if (
+            threshold == null ||
+            turnInput.message.text.trimStart().startsWith("/") ||
+            rootForegroundWork === "running"
+          )
+            return;
+          const before =
+            (yield* Ref.get(contextUsageBySessionId)).get(sessionId) ??
+            turnInput.providerThread.contextUsage;
+          if (before?.usedTokens === undefined || before.usedTokens < threshold) return;
+          const baseline = earlyCompactionBaseline.get(sessionId);
+          // A short conversation may compact to more than the target due to fixed prompt overhead.
+          if (
+            baseline?.threshold === threshold &&
+            baseline.used >= threshold &&
+            before.usedTokens < baseline.used + threshold
+          )
+            return;
+          const commands = yield* SubscriptionRef.changes(advertisedCommandNames).pipe(
+            Stream.map((names) => names.get(sessionId)),
+            Stream.filter((names) => names !== undefined),
+            Stream.runHead,
+            Effect.timeoutOption(ACP_LOADED_COMMANDS_WAIT),
+            Effect.map(Option.flatten),
+          );
+          if (!Option.exists(commands, (names) => names.has("compact"))) return;
+          const marker = (yield* Ref.get(compactionMarkers)).get(sessionId);
+          yield* runtime.prompt({ prompt: [{ type: "text", text: "/compact" }] }).pipe(
+            Effect.catchTags({
+              AcpRequestError: () => Effect.void,
+            }),
+          );
+          const sample = (yield* Ref.get(contextUsageBySessionId)).get(sessionId);
+          const after = sample === before ? undefined : sample;
+          earlyCompactionBaseline.set(sessionId, {
+            threshold,
+            used: after?.usedTokens ?? before.usedTokens,
+          });
+          if ((yield* Ref.get(compactionMarkers)).get(sessionId) === marker) return;
+          return { beforeTokenCount: before.usedTokens, afterTokenCount: after?.usedTokens };
+        });
+
         const startTurnUnlocked = Effect.fn("AcpAdapterV2.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
             yield* awaitRuntimeTeardown();
@@ -11419,6 +11481,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 return wasRequested;
               }),
             );
+            const earlyCompaction =
+              isContinuationTurn || isAppOwnedWakeTurn
+                ? undefined
+                : yield* compactBeforePrompt(turnInput, requestedSessionId);
             const promptParts = isContinuationTurn
               ? null
               : yield* resolvePromptParts(turnInput, requestedSessionId);
@@ -11584,6 +11650,35 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               driver,
               providerThread: activeProviderThread,
             });
+            if (earlyCompaction !== undefined) {
+              const nativeItemId = `${nativeTurnId}:early-compaction`;
+              yield* emitProviderEvent({
+                type: "turn_item.updated",
+                driver,
+                turnItem: {
+                  id: idAllocator.derive.turnItemFromProviderItem({ driver, nativeItemId }),
+                  threadId: turnInput.threadId,
+                  runId: turnInput.runId,
+                  nodeId: turnInput.rootNodeId,
+                  providerThreadId: turnInput.providerThread.id,
+                  providerTurnId,
+                  nativeItemRef: { driver, nativeId: nativeItemId, strength: "weak" },
+                  parentItemId: null,
+                  ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+                  type: "compaction",
+                  driver,
+                  status: "completed",
+                  title: "Context compacted",
+                  beforeTokenCount: earlyCompaction.beforeTokenCount,
+                  ...(earlyCompaction.afterTokenCount === undefined
+                    ? {}
+                    : { afterTokenCount: earlyCompaction.afterTokenCount }),
+                  startedAt,
+                  completedAt: startedAt,
+                  updatedAt: startedAt,
+                },
+              });
+            }
             yield* rememberSnapshotMessage({
               createdBy: turnInput.message.createdBy,
               creationSource: turnInput.message.creationSource,

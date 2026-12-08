@@ -2288,6 +2288,94 @@ describe("AcpRegistryAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("compacts Copilot at the chosen limit before forwarding the next prompt", () =>
+    Effect.gen(function* () {
+      const sessionId = "copilot-session";
+      const update = (params: Record<string, unknown>) => claudeFrames.update(sessionId, params);
+      const expectPrompt = (prompt: unknown = "<any>") => ({
+        type: "expect_outbound",
+        frame: { kind: "request", method: "session/prompt", params: { sessionId, prompt } },
+      });
+      const endPrompt = {
+        type: "emit_inbound",
+        frame: { kind: "response", method: "session/prompt", result: { stopReason: "end_turn" } },
+      };
+      // Recorded from Copilot 1.0.122 with Haiku 5.5. The summary still exceeds the target.
+      const session = yield* openClaudeReplaySession(
+        [
+          claudeFrames.open[0],
+          {
+            type: "emit_inbound",
+            frame: {
+              kind: "response",
+              method: "initialize",
+              result: { protocolVersion: 1, authMethods: [] },
+            },
+          },
+          claudeFrames.open[2],
+          {
+            type: "emit_inbound",
+            frame: { kind: "response", method: "session/new", result: { sessionId } },
+          },
+          update({
+            sessionUpdate: "available_commands_update",
+            availableCommands: [{ name: "compact", description: "Compact context" }],
+          }),
+          expectPrompt(),
+          update({ sessionUpdate: "usage_update", used: 33_604, size: 872_000 }),
+          endPrompt,
+          expectPrompt([{ type: "text", text: "/compact" }]),
+          {
+            type: "emit_inbound",
+            frame: {
+              kind: "notification",
+              method: "github.com/copilot/sessionEvent",
+              params: {
+                sessionId,
+                type: "session.compaction_complete",
+                data: { success: true, outcome: "applied" },
+              },
+            },
+          },
+          update({ sessionUpdate: "usage_update", used: 33_508, size: 872_000 }),
+          endPrompt,
+          expectPrompt(),
+          update({ sessionUpdate: "usage_update", used: 34_000, size: 872_000 }),
+          endPrompt,
+          expectPrompt(),
+          endPrompt,
+        ],
+        undefined,
+        false,
+        "github-copilot-cli",
+      );
+      const turn = (index: number) => {
+        const input = session.turnInput(index);
+        return {
+          ...input,
+          modelSelection: {
+            ...input.modelSelection,
+            options: [{ id: "contextLimit", value: "30000" }],
+          },
+        };
+      };
+      yield* session.runtime.startTurn(turn(1));
+      yield* session.terminal;
+      yield* session.runtime.startTurn(turn(2));
+      const events = yield* session.until((event) => event.type === "turn.terminal");
+      const compactions = events.flatMap((event) =>
+        event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+          ? [event.turnItem]
+          : [],
+      );
+      assert.lengthOf(compactions, 1);
+      assert.include(compactions[0], { beforeTokenCount: 33_604, afterTokenCount: 33_508 });
+      yield* session.runtime.startTurn(turn(3));
+      yield* session.terminal;
+      assert.lengthOf(session.prompts, 4);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   // Copilot holds session/prompt while an attached async shell runs (github/copilot-cli#5293);
   // its documented foreground-done signal is the opt-in assistant.idle session event.
   it.effect("settles Copilot's reply on assistant.idle while an async shell holds the prompt", () =>
