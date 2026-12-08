@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  antigravityEarlyCompactionSteerTarget,
   antigravityEarlyCompactionStep,
+  earlyCompactionMessageId,
   type AntigravityEarlyCompactionRecords,
 } from "./AntigravityEarlyCompaction.ts";
 
@@ -89,5 +91,39 @@ describe("antigravityEarlyCompactionStep", () => {
         records({ text: "hi", compactAt: "300000", usedTokens: 310_000, driver: "claudeAgent" }),
       ),
     ).toBe(null);
+  });
+});
+
+describe("antigravityEarlyCompactionSteerTarget", () => {
+  const running = (input: Parameters<typeof records>[0]) => {
+    const base = records(input);
+    return { ...base, runs: base.runs.map((run) => ({ ...run, status: "running" })) } as typeof base;
+  };
+  const steerMessage = { id: earlyCompactionMessageId("t", "r1", "steer"), text: "x" };
+
+  it("steers a running reply once it crosses the chosen size, only once", () => {
+    const over = running({ text: "hi", compactAt: "300000", usedTokens: 310_000 });
+    expect(antigravityEarlyCompactionSteerTarget(over)).toBe("r1");
+    expect(
+      antigravityEarlyCompactionSteerTarget(
+        running({ text: "hi", compactAt: "300000", usedTokens: 200_000 }),
+      ),
+    ).toBe(null);
+    expect(
+      antigravityEarlyCompactionSteerTarget({
+        ...over,
+        messages: [...over.messages, steerMessage],
+      } as typeof over),
+    ).toBe(null);
+  });
+
+  it("loads after a run that took the steer, and does not save again", () => {
+    const done = records({ text: "hi", compactAt: "300000", usedTokens: 330_000 });
+    expect(
+      antigravityEarlyCompactionStep({
+        ...done,
+        messages: [...done.messages, steerMessage],
+      } as typeof done),
+    ).toEqual({ runId: "r1", step: "load" });
   });
 });
