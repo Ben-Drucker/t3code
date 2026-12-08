@@ -148,7 +148,7 @@ sys.exit(proc.returncode)
           res.end(`<!doctype html><html><body>
             <form method="POST" action="/login-submit">
               <input autocomplete="username" type="text" name="email" />
-              <input autocomplete="current-password" type="text" name="password" />
+              <input autocomplete="current-password" type="password" name="password" />
               <button type="submit">Login</button>
             </form>
           </body></html>`);
@@ -350,7 +350,15 @@ sys.exit(proc.returncode)
       const result = await opAccessCredentialFillInPlaywright({
         page,
         threadId: "thread-cred-1",
-        params: { item: "Groome Transportation" },
+        params: {
+          item: "Groome Transportation",
+          submit: true,
+          fields: [
+            { opField: "username", selector: 'input[name="email"]' },
+            { opField: "password", selector: 'input[name="password"]' },
+            { opField: "totp", selector: 'input[name="totp"]' },
+          ],
+        },
         timeoutMs: 15_000,
       });
 
@@ -382,7 +390,15 @@ sys.exit(proc.returncode)
       const result = await opAccessCredentialFillInPlaywright({
         page,
         threadId: "thread-cred-nested",
-        params: { item: "Groome Transportation", includeTotp: false },
+        params: {
+          item: "Groome Transportation",
+          includeTotp: false,
+          submit: true,
+          fields: [
+            { opField: "username", selector: 'input[autocomplete="username"]' },
+            { opField: "password", selector: 'input[autocomplete="current-password"]' },
+          ],
+        },
       });
 
       expect(result.filledFields).toEqual(["username", "password"]);

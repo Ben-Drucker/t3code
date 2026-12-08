@@ -94,6 +94,16 @@ const OpAccessGrantFields = {
   project: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
 };
 
+export const PreviewAutomationOpAccessCredentialFillField = Schema.Struct({
+  opField: Schema.Literals(["username", "password", "totp"]).annotate({
+    description: "Exact 1Password field to inject: 'username', 'password', or 'totp'.",
+  }),
+  selector: TrimmedNonEmptyString.check(Schema.isMaxLength(512)).annotate({
+    description:
+      "Exact CSS selector for the target DOM input element. No heuristic matching is performed.",
+  }),
+});
+
 export const PreviewAutomationOpAccessCredentialFillInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
   ...OpAccessGrantFields,
@@ -106,12 +116,18 @@ export const PreviewAutomationOpAccessCredentialFillInput = Schema.Struct({
   username: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(320))).annotate({
     description: "Optional username filter to disambiguate multiple items.",
   }),
-  includeTotp: Schema.optional(Schema.Boolean).annotate({
+  fields: Schema.NonEmptyArray(PreviewAutomationOpAccessCredentialFillField).annotate({
     description:
-      "Fill a visible OTP/TOTP input on the page if the item includes one (default true).",
+      "Explicit list of { opField, selector } pairs to fill manually. Never guesses fields; refuses to fill 'password' into a non-password input.",
+  }),
+  includeTotp: Schema.optional(Schema.Boolean).annotate({
+    description: "Fetch TOTP from 1Password when 'totp' is in fields (default true).",
   }),
   submit: Schema.optional(Schema.Boolean).annotate({
-    description: "Submit/click the form submit button after filling (default true).",
+    description: "Submit/click submitSelector after filling (default false).",
+  }),
+  submitSelector: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(512))).annotate({
+    description: "Optional exact CSS selector for the submit button when submit is true.",
   }),
   timeoutMs: OptionalTimeoutMs,
 });

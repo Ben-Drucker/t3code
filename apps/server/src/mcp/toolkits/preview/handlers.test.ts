@@ -218,6 +218,7 @@ it.effect("op-access MCP preview tools dispatch exact operations through broker"
       .handle("preview_op_access_credential_fill", {
         tabId,
         item: "Groome Transportation",
+        fields: [{ opField: "username", selector: 'input[name="email"]' }],
         submit: true,
       })
       .pipe(Stream.unwrap, Stream.runCollect);
@@ -248,7 +249,11 @@ it.effect("op-access MCP preview tools dispatch exact operations through broker"
       {
         operation: "opAccessCredentialFill",
         tabId,
-        input: { item: "Groome Transportation", submit: true },
+        input: {
+          item: "Groome Transportation",
+          fields: [{ opField: "username", selector: 'input[name="email"]' }],
+          submit: true,
+        },
       },
       {
         operation: "opAccessPasskeyFill",

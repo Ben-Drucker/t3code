@@ -404,58 +404,37 @@ export async function opAccessCredentialFillInPlaywright(input: {
   const filledFields: Array<"username" | "password" | "totp"> = [];
   let lastFilled: LocatedField | null = null;
   try {
-    const passwordField = await findFirstVisibleEditable(input.page, [
-      'input[type="password"]',
-      'input[autocomplete="current-password"]',
-      'input[autocomplete="new-password"]',
-    ]);
-    const preferredFrame = passwordField?.frame ?? null;
-    const usernameField = await findFirstVisibleEditable(
-      input.page,
-      [
-        'input[autocomplete="username"]',
-        'input[autocomplete="email"]',
-        'input[type="email"]',
-        'input[name*="email" i]',
-        'input[name*="user" i]',
-        'input[name*="login" i]',
-        'input[id*="email" i]',
-        'input[id*="user" i]',
-        'input[id*="login" i]',
-        'input[type="text"]:not([maxlength="1"]):not([autocomplete="one-time-code"])',
-      ],
-      preferredFrame,
-    );
-    const totpField =
-      input.params.includeTotp !== false && cred.totp
-        ? await findFirstVisibleEditable(
-            input.page,
-            [
-              'input[autocomplete="one-time-code"]',
-              'input[name*="otp" i]',
-              'input[name*="totp" i]',
-              'input[id*="otp" i]',
-              'input[aria-label*="one-time" i]',
-              'input[aria-label*="authenticator" i]',
-            ],
-            preferredFrame ?? usernameField?.frame ?? null,
-          )
-        : null;
-
-    if (cred.username && usernameField) {
-      await usernameField.locator.fill(cred.username, { timeout: 5_000 });
-      filledFields.push("username");
-      lastFilled = usernameField;
-    }
-    if (cred.password && passwordField) {
-      await passwordField.locator.fill(cred.password, { timeout: 5_000 });
-      filledFields.push("password");
-      lastFilled = passwordField;
-    }
-    if (cred.totp && totpField) {
-      await totpField.locator.fill(cred.totp, { timeout: 5_000 });
-      filledFields.push("totp");
-      lastFilled = totpField;
+    for (const target of input.params.fields) {
+      const value =
+        target.opField === "username"
+          ? cred.username
+          : target.opField === "password"
+            ? cred.password
+            : cred.totp;
+      if (!value) {
+        throw new Error(
+          `1Password item "${cred.title}" has no value for requested opField "${target.opField}".`,
+        );
+      }
+      const located = await findFirstVisibleEditable(input.page, [target.selector]);
+      if (!located) {
+        throw new Error(
+          `No visible editable element matched selector "${target.selector}" for opField "${target.opField}".`,
+        );
+      }
+      if (target.opField === "password") {
+        const inputType = await located.locator
+          .evaluate((el) => (el instanceof HTMLInputElement ? el.type.toLowerCase() : ""))
+          .catch(() => "");
+        if (inputType !== "password") {
+          throw new Error(
+            `Refusing to fill password into selector "${target.selector}" because its input type is "${inputType || "unknown"}" (must be type="password").`,
+          );
+        }
+      }
+      await located.locator.fill(value, { timeout: 5_000 });
+      filledFields.push(target.opField);
+      lastFilled = located;
     }
 
     const originalFrameUrl = lastFilled?.frame.url() ?? originalUrl;
@@ -464,8 +443,20 @@ export async function opAccessCredentialFillInPlaywright(input: {
       url: input.page.url(),
       redirected: input.page.url() !== originalUrl,
     };
-    if (filledFields.length > 0 && input.params.submit !== false) {
-      submitted = await submitLoginForm(input.page, lastFilled);
+    if (filledFields.length > 0 && input.params.submit === true) {
+      if (input.params.submitSelector) {
+        const btn = await findFirstVisibleEditable(
+          input.page,
+          [input.params.submitSelector],
+          lastFilled?.frame ?? null,
+        );
+        if (btn) {
+          await btn.locator.click({ timeout: 5_000 });
+          submitted = true;
+        }
+      } else {
+        submitted = await submitLoginForm(input.page, lastFilled);
+      }
       if (submitted) {
         navResult = await waitForPostSubmitNavigation(
           input.page,

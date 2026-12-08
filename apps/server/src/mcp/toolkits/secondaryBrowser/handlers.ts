@@ -143,10 +143,13 @@ async function receiveSecretFromOpWorker(args: {
 }
 
 function buildCredentialFillScript(
-  username: string,
-  password: string,
-  totp: string,
+  targets: ReadonlyArray<{
+    readonly opField: "username" | "password" | "totp";
+    readonly selector: string;
+    readonly value: string;
+  }>,
   submit: boolean,
+  submitSelector?: string,
 ): string {
   return `(() => {
     const setVal = (el, val) => {
@@ -156,30 +159,30 @@ function buildCredentialFillScript(
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    const visible = (el) => {
-      if (!el || el.disabled || el.readOnly) return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    };
-    const inputs = [...document.querySelectorAll('input')].filter(visible);
-    const pwEl = inputs.find((i) => i.type === 'password');
-    const scope = (pwEl && pwEl.form) ? [...pwEl.form.querySelectorAll('input')].filter(visible) : inputs;
-    const userEl = scope.find((i) => ['email','text','tel'].includes(i.type) && !/search|otp|code|totp/i.test((i.name||'')+(i.id||'')+(i.autocomplete||'')));
-    const otpEl = inputs.find((i) => /one-time-code|otp|totp|2fa|mfa/i.test((i.autocomplete||'')+(i.name||'')+(i.id||'')));
-    let filledUsername = false, filledPassword = false, filledTotp = false, submitted = false;
-    const u = ${JSON.stringify(username)};
-    const p = ${JSON.stringify(password)};
-    const t = ${JSON.stringify(totp)};
-    if (u && userEl) { setVal(userEl, u); filledUsername = true; }
-    if (p && pwEl) { setVal(pwEl, p); filledPassword = true; }
-    if (t && otpEl) { setVal(otpEl, t); filledTotp = true; }
-    if (${JSON.stringify(submit)}) {
-      const form = (pwEl && pwEl.form) || (userEl && userEl.form) || (otpEl && otpEl.form);
-      const btn = form ? form.querySelector('button[type="submit"], input[type="submit"], button:not([type])') : null;
-      if (btn) { btn.click(); submitted = true; }
-      else if (form && typeof form.requestSubmit === 'function') { form.requestSubmit(); submitted = true; }
+    const targets = ${JSON.stringify(targets)};
+    const filledFields = [];
+    let lastForm = null;
+    for (const t of targets) {
+      const el = document.querySelector(t.selector);
+      if (!el) throw new Error('No element matched selector: ' + t.selector);
+      if (t.opField === 'password') {
+        const ty = (el instanceof HTMLInputElement ? el.type : '').toLowerCase();
+        if (ty !== 'password') {
+          throw new Error('Refusing to fill password into non-password input (' + (ty || 'unknown') + ') for selector: ' + t.selector);
+        }
+      }
+      setVal(el, t.value);
+      filledFields.push(t.opField);
+      if (el.form) lastForm = el.form;
     }
-    return { filledUsername, filledPassword, filledTotp, submitted, url: location.href };
+    let submitted = false;
+    if (${JSON.stringify(submit)}) {
+      const subSel = ${JSON.stringify(submitSelector ?? "")};
+      const btn = subSel ? document.querySelector(subSel) : null;
+      if (btn && typeof btn.click === 'function') { btn.click(); submitted = true; }
+      else if (lastForm && typeof lastForm.requestSubmit === 'function') { lastForm.requestSubmit(); submitted = true; }
+    }
+    return { filledFields, submitted, url: location.href };
   })()`;
 }
 
@@ -275,6 +278,13 @@ export const layer = McpToolAccess.toLayer(SecondaryBrowserToolkit, {
             message: "`approvedScope` and `purpose` are required for `credential_fill`.",
           });
         }
+        if (!input.fields || input.fields.length === 0) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "`fields` (explicit [{ opField, selector }] list) is required for `credential_fill`. No heuristic field matching is allowed.",
+          });
+        }
         const workerArgs: Array<string> = [
           "credential-pipe",
           "--approved-scope",
@@ -303,16 +313,31 @@ export const layer = McpToolAccess.toLayer(SecondaryBrowserToolkit, {
         let script: string;
         try {
           const parsed = JSON.parse(rawBuf.toString("utf8")) as {
+            readonly title?: string;
             readonly username?: string;
             readonly password?: string;
             readonly totp?: string;
           };
-          script = buildCredentialFillScript(
-            parsed.username ?? "",
-            parsed.password ?? "",
-            parsed.totp ?? "",
-            input.submit === true,
-          );
+          const targets = input.fields.map((f) => {
+            const value =
+              f.opField === "username"
+                ? (parsed.username ?? "")
+                : f.opField === "password"
+                  ? (parsed.password ?? "")
+                  : (parsed.totp ?? "");
+            if (!value) {
+              throw new Error(
+                `1Password item "${parsed.title ?? "unknown"}" has no value for opField "${f.opField}".`,
+              );
+            }
+            return { opField: f.opField, selector: f.selector, value };
+          });
+          script = buildCredentialFillScript(targets, input.submit === true, input.submitSelector);
+        } catch (error) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: error instanceof Error ? error.message : String(error),
+          });
         } finally {
           rawBuf.fill(0);
         }

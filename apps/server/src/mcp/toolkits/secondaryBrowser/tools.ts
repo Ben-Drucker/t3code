@@ -69,6 +69,17 @@ const SecondaryBrowserTool = Tool.make("t3_secondary_browser", {
     username: Schema.optionalKey(
       Schema.String.annotate({ description: "Optional username filter for credential_fill." }),
     ),
+    fields: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          opField: Schema.Literals(["username", "password", "totp"]),
+          selector: Schema.String,
+        }),
+      ).annotate({
+        description:
+          "Required for credential_fill: explicit { opField, selector } pairs. No heuristics; refuses to fill password into a non-password input.",
+      }),
+    ),
     includeTotp: Schema.optionalKey(
       Schema.Boolean.annotate({
         description: "Whether to include TOTP when available (default true).",
@@ -76,8 +87,11 @@ const SecondaryBrowserTool = Tool.make("t3_secondary_browser", {
     ),
     submit: Schema.optionalKey(
       Schema.Boolean.annotate({
-        description: "Whether to click submit after filling (default false).",
+        description: "Whether to click submitSelector after filling (default false).",
       }),
+    ),
+    submitSelector: Schema.optionalKey(
+      Schema.String.annotate({ description: "Optional exact CSS selector for submit button." }),
     ),
     since: Schema.optionalKey(
       Schema.Number.annotate({ description: "Unix epoch seconds when SMS OTP was requested." }),
