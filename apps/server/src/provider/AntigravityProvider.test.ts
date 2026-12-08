@@ -309,15 +309,10 @@ describe("Antigravity model catalog", () => {
     expect(thinkingOf("plain")).toBeUndefined();
     expect(thinkingOf("unseen")).toBeUndefined();
     for (const model of models.filter((entry) => entry.slug !== "unseen")) {
+      const max = model.slug === "gemini-4-carbon" ? 512_000 : 256_000;
       expect(
-        model.capabilities?.optionDescriptors?.filter((option) => option.disabledReason),
-      ).toMatchObject([
-        {
-          id: "contextLimit",
-          currentValue: model.slug === "gemini-4-carbon" ? "512000" : "256000",
-          disabledReason: "Fixed for Antigravity models",
-        },
-      ]);
+        model.capabilities?.optionDescriptors?.find((option) => option.id === "contextLimit"),
+      ).toMatchObject({ tokenRange: { max, jumpAbove: max - 48_000 } });
     }
   });
 

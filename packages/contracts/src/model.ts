@@ -36,7 +36,14 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
    */
   role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
   /** Also accepts any whole token count in this range; `options` are the snap points. */
-  tokenRange: Schema.optional(Schema.Struct({ min: Schema.Number, max: Schema.Number })),
+  tokenRange: Schema.optional(
+    Schema.Struct({
+      min: Schema.Number,
+      max: Schema.Number,
+      /** Counts between this and `max` are not offered; the slider jumps across the gap. */
+      jumpAbove: Schema.optional(Schema.Number),
+    }),
+  ),
 });
 export type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
 

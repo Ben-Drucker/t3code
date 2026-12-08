@@ -1,5 +1,5 @@
 import type { SelectProviderOptionDescriptor } from "@t3tools/contracts";
-import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
+import { contextLimitAcrossGap, formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import { useGT } from "gt-react";
 import { type CSSProperties, type KeyboardEvent, useState } from "react";
 
@@ -52,7 +52,8 @@ export function ContextLimitSlider(props: {
   const chosen = /^\d+$/.test(value) ? Number(value) : null;
   const [dragged, setDragged] = useState<number | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
-  const clamp = (tokens: number) => Math.min(max, Math.max(min, Math.round(tokens)));
+  const clamp = (tokens: number) =>
+    contextLimitAcrossGap(Math.min(max, Math.max(min, Math.round(tokens))), descriptor.tokenRange);
   const shown = dragged ?? chosen ?? clamp(props.currentLimit ?? max);
 
   const snapped = (tokens: number) => {
@@ -134,7 +135,14 @@ export function ContextLimitSlider(props: {
         step={DRAG_STEP_TOKENS}
         value={shown}
         style={style}
-        onChange={(event) => setDragged(snapped(Number(event.currentTarget.value)))}
+        onChange={(event) =>
+          setDragged(
+            contextLimitAcrossGap(
+              snapped(Number(event.currentTarget.value)),
+              descriptor.tokenRange,
+            ),
+          )
+        }
         onPointerUp={() => commit(dragged)}
         onKeyDown={keepKeys}
         onKeyUp={() => commit(dragged)}

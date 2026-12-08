@@ -8,11 +8,22 @@ const CONTEXT_LIMIT_SNAP_TOKENS = 50_000;
 const CONTEXT_LIMIT_MIN_TOKENS = 10_000;
 
 /** Snap points below `max`, then `max` itself. */
-function contextLimitSnapPoints(max: number): number[] {
+function contextLimitSnapPoints(max: number, jumpAbove?: number): number[] {
+  const top = jumpAbove ?? max;
   const points: number[] = [];
-  for (let tokens = CONTEXT_LIMIT_SNAP_TOKENS; tokens < max; tokens += CONTEXT_LIMIT_SNAP_TOKENS)
+  for (let tokens = CONTEXT_LIMIT_SNAP_TOKENS; tokens < top; tokens += CONTEXT_LIMIT_SNAP_TOKENS)
     points.push(tokens);
-  return [...points, max];
+  return jumpAbove === undefined ? [...points, max] : [...points, jumpAbove, max];
+}
+
+/** Moves a count inside a descriptor's gap to the nearer edge. */
+export function contextLimitAcrossGap(
+  tokens: number,
+  range: { readonly max: number; readonly jumpAbove?: number | undefined },
+): number {
+  const { max, jumpAbove } = range;
+  if (jumpAbove === undefined || tokens <= jumpAbove || tokens >= max) return tokens;
+  return tokens - jumpAbove < max - tokens ? jumpAbove : max;
 }
 
 /**
@@ -23,14 +34,26 @@ export function contextLimitDescriptor(input: {
   readonly max: number;
   readonly defaultDescription?: string;
   readonly lockedOnceStarted?: boolean;
+  /** Offer nothing between this and `max`, which then means the agent's own threshold. */
+  readonly jumpAbove?: number;
 }): SelectProviderOptionDescriptor {
   const max = Math.max(CONTEXT_LIMIT_MIN_TOKENS, Math.floor(input.max));
+  const jumpAbove =
+    input.jumpAbove !== undefined &&
+    input.jumpAbove > CONTEXT_LIMIT_MIN_TOKENS &&
+    input.jumpAbove < max
+      ? Math.floor(input.jumpAbove)
+      : undefined;
   return {
     id: CONTEXT_LIMIT_OPTION,
     label: "Compact at",
     type: "select",
     ...(input.lockedOnceStarted ? { lockedOnceStarted: true } : {}),
-    tokenRange: { min: CONTEXT_LIMIT_MIN_TOKENS, max },
+    tokenRange: {
+      min: CONTEXT_LIMIT_MIN_TOKENS,
+      max,
+      ...(jumpAbove === undefined ? {} : { jumpAbove }),
+    },
     options: [
       {
         id: "default",
@@ -38,7 +61,7 @@ export function contextLimitDescriptor(input: {
         isDefault: true,
         ...(input.defaultDescription ? { description: input.defaultDescription } : {}),
       },
-      ...contextLimitSnapPoints(max).map((tokens) => ({
+      ...contextLimitSnapPoints(max, jumpAbove).map((tokens) => ({
         id: String(tokens),
         label: formatContextWindowTokens(tokens),
       })),
