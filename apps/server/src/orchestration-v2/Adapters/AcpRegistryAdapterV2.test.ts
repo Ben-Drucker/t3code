@@ -2300,6 +2300,14 @@ describe("AcpRegistryAdapterV2", () => {
         type: "emit_inbound",
         frame: { kind: "response", method: "session/prompt", result: { stopReason: "end_turn" } },
       };
+      const nativeEvent = (type: string, data: Record<string, unknown> = {}) => ({
+        type: "emit_inbound",
+        frame: {
+          kind: "notification",
+          method: "github.com/copilot/sessionEvent",
+          params: { sessionId, type, data },
+        },
+      });
       // Recorded from Copilot 1.0.122 with Haiku 5.5. The summary still exceeds the target.
       const session = yield* openClaudeReplaySession(
         [
@@ -2338,10 +2346,40 @@ describe("AcpRegistryAdapterV2", () => {
             },
           },
           update({ sessionUpdate: "usage_update", used: 33_508, size: 872_000 }),
-          endPrompt,
+          {
+            ...endPrompt,
+            frame: {
+              ...endPrompt.frame,
+              result: {
+                stopReason: "end_turn",
+                usage: { inputTokens: 500, outputTokens: 200, totalTokens: 700 },
+              },
+            },
+          },
           expectPrompt(),
+          nativeEvent("assistant.turn_start"),
           update({ sessionUpdate: "usage_update", used: 34_000, size: 872_000 }),
-          endPrompt,
+          nativeEvent("assistant.usage", {
+            inputTokens: 35_000,
+            outputTokens: 12,
+            cacheReadTokens: 30_000,
+          }),
+          nativeEvent("assistant.usage", {
+            inputTokens: 36_000,
+            outputTokens: 13,
+            reasoningTokens: 5,
+          }),
+          nativeEvent("assistant.idle"),
+          {
+            ...endPrompt,
+            frame: {
+              ...endPrompt.frame,
+              result: {
+                stopReason: "end_turn",
+                usage: { inputTokens: 36_000, outputTokens: 13, totalTokens: 36_013 },
+              },
+            },
+          },
           expectPrompt(),
           endPrompt,
         ],
@@ -2370,6 +2408,20 @@ describe("AcpRegistryAdapterV2", () => {
       );
       assert.lengthOf(compactions, 1);
       assert.include(compactions[0], { beforeTokenCount: 33_604, afterTokenCount: 33_508 });
+      const completed = events.find(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+      );
+      assert.deepInclude(
+        completed?.type === "provider_turn.updated" ? completed.providerTurn.turnTokenUsage : null,
+        {
+          usageStatus: "complete",
+          inputTokens: 71_000,
+          outputTokens: 25,
+          cachedInputTokens: 30_000,
+          reasoningTokens: 5,
+        },
+      );
       yield* session.runtime.startTurn(turn(3));
       yield* session.terminal;
       assert.lengthOf(session.prompts, 4);

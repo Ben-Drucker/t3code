@@ -323,6 +323,10 @@ export interface AcpAdapterV2ExtensionContext {
   }) => Effect.Effect<void>;
   /** For compactions reported outside ACP `compaction_update`. */
   readonly markSessionCompacted: (sessionId: string) => Effect.Effect<void>;
+  readonly reportPromptUsage: (
+    sessionId: string,
+    usage: EffectAcpSchema.Usage,
+  ) => Effect.Effect<void>;
   /**
    * For agents that hold `session/prompt` past their foreground work on ACP v1. An idle settles
    * the run only after a `running` report during it, so an earlier prompt's idle cannot.
@@ -9272,6 +9276,20 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 runRuntimeCallbackAtGeneration(
                   handlerGeneration,
                   markSessionCompacted(sessionId),
+                ).pipe(Effect.asVoid),
+              reportPromptUsage: (sessionId, usage) =>
+                runRuntimeCallbackAtGeneration(
+                  handlerGeneration,
+                  Effect.gen(function* () {
+                    const context = yield* Ref.get(activeTurn);
+                    if (
+                      context?.nativeThreadId !== sessionId ||
+                      context.finalized ||
+                      context.interrupted
+                    )
+                      return;
+                    context.promptUsage = addAcpUsage(context.promptUsage, usage);
+                  }),
                 ).pipe(Effect.asVoid),
               reportForegroundWork: (notice) =>
                 runRuntimeCallbackAtGeneration(

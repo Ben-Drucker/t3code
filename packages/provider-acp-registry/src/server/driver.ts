@@ -71,6 +71,7 @@ import { withKimiContextControls } from "./kimiCompaction.ts";
 import { isKimiAgent, probeKimiUsage } from "./kimiUsage.ts";
 import { withKimiRuntimeControls } from "./kimiModes.ts";
 import { isCopilotAgent, withCopilotContextControl } from "./copilotAcp.ts";
+import { copilotQuotaLimits, readCopilotQuota } from "./copilotQuota.ts";
 import {
   acpRegistryCurrentModelOptions,
   acpRegistryModelsToDiscover,
@@ -840,6 +841,34 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       );
       return { ...provider, usageLimits };
     });
+    const copilotQuota = isCopilotAgent(effectiveConfig)
+      ? catalog.resolve(effectiveConfig, host.paths.cwd, processEnvironment).pipe(
+          Effect.flatMap(({ spawn }) => readCopilotQuota(spawn)),
+          Effect.scoped,
+          Effect.timeoutOption("6 seconds"),
+          Effect.map(Option.getOrUndefined),
+          Effect.orElseSucceed(() => undefined),
+          Effect.flatMap((body) =>
+            DateTime.now.pipe(
+              Effect.map((now) => copilotQuotaLimits(body, DateTime.formatIso(now))),
+            ),
+          ),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        )
+      : undefined;
+    const withCopilotQuota = Effect.fn("AcpRegistryDriver.withCopilotQuota")(function* (
+      provider: ServerProvider,
+    ) {
+      if (
+        copilotQuota === undefined ||
+        provider.status !== "ready" ||
+        provider.auth.status === "unauthenticated"
+      ) {
+        return provider;
+      }
+      const usageLimits = yield* copilotQuota;
+      return { ...provider, usageLimits };
+    });
     // A local executable's version comes only from probing it, so readiness checks reuse the last report.
     const reportedLocalVersion = yield* Ref.make<string | null>(null);
     const checkProvider = checkAcpRegistryProviderReadiness(readinessInput).pipe(
@@ -855,6 +884,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       ),
       Effect.flatMap(withLiveRuntimeState),
       Effect.flatMap(withKimiUsage),
+      Effect.flatMap(withCopilotQuota),
     );
     const modelsToDiscover = Effect.fn("AcpRegistryDriver.modelsToDiscover")(function* (
       provider: ServerProvider,
@@ -1058,6 +1088,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       // Inspection may fetch the registry when its disk cache is missing; creation must not wait on that.
       initialSnapshot: () => buildInitialAcpRegistrySnapshot(readinessInput),
       checkProvider,
+      ...(copilotQuota === undefined ? {} : { checkUsageLimits: copilotQuota }),
       enrichSnapshot: Effect.fn("enrichSnapshot")(function* ({
         snapshot,
         getSnapshot,

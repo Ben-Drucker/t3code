@@ -25,6 +25,7 @@ export const copilotClientCapabilitiesMeta = {
       "assistant.message_delta",
       "assistant.reasoning_delta",
       "session.compaction_complete",
+      "assistant.usage",
       "assistant.turn_start",
       "assistant.idle",
       "tool.execution_start",
@@ -91,6 +92,16 @@ const CopilotSessionEvent = Schema.Struct({
   agentId: Schema.optionalKey(Schema.String),
   data: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
+
+const decodeCopilotUsage = Schema.decodeUnknownOption(
+  Schema.Struct({
+    inputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    outputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    cacheReadTokens: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    cacheWriteTokens: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    reasoningTokens: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  }),
+);
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -191,6 +202,22 @@ export function makeCopilotSubagentRouting() {
             childSessionId: childSessionId(data.toolCallId),
             status: event.type === "subagent.failed" ? "failed" : "completed",
             result: typeof data.error === "string" ? data.error : null,
+          });
+        }
+        // The ACP prompt response arrives after assistant.idle and may repeat a prior sample.
+        case "assistant.usage": {
+          if (event.agentId !== undefined) return Effect.void;
+          const usage = decodeCopilotUsage(data);
+          if (usage._tag === "None") return Effect.void;
+          const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens } =
+            usage.value;
+          return context.reportPromptUsage(event.sessionId, {
+            inputTokens,
+            outputTokens,
+            totalTokens: inputTokens + outputTokens,
+            ...(cacheReadTokens === undefined ? {} : { cachedReadTokens: cacheReadTokens }),
+            ...(cacheWriteTokens === undefined ? {} : { cachedWriteTokens: cacheWriteTokens }),
+            ...(reasoningTokens === undefined ? {} : { thoughtTokens: reasoningTokens }),
           });
         }
         // Copilot sends no ACP compaction_update; agentId marks a subagent's own compaction.
