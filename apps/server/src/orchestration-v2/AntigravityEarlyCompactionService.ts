@@ -1,7 +1,12 @@
+import * as NodeFs from "node:fs/promises";
+import * as NodePath from "node:path";
+
 import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as ProjectService from "../project/ProjectService.ts";
 import { forkParked } from "../serverActivation.ts";
 import {
   antigravityEarlyCompactionSteerTarget,
@@ -10,67 +15,117 @@ import {
   EARLY_COMPACTION_SAVE_TEXT,
   EARLY_COMPACTION_STEER_TEXT,
   earlyCompactionMessageId,
+  earlyCompactionMessageIds,
+  pendingEarlyCompaction,
+  type EarlyCompactionStep,
 } from "./AntigravityEarlyCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
+const RECENT_RUNS = 20;
+// The compact-file skill leaves this marker in the file until its last chunk is written.
+const UNFINISHED_MARKER = "<!-- COMPACTION-APPEND-POINT -->";
+
+/** Whether the compact-file skill finished a compaction file in `cwd` at or after `since`. */
+export const hasFreshCompactionFile = (cwd: string, sinceMs: number) =>
+  Effect.promise(async () => {
+    const dir = NodePath.join(cwd, "task-history-compactions");
+    const names = await NodeFs.readdir(dir).catch(() => [] as string[]);
+    // The skill names files by the second, so allow for clock rounding.
+    for (const name of names) {
+      if (!/^COMPACTION-.*\.md$/.test(name)) continue;
+      const path = NodePath.join(dir, name);
+      const stat = await NodeFs.stat(path).catch(() => null);
+      if (stat === null || stat.size === 0 || stat.mtimeMs < sinceMs - 2_000) continue;
+      const text = await NodeFs.readFile(path, "utf8").catch(() => "");
+      if (text.trim().length > 0 && !text.includes(UNFINISHED_MARKER)) return true;
+    }
+    return false;
+  });
+
 /**
  * Early compaction for Antigravity, which has no native threshold: once the session crosses the
  * thread's "Compact at" choice (mid-reply via a steer, or after a run), it asks for
- * `/compact-file`, then sends `/load-compaction` in a fresh session.
+ * `/compact-file`; once that file exists and the thread is idle, it sends `/load-compaction`
+ * in a fresh session.
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const projects = yield* ProjectService.ProjectService;
   const steeredRunIds = new Set<RunId>();
 
   const loadRecords = Effect.fn("AntigravityEarlyCompactionService.loadRecords")(function* (
     threadId: ThreadId,
-    runId: RunId | null,
   ) {
     const thread = yield* projections.getThread(threadId);
     const providerThreadIds =
       thread.activeProviderThreadId === null ? [] : [thread.activeProviderThreadId];
     const records = yield* projections.getThreadRecords(
       threadId,
-      ["runs", "messages", "providerThreads", "providerTurns", "runtimeRequests", "turnItems"],
+      ["runs", "providerThreads", "providerTurns", "runtimeRequests", "turnItems"],
       {
-        ...(runId === null ? {} : { messageRunIds: [runId] }),
         turnItemStatuses: ["pending", "running", "waiting"],
         runStatuses: ["preparing", "starting", "running", "waiting", "rolled_back"],
-        includeLatestRun: true,
+        latestRunLimit: RECENT_RUNS,
         providerThreadIds,
         providerTurnThreadIds: providerThreadIds,
         latestProviderTurnUsageOnly: true,
         runtimeRequestStatuses: ["pending"],
       },
     );
-    if (runId === null) return records;
-    const steer = yield* projections.getThreadRecords(threadId, ["messages"], {
-      messageIds: [MessageId.make(earlyCompactionMessageId(threadId, runId, "steer"))],
+    const runIds = records.runs.map((run) => run.id);
+    const { messages } = yield* projections.getThreadRecords(threadId, ["messages"], {
+      messageIds: [
+        ...records.runs.map((run) => run.userMessageId),
+        ...earlyCompactionMessageIds(threadId, runIds),
+      ].map((id) => MessageId.make(id)),
     });
-    return { ...records, messages: [...records.messages, ...steer.messages] };
+    return { ...records, messages };
   });
+
+  const send = (threadId: ThreadId, runId: RunId, step: EarlyCompactionStep) => {
+    const id = earlyCompactionMessageId(threadId, runId, step);
+    return orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`server:${id}`),
+      messageId: MessageId.make(id),
+      threadId,
+      text:
+        step === "steer"
+          ? EARLY_COMPACTION_STEER_TEXT
+          : step === "save"
+            ? EARLY_COMPACTION_SAVE_TEXT
+            : EARLY_COMPACTION_LOAD_TEXT,
+      attachments: [],
+      createdBy: "agent",
+      creationSource: "server",
+      // The fresh session is the `/clear` between saving and loading the compaction.
+      ...(step === "load" ? { freshContext: true } : {}),
+      dispatchMode:
+        step === "steer"
+          ? { type: "steer_active", targetRunId: runId }
+          : { type: "start_immediately" },
+    });
+  };
 
   const advance = Effect.fn("AntigravityEarlyCompactionService.advance")(
     function* (threadId: ThreadId, completedRunId: RunId) {
       steeredRunIds.delete(completedRunId);
-      const next = antigravityEarlyCompactionStep(yield* loadRecords(threadId, completedRunId));
+      const records = yield* loadRecords(threadId);
+      const pending = pendingEarlyCompaction(records);
+      let fresh = false;
+      if (pending !== null) {
+        const cwd =
+          records.thread.worktreePath ??
+          (yield* projects
+            .getById(records.thread.projectId, { includeDeleted: true })
+            .pipe(Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot)));
+        fresh = cwd === undefined ? false : yield* hasFreshCompactionFile(cwd, pending.since);
+      }
+      const next = antigravityEarlyCompactionStep(records, fresh);
       if (next === null || next.runId !== completedRunId) return;
-      const id = earlyCompactionMessageId(threadId, next.runId, next.step);
-      yield* orchestrator.dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make(`server:${id}`),
-        messageId: MessageId.make(id),
-        threadId,
-        text: next.step === "save" ? EARLY_COMPACTION_SAVE_TEXT : EARLY_COMPACTION_LOAD_TEXT,
-        attachments: [],
-        createdBy: "agent",
-        creationSource: "server",
-        // The fresh session is the `/clear` between saving and loading the compaction.
-        ...(next.step === "load" ? { freshContext: true } : {}),
-        dispatchMode: { type: "start_immediately" },
-      });
+      yield* send(threadId, next.runId, next.step);
     },
     (effect, threadId) =>
       effect.pipe(
@@ -82,25 +137,11 @@ export const make = Effect.gen(function* () {
 
   const steer = Effect.fn("AntigravityEarlyCompactionService.steer")(
     function* (threadId: ThreadId) {
-      const records = yield* loadRecords(threadId, null);
-      const running = records.runs.find((run) => run.status === "running");
-      if (running === undefined || steeredRunIds.has(running.id)) return;
-      const withSteer = yield* loadRecords(threadId, running.id);
-      const runId = antigravityEarlyCompactionSteerTarget(withSteer);
-      if (runId === null) return;
+      const records = yield* loadRecords(threadId);
+      const runId = antigravityEarlyCompactionSteerTarget(records);
+      if (runId === null || steeredRunIds.has(runId)) return;
       steeredRunIds.add(runId);
-      const id = earlyCompactionMessageId(threadId, runId, "steer");
-      yield* orchestrator.dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make(`server:${id}`),
-        messageId: MessageId.make(id),
-        threadId,
-        text: EARLY_COMPACTION_STEER_TEXT,
-        attachments: [],
-        createdBy: "agent",
-        creationSource: "server",
-        dispatchMode: { type: "steer_active", targetRunId: runId },
-      });
+      yield* send(threadId, runId, "steer");
     },
     (effect, threadId) =>
       effect.pipe(
