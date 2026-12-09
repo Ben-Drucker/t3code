@@ -18,14 +18,18 @@ import {
 } from "@t3tools/contracts";
 import {
   BlocksIcon,
+  CheckIcon,
   ChevronRightIcon,
+  ClockIcon,
   FolderIcon,
   MessagesSquareIcon,
+  MinusIcon,
   PackageIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
   UserRoundIcon,
   WrenchIcon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react";
 import { T, msg, useGT, useMessages } from "gt-react";
@@ -115,6 +119,10 @@ export type ComposerCommandItem =
       status: ComposerToolGroup["status"];
       toolCount: number;
       expanded: boolean;
+      /** 0 for a tool source; deeper for a shared-name folder inside it. */
+      depth: number;
+      /** The tools' state for this thread, as the tools button sets it; null where it has none. */
+      toolState: AgentToolState | null;
       label: string;
       description: string;
     }
@@ -126,6 +134,8 @@ export type ComposerCommandItem =
       tool: string | null;
       status: ComposerToolGroup["status"];
       deferred: boolean;
+      depth: number;
+      toolState: AgentToolState | null;
       label: string;
       description: string;
     }
@@ -149,6 +159,34 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     };
+
+export type AgentToolState = "direct" | "deferred" | "off" | "mixed";
+
+/** Read-only: the tools button changes these. */
+function AgentToolStateIcon(props: { readonly state: AgentToolState }) {
+  const gt = useGT();
+  const { Icon, label } =
+    props.state === "direct"
+      ? { Icon: CheckIcon, label: gt("On") }
+      : props.state === "deferred"
+        ? { Icon: ClockIcon, label: gt("Deferred") }
+        : props.state === "off"
+          ? { Icon: XIcon, label: gt("Off") }
+          : { Icon: MinusIcon, label: gt("Mixed") };
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "ms-auto inline-flex size-4 shrink-0 items-center justify-center",
+        props.state === "off" ? "text-destructive-foreground" : "text-secondary-label",
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3.5" />
+    </span>
+  );
+}
 
 /** Rows of one tool source, shown under its header while the header is open. */
 type MenuBlock =
@@ -406,6 +444,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       data-composer-item-id={props.item.id}
       active={props.isActive}
       className={isDirectory ? "pe-8" : undefined}
+      style={
+        (props.item.type === "agent-section" || props.item.type === "agent-tool") &&
+        props.item.depth > 0
+          ? { paddingInlineStart: `${0.5 + props.item.depth * 1}rem` }
+          : undefined
+      }
       onMouseMove={() => {
         if (!props.isActive) props.onHighlight(props.item.id);
       }}
@@ -453,7 +497,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           )}
         />
       ) : null}
-      {props.item.type === "agent-section" ? (
+      {props.item.type === "agent-section" && props.item.depth === 0 ? (
         <AgentToolSourceIcon
           source={props.item.source}
           className="size-4 shrink-0 text-secondary-label"
@@ -518,10 +562,17 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         {props.item.type === "agent-section" ? (
           <AgentSectionBadge status={props.item.status} toolCount={props.item.toolCount} />
         ) : null}
-        {props.item.type === "agent-tool" && props.item.deferred ? (
+        {props.item.type === "agent-tool" &&
+        props.item.tool !== null &&
+        props.item.toolState === null &&
+        props.item.deferred ? (
           <Badge className="ms-auto" size="sm" variant="outline">
             deferred
           </Badge>
+        ) : null}
+        {(props.item.type === "agent-section" || props.item.type === "agent-tool") &&
+        props.item.toolState !== null ? (
+          <AgentToolStateIcon state={props.item.toolState} />
         ) : null}
       </span>
     </CommandItem>

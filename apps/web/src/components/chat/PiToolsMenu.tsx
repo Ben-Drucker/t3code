@@ -26,6 +26,8 @@ import { ComposerControl } from "./ComposerControl";
 import {
   buildPiToolTree,
   builtinToolSource,
+  filterPiToolTree,
+  piToolFolderIds,
   piToolAllows,
   piToolsState,
   piToolsUnder,
@@ -92,9 +94,13 @@ function PiToolsPanel(props: {
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
   const [acknowledged, setAcknowledged] = useState(false);
+  const [search, setSearch] = useState("");
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
-  const tree = buildPiToolTree(tools, builtinToolSource(props.driver));
+  const tree = filterPiToolTree(buildPiToolTree(tools, builtinToolSource(props.driver)), search);
+  // Every folder holding a match opens while searching.
+  const visibleTools = tree.flatMap(piToolsUnder);
+  const shownExpanded = search.trim() === "" ? expanded : new Set(piToolFolderIds(tree));
 
   const change = (next: PiToolChoices) => {
     setEdited(next);
@@ -151,20 +157,34 @@ function PiToolsPanel(props: {
           <span className="flex-1 text-secondary-label">{gt("Applies from the next message")}</span>
           <ToolStateToggle
             labeled
-            label={gt("All tools")}
-            state={piToolsState(tools, choices)}
+            label={search.trim() === "" ? gt("All tools") : gt("All matching tools")}
+            state={piToolsState(visibleTools, choices)}
             allows={() => true}
-            onChange={(state) => change(withPiToolsState(choices, tools, state))}
+            onChange={(state) => change(withPiToolsState(choices, visibleTools, state))}
+          />
+        </div>
+        <div className="border-b px-3 py-1.5">
+          <Input
+            size="sm"
+            type="search"
+            className="h-6"
+            placeholder={gt("Search tools")}
+            aria-label={gt("Search tools")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+          {tree.length === 0 ? (
+            <p className="px-3 py-2 text-secondary-label text-xs">{gt("No matching tools.")}</p>
+          ) : null}
           {tree.map((node) => (
             <PiToolRow
               key={node.id}
               node={node}
               depth={0}
               choices={choices}
-              expanded={expanded}
+              expanded={shownExpanded}
               onToggleFolder={toggleFolder}
               onChange={change}
             />

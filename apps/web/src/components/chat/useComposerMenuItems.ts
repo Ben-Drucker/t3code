@@ -17,6 +17,7 @@ import {
 } from "./composerEmojiMenu";
 import type {
   ComposerToolGroup,
+  PiToolsSnapshot,
   EnvironmentId,
   ProjectId,
   ProviderDriverKind,
@@ -57,7 +58,14 @@ import {
   matchesPullRequestQuery,
   rankPullRequestMatches,
 } from "../pullRequest/pullRequestList.logic";
-import type { ComposerCommandItem } from "./ComposerCommandMenu";
+import type { AgentToolState, ComposerCommandItem } from "./ComposerCommandMenu";
+import {
+  buildPrefixTree,
+  piToolState,
+  piToolsUnder,
+  TOOL_PICKER_DRIVERS,
+  type PiToolNode,
+} from "@t3tools/shared/piToolTree";
 import {
   buildAgentToolSections,
   matchesAgentModelRow,
@@ -93,6 +101,7 @@ function agentConfigMenuItems(
   query: string,
   overrides: ReadonlyMap<string, boolean>,
   hasModelMatches: boolean,
+  toolStates: AgentToolStates | null,
   gt: ReturnType<typeof useGT>,
 ): ComposerCommandItem[] {
   const items: ComposerCommandItem[] =
@@ -106,8 +115,11 @@ function agentConfigMenuItems(
           },
         ]
       : [];
+  const filtering = query.trim() !== "";
   for (const section of buildAgentToolSections(groups, query, overrides)) {
     const { group } = section;
+    const stateOf = (name: string) => toolStates?.stateOf(group, name) ?? null;
+    const sectionTools = filtering ? section.tools : group.tools;
     items.push({
       id: section.id,
       type: "agent-section",
@@ -116,6 +128,8 @@ function agentConfigMenuItems(
       status: group.status,
       toolCount: group.tools.length,
       expanded: section.expanded,
+      depth: 0,
+      toolState: combineToolStates(sectionTools.map((tool) => stateOf(tool.name))),
       label: group.source,
       description: "",
     });
@@ -128,24 +142,100 @@ function agentConfigMenuItems(
         tool: null,
         status: group.status,
         deferred: false,
+        depth: 1,
+        toolState: null,
         label: `${group.source} > ${AGENT_TOOL_STATUS_LABEL.checking}`,
         description: "",
       });
     }
-    for (const tool of section.tools) {
-      items.push({
+    const toolItem = (tool: (typeof group.tools)[number], depth: number, label: string) => {
+      const toolState = stateOf(tool.name);
+      return {
         id: `agent-tool:${JSON.stringify([group.source, tool.name])}`,
-        type: "agent-tool",
+        type: "agent-tool" as const,
         source: group.source,
         tool: tool.name,
         status: group.status,
         deferred: tool.deferred === true,
-        label: `${group.source} > ${tool.name}`,
+        depth,
+        toolState,
+        label,
         description: tool.description ?? "",
-      });
+      };
+    };
+    // Matches stay flat and ranked while filtering; otherwise tools fold like the tools button.
+    if (filtering) {
+      for (const tool of section.tools) {
+        items.push(toolItem(tool, 1, `${group.source} > ${tool.name}`));
+      }
+      continue;
     }
+    const byName = new Map(group.tools.map((tool) => [tool.name, tool]));
+    const tree = buildPrefixTree(
+      section.id,
+      group.tools.map((tool) => ({
+        tool: { name: tool.name, description: tool.description, loaded: true, deferrable: true },
+        name: tool.name,
+      })),
+    );
+    const walk = (nodes: ReadonlyArray<PiToolNode>, depth: number) => {
+      for (const node of nodes) {
+        if (node.tool !== null) {
+          const tool = byName.get(node.tool.name);
+          if (tool !== undefined) items.push(toolItem(tool, depth, node.label));
+          continue;
+        }
+        const under = piToolsUnder(node);
+        const folderId = `agent-folder:${JSON.stringify(node.id)}`;
+        const expanded = overrides.get(folderId) ?? false;
+        items.push({
+          id: folderId,
+          type: "agent-section",
+          source: group.source,
+          kind: group.kind,
+          status: "ready",
+          toolCount: under.length,
+          expanded,
+          depth,
+          toolState: combineToolStates(under.map((tool) => stateOf(tool.name))),
+          label: node.label,
+          description: "",
+        });
+        if (expanded) walk(node.children, depth + 1);
+      }
+    };
+    walk(tree, 1);
   }
   return items;
+}
+
+type AgentToolStates = {
+  readonly stateOf: (group: ComposerToolGroup, tool: string) => AgentToolState | null;
+};
+
+function combineToolStates(states: ReadonlyArray<AgentToolState | null>): AgentToolState | null {
+  const known = new Set(states.filter((state): state is AgentToolState => state !== null));
+  if (known.size === 0) return null;
+  const [only] = known;
+  return known.size === 1 && only !== undefined ? only : "mixed";
+}
+
+/** The picker names tools the way the harness calls them; the `%` menu groups them by source. */
+function pickerToolName(group: ComposerToolGroup, tool: string): string {
+  if (group.kind === "t3") return `mcp__t3-code__${tool}`;
+  if (group.kind === "mcp") return `mcp__${group.source}__${tool}`;
+  return tool;
+}
+
+function agentToolStates(snapshot: PiToolsSnapshot | null | undefined): AgentToolStates | null {
+  if (snapshot === null || snapshot === undefined) return null;
+  const tools = new Map(snapshot.tools.map((tool) => [tool.name, tool]));
+  return {
+    stateOf: (group, name) => {
+      const tool = tools.get(pickerToolName(group, name));
+      return tool === undefined ? null : piToolState(tool, snapshot.choices);
+    },
+  };
 }
 
 /** Builds the @, /, $ and # suggestion lists, running the searches each trigger needs. */
@@ -236,6 +326,17 @@ export function useComposerMenuItems({
       ? composerToolsEnvironment.list({
           environmentId,
           input: { threadId: activeThreadId, driver: selectedProvider, cwd: gitCwd },
+        })
+      : null,
+  );
+  // The tools button's choices, shown read-only beside each tool.
+  const piToolsQuery = useEnvironmentQuery(
+    composerTriggerKind === "agent-config" &&
+      activeThreadId !== null &&
+      TOOL_PICKER_DRIVERS.has(selectedProvider)
+      ? composerToolsEnvironment.piTools({
+          environmentId,
+          input: { threadId: activeThreadId, driver: selectedProvider },
         })
       : null,
   );
@@ -379,6 +480,7 @@ export function useComposerMenuItems({
             modelOptionsByInstance: modelMentions.modelOptionsByInstance,
             query: composerTrigger.query,
           }).length > 0,
+        agentToolStates(piToolsQuery.data),
         gt,
       );
     }

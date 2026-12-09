@@ -107,6 +107,44 @@ function groupByPrefix(
   return sortNodes(nodes);
 }
 
+/** One source's tools folded by shared name prefix, as the tool picker shows them. */
+export function buildPrefixTree(
+  parentId: string,
+  tools: ReadonlyArray<{ readonly tool: PiTool; readonly name: string }>,
+): ReadonlyArray<PiToolNode> {
+  return groupByPrefix(parentId, tools);
+}
+
+/** Keeps the tools that match `query` by name or description, and the folders that hold them. */
+export function filterPiToolTree(
+  nodes: ReadonlyArray<PiToolNode>,
+  query: string,
+): ReadonlyArray<PiToolNode> {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return nodes;
+  const matches = (node: PiToolNode, path: string) => {
+    const text = `${path} ${node.tool?.name ?? ""} ${node.tool?.description ?? ""}`
+      .toLowerCase()
+      .replace(/_/g, " ");
+    return terms.every((term) => text.includes(term.replace(/_/g, " ")));
+  };
+  const walk = (list: ReadonlyArray<PiToolNode>, path: string): PiToolNode[] =>
+    list.flatMap((node) => {
+      const here = `${path} ${node.label}`;
+      if (node.tool !== null) return matches(node, here) ? [node] : [];
+      const children = walk(node.children, here);
+      return children.length > 0 ? [{ ...node, children }] : [];
+    });
+  return walk(nodes, "");
+}
+
+/** Every folder id in the tree, for opening all of them while searching. */
+export function piToolFolderIds(nodes: ReadonlyArray<PiToolNode>): string[] {
+  return nodes.flatMap((node) =>
+    node.tool === null ? [node.id, ...piToolFolderIds(node.children)] : [],
+  );
+}
+
 /** Folds tools into source > shared name prefix > tool. */
 export function buildPiToolTree(
   tools: ReadonlyArray<PiTool>,

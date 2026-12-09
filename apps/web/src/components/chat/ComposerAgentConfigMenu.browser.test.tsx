@@ -49,6 +49,8 @@ function buildItems(query: string): ComposerCommandItem[] {
       status: section.group.status,
       toolCount: section.group.tools.length,
       expanded: section.expanded,
+      depth: 0,
+      toolState: null,
       label: section.group.source,
       description: "",
     });
@@ -61,6 +63,8 @@ function buildItems(query: string): ComposerCommandItem[] {
         tool: tool.name,
         status: section.group.status,
         deferred: false,
+        depth: 1,
+        toolState: null,
         label: `${section.group.source} > ${tool.name}`,
         description: tool.description ?? "",
       });
