@@ -40,7 +40,11 @@ import {
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
-import { antigravityContextWindow } from "../../provider/antigravityCompaction.ts";
+import {
+  antigravityContextWindow,
+  antigravityEarlyCompactionMax,
+} from "../../provider/antigravityCompaction.ts";
+import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import { readAntigravityContextUsage } from "../../provider/acp/AntigravityContextBreakdown.ts";
 import {
   observeAntigravityContextUsage,
@@ -334,6 +338,13 @@ export function makeAntigravityAcpAdapterFlavor(
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,
+    // T3's early compaction (/compact-file) runs at this size; the meters mark it.
+    compactAtMarkTokens: (selection) => {
+      const compactAt = chosenCompactAtTokens(selection);
+      return compactAt !== null && compactAt <= antigravityEarlyCompactionMax(selection.model)
+        ? compactAt
+        : null;
+    },
     makeContextCompactionObserver: () => {
       let previous: AntigravityContextReading | undefined;
       let configuration: ReadonlyArray<readonly [string, string]> | undefined;

@@ -568,6 +568,8 @@ export interface AcpAdapterV2Flavor {
   readonly contextUsageWindow?: (model: string) => number;
   /** Uses the advertised /compact command between turns at an app-selected token threshold. */
   readonly compactAtTokens?: (selection: ModelSelection) => number | null;
+  /** Marks a compaction point on the context meters without compacting there natively. */
+  readonly compactAtMarkTokens?: (selection: ModelSelection) => number | null;
   readonly getModelContextWindow?: (
     selection: ModelSelection,
     session: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -7356,15 +7358,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 fixedMaxTokens ??
                 reportedUsage.maxTokens ??
                 (polledBreakdown === undefined ? undefined : previousUsage?.maxTokens);
+              const markAt = flavor.compactAtTokens ?? flavor.compactAtMarkTokens;
               const selection =
-                flavor.compactAtTokens === undefined
+                markAt === undefined
                   ? null
                   : context?.nativeThreadId === notification.sessionId
                     ? context.input.modelSelection
                     : notification.sessionId === (yield* Ref.get(activeSessionId))
                       ? yield* Ref.get(activeSelection)
                       : null;
-              const threshold = selection === null ? null : flavor.compactAtTokens?.(selection);
+              const threshold = selection === null ? null : markAt?.(selection);
               const usage = {
                 ...reportedUsage,
                 ...(maxTokens === undefined ? {} : { maxTokens }),
