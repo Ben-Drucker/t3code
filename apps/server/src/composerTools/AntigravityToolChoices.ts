@@ -106,18 +106,18 @@ export const toolsFiles = (cacheDir: string, threadId: string, driver: string) =
 const isT3Key = (key: string) => key.startsWith(T3_PREFIX);
 
 /**
- * The choices a thread starts with for a harness: the harness's last saved choices, then the
- * thread's own T3 tool choices from whichever harness it used before.
+ * The choices a thread starts with for a harness: none, so the harness defaults apply, plus the
+ * thread's own T3 tool choices from whichever harness it used before. Other threads' edits never
+ * carry over; saved toolsets are how a set is reused.
  */
 export const seedChoices = (input: {
-  readonly harnessDefault: PiToolChoices | undefined;
   readonly legacy: PiToolChoices | undefined;
   readonly otherHarnesses: ReadonlyArray<PiToolChoices>;
 }): PiToolChoices => {
   const t3FromOthers = Object.fromEntries(
     input.otherHarnesses.flatMap((choices) => Object.entries(choices).filter(([key]) => isT3Key(key))),
   );
-  return { ...input.harnessDefault, ...t3FromOthers, ...input.legacy };
+  return { ...t3FromOthers, ...input.legacy };
 };
 
 const ChoicesFile = Schema.fromJsonString(PiToolChoices);
@@ -134,7 +134,7 @@ const readChoices = (fileSystem: FileSystem.FileSystem, file: string) =>
 const CACHE_MS = 2_000;
 const cache = new Map<string, { readonly at: number; readonly choices: PiToolChoices }>();
 
-/** The thread's saved choices, else the ones last saved for this harness's threads. */
+/** The thread's saved choices for this harness, frozen on first use. */
 export const choicesFor = Effect.fn("ToolChoices.choicesFor")(function* (
   threadId: string,
   driver: string = ANTIGRAVITY_DRIVER,
@@ -161,7 +161,6 @@ export const choicesFor = Effect.fn("ToolChoices.choicesFor")(function* (
       if (found !== undefined) otherHarnesses.push(found);
     }
     choices = seedChoices({
-      harnessDefault: yield* readChoices(fileSystem, files.defaultChoices),
       legacy:
         files.legacyChoices === undefined
           ? undefined
@@ -179,7 +178,7 @@ export const choicesFor = Effect.fn("ToolChoices.choicesFor")(function* (
   return choices;
 });
 
-/** Saved for the thread and as the default for this harness's threads without their own. */
+/** Saved for this thread and harness only. */
 export const saveChoices = Effect.fn("ToolChoices.saveChoices")(function* (
   threadId: string,
   choices: PiToolChoices,
@@ -189,7 +188,7 @@ export const saveChoices = Effect.fn("ToolChoices.saveChoices")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const files = toolsFiles(config.providerStatusCacheDir, threadId, driver);
   cache.clear();
-  yield* writeChoicesFiles(fileSystem, files.dir, [files.choices, files.defaultChoices], choices);
+  yield* writeChoicesFiles(fileSystem, files.dir, [files.choices], choices);
 });
 
 const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (

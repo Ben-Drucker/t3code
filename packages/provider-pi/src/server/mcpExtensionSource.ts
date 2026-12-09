@@ -13,7 +13,7 @@ export const PI_T3_COMPACT_AT_COMMAND = "t3-compact-at";
 export const PI_T3_TODO_TOOL = "todo_write";
 /**
  * Beside the extension: it writes each thread's tools to `<thread>.tools.json` for T3's picker,
- * and reads the thread's choices from `<thread>.choices.json`, else `default.choices.json`.
+ * and reads the thread's choices from `<thread>.choices.json`.
  */
 export const PI_T3_TOOLS_DIR = "pi-tools";
 
@@ -619,21 +619,12 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   };
   let exposureOverrides: Record<string, "direct" | "deferred" | "off"> = {};
   const readExposureOverrides = () => {
-    const dir = toolsDir();
     const own = threadFile(".choices.json");
-    for (const file of [own, dir === undefined ? undefined : NodePath.join(dir, "default.choices.json")]) {
-      if (file === undefined) continue;
+    // Only the thread's own choices apply; other threads' edits never carry over.
+    if (own !== undefined) {
       try {
-        const text = NodeFS.readFileSync(file, "utf8");
-        const parsed = JSON.parse(text);
+        const parsed = JSON.parse(NodeFS.readFileSync(own, "utf8"));
         exposureOverrides = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-        // A thread without its own choices keeps the defaults it started with, so later edits in
-        // other threads do not change it.
-        if (file !== own && own !== undefined) {
-          try {
-            NodeFS.writeFileSync(own, text, { flag: "wx" });
-          } catch {}
-        }
         return;
       } catch {}
     }

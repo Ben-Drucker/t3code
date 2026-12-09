@@ -28,17 +28,14 @@ const withState = <A, E>(
   );
 };
 
-it.effect("an edit in one thread leaves threads that already started unchanged", () =>
+it.effect("an edit in one thread never changes another thread, old or new", () =>
   withState(() =>
     Effect.gen(function* () {
-      yield* saveChoices("a", { [preview]: "direct" }, "claudeAgent");
-      // Thread b starts with the harness's last choices and keeps them.
-      expect(yield* choicesFor("b", "claudeAgent")).toEqual({ [preview]: "direct" });
-      yield* saveChoices("a", { [preview]: "off" }, "claudeAgent");
-      expect(yield* choicesFor("b", "claudeAgent")).toEqual({ [preview]: "direct" });
-      expect(yield* choicesFor("a", "claudeAgent")).toEqual({ [preview]: "off" });
-      // A thread that starts afterwards takes the newest choices.
-      expect(yield* choicesFor("c", "claudeAgent")).toEqual({ [preview]: "off" });
+      expect(yield* choicesFor("b", "pi")).toEqual({});
+      yield* saveChoices("a", { [preview]: "off", "mcp__tavily__search": "off" }, "pi");
+      expect(yield* choicesFor("b", "pi")).toEqual({});
+      expect(yield* choicesFor("c", "pi")).toEqual({});
+      expect(yield* choicesFor("a", "pi")).toEqual({ [preview]: "off", "mcp__tavily__search": "off" });
     }),
   ),
 );
@@ -97,7 +94,6 @@ it.effect("refuses to write outside the choices directory for odd ids", () =>
     Effect.sync(() => {
       const files = toolsFiles(cacheDir, "../../etc/x", "../evil");
       expect(NodePath.dirname(files.choices)).toBe(files.dir);
-      expect(NodePath.dirname(files.defaultChoices)).toBe(files.dir);
     }),
   ),
 );
