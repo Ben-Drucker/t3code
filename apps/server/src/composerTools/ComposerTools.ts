@@ -116,28 +116,56 @@ const make = Effect.gen(function* () {
   const readConfiguredServers = Effect.fn("ComposerTools.readConfiguredServers")(function* (
     cwd: string | null,
     env: NodeJS.ProcessEnv,
+    driver: ProviderDriverKind | null,
   ) {
     const options: McpConfigParseOptions = { env, cwd };
     const opencodeHome = path.join(env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "opencode");
-    // Project files first; the first source to name a server wins when merged.
-    const sources: ReadonlyArray<{
+    type Source = {
       readonly file: string;
       readonly parse: (text: string, options: McpConfigParseOptions) => ConfiguredMcpServer[];
-    }> = [
-      ...(cwd === null
-        ? []
-        : [
-            { file: path.join(cwd, ".mcp.json"), parse: parseMcpJsonFile },
-            { file: path.join(cwd, "opencode.json"), parse: parseOpenCodeConfig },
-            { file: path.join(cwd, "opencode.jsonc"), parse: parseOpenCodeConfig },
-          ]),
+    };
+    const project = (files: ReadonlyArray<Source>) => (cwd === null ? [] : files);
+    const claude: ReadonlyArray<Source> = [
+      ...project([{ file: path.join(cwd ?? "", ".mcp.json"), parse: parseMcpJsonFile }]),
       { file: path.join(home, ".claude.json"), parse: parseClaudeUserConfig },
+    ];
+    const codex: ReadonlyArray<Source> = [
       { file: path.join(codexHomeFor(env), "config.toml"), parse: parseCodexConfigToml },
+    ];
+    const opencode: ReadonlyArray<Source> = [
+      ...project([
+        { file: path.join(cwd ?? "", "opencode.json"), parse: parseOpenCodeConfig },
+        { file: path.join(cwd ?? "", "opencode.jsonc"), parse: parseOpenCodeConfig },
+      ]),
       { file: path.join(opencodeHome, "opencode.json"), parse: parseOpenCodeConfig },
       { file: path.join(opencodeHome, "opencode.jsonc"), parse: parseOpenCodeConfig },
+    ];
+    const kimi: ReadonlyArray<Source> = [
       { file: path.join(home, ".kimi-code", "mcp.json"), parse: parseMcpJsonFile },
       { file: path.join(home, ".kimi", "mcp.json"), parse: parseMcpJsonFile },
     ];
+    const antigravity: ReadonlyArray<Source> = [
+      {
+        file: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
+        parse: parseMcpJsonFile,
+      },
+    ];
+    const pi: ReadonlyArray<Source> = [
+      { file: path.join(home, ".pi", "agent", "mcp.json"), parse: parseMcpJsonFile },
+    ];
+    // Each harness loads only its own config files, so it lists only its own servers.
+    const byDriver: Record<string, ReadonlyArray<Source>> = {
+      claudeAgent: claude,
+      codex,
+      opencode,
+      kimi,
+      antigravity,
+      pi,
+    };
+    const sources: ReadonlyArray<Source> =
+      (driver === null ? undefined : byDriver[driver]) ??
+      // Project files first; the first source to name a server wins when merged.
+      [...claude, ...codex, ...opencode, ...kimi];
     const lists: ConfiguredMcpServer[][] = [];
     for (const source of sources) {
       const text = yield* readText(source.file);
@@ -247,7 +275,7 @@ const make = Effect.gen(function* () {
       }
     }
 
-    const configured = yield* readConfiguredServers(input.cwd, env);
+    const configured = yield* readConfiguredServers(input.cwd, env, input.driver);
     const mcpGroups = new Map<string, Group>();
     const groupFor = (server: string): Group => {
       const existing = mcpGroups.get(server);

@@ -83,12 +83,41 @@ export const t3ToolState = (choices: PiToolChoices, tool: string, driver: string
   return choice ?? defaultT3ToolState(driver, tool);
 };
 
-const toolsFiles = (cacheDir: string, threadId: string, driver: string) => {
+const SAFE_DRIVER = /^[A-Za-z0-9_-]+$/;
+const ALL_DRIVERS = ["pi", ANTIGRAVITY_DRIVER, "claudeAgent", "codex", "opencode", "cursor"];
+
+/**
+ * Each harness keeps its own choices per thread, so a mid-thread harness switch does not hand
+ * one harness's built-in tool names to another. Pi's extension reads `<thread>.choices.json`.
+ */
+export const toolsFiles = (cacheDir: string, threadId: string, driver: string) => {
   const files = piToolsFiles(cacheDir, threadId);
-  // Pi's extension reads default.choices.json itself; the other harnesses keep their own.
-  return driver === "pi"
-    ? files
-    : { ...files, defaultChoices: `${files.dir}/${driver}.default.choices.json` };
+  if (driver === "pi") return { ...files, legacyChoices: undefined };
+  const safe = SAFE_DRIVER.test(driver) ? driver : "other";
+  return {
+    ...files,
+    // Before choices were per harness, every harness shared the Pi file.
+    legacyChoices: files.choices,
+    choices: files.choices.replace(/\.choices\.json$/, `.${safe}.choices.json`),
+    defaultChoices: `${files.dir}/${safe}.default.choices.json`,
+  };
+};
+
+const isT3Key = (key: string) => key.startsWith(T3_PREFIX);
+
+/**
+ * The choices a thread starts with for a harness: the harness's last saved choices, then the
+ * thread's own T3 tool choices from whichever harness it used before.
+ */
+export const seedChoices = (input: {
+  readonly harnessDefault: PiToolChoices | undefined;
+  readonly legacy: PiToolChoices | undefined;
+  readonly otherHarnesses: ReadonlyArray<PiToolChoices>;
+}): PiToolChoices => {
+  const t3FromOthers = Object.fromEntries(
+    input.otherHarnesses.flatMap((choices) => Object.entries(choices).filter(([key]) => isT3Key(key))),
+  );
+  return { ...input.harnessDefault, ...t3FromOthers, ...input.legacy };
 };
 
 const ChoicesFile = Schema.fromJsonString(PiToolChoices);
@@ -119,11 +148,28 @@ export const choicesFor = Effect.fn("ToolChoices.choicesFor")(function* (
   const fileSystemOption = yield* Effect.serviceOption(FileSystem.FileSystem);
   if (Option.isNone(config) || Option.isNone(fileSystemOption)) return {};
   const fileSystem = fileSystemOption.value;
-  const files = toolsFiles(config.value.providerStatusCacheDir, threadId, driver);
-  const choices =
-    (yield* readChoices(fileSystem, files.choices)) ??
-    (yield* readChoices(fileSystem, files.defaultChoices)) ??
-    {};
+  const cacheDir = config.value.providerStatusCacheDir;
+  const files = toolsFiles(cacheDir, threadId, driver);
+  let choices = yield* readChoices(fileSystem, files.choices);
+  if (choices === undefined) {
+    // Frozen on first use, so later edits in other threads do not change this one.
+    const otherHarnesses: PiToolChoices[] = [];
+    // Pi's file doubles as the legacy shared file, which a non-Pi harness takes whole.
+    for (const other of ALL_DRIVERS) {
+      if (other === driver || (driver !== "pi" && other === "pi")) continue;
+      const found = yield* readChoices(fileSystem, toolsFiles(cacheDir, threadId, other).choices);
+      if (found !== undefined) otherHarnesses.push(found);
+    }
+    choices = seedChoices({
+      harnessDefault: yield* readChoices(fileSystem, files.defaultChoices),
+      legacy:
+        files.legacyChoices === undefined
+          ? undefined
+          : yield* readChoices(fileSystem, files.legacyChoices),
+      otherHarnesses,
+    });
+    yield* writeChoicesFiles(fileSystem, files.dir, [files.choices], choices);
+  }
   cache.delete(key);
   cache.set(key, { at: now, choices });
   for (const oldest of cache.keys()) {
@@ -142,12 +188,21 @@ export const saveChoices = Effect.fn("ToolChoices.saveChoices")(function* (
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const files = toolsFiles(config.providerStatusCacheDir, threadId, driver);
-  const text = yield* encodeChoices(choices).pipe(Effect.orDie);
   cache.clear();
+  yield* writeChoicesFiles(fileSystem, files.dir, [files.choices, files.defaultChoices], choices);
+});
+
+const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (
+  fileSystem: FileSystem.FileSystem,
+  dir: string,
+  targets: ReadonlyArray<string>,
+  choices: PiToolChoices,
+) {
+  const text = yield* encodeChoices(choices).pipe(Effect.orDie);
   yield* Effect.gen(function* () {
-    yield* fileSystem.makeDirectory(files.dir, { recursive: true });
-    for (const file of [files.choices, files.defaultChoices]) {
-      const staging = `${file}.${process.pid}.tmp`;
+    yield* fileSystem.makeDirectory(dir, { recursive: true });
+    for (const file of targets) {
+      const staging = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
       yield* fileSystem.writeFileString(staging, text);
       yield* fileSystem.rename(staging, file);
     }

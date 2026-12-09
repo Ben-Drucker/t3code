@@ -624,8 +624,16 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     for (const file of [own, dir === undefined ? undefined : NodePath.join(dir, "default.choices.json")]) {
       if (file === undefined) continue;
       try {
-        const parsed = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+        const text = NodeFS.readFileSync(file, "utf8");
+        const parsed = JSON.parse(text);
         exposureOverrides = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        // A thread without its own choices keeps the defaults it started with, so later edits in
+        // other threads do not change it.
+        if (file !== own && own !== undefined) {
+          try {
+            NodeFS.writeFileSync(own, text, { flag: "wx" });
+          } catch {}
+        }
         return;
       } catch {}
     }

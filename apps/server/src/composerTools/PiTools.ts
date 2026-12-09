@@ -259,10 +259,7 @@ const getTools = Effect.fn("PiTools.getTools")(function* (
   const config = yield* ServerConfig.ServerConfig;
   const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);
   const report = yield* readDecoded(files.tools, decodeTools);
-  const choices =
-    (yield* readDecoded(files.choices, decodeChoices)) ??
-    (yield* readDecoded(files.defaultChoices, decodeChoices)) ??
-    {};
+  const choices = yield* ToolChoices.choicesFor(input.threadId, "pi");
   if (report !== undefined) return { tools: report.tools, choices, started: true };
   // Before the thread's first turn: the tools another Pi thread reported, else T3's own catalog.
   const latest = yield* readDecoded(files.latestTools, decodeTools);
@@ -289,15 +286,7 @@ export const get = Effect.fn("PiTools.get")(function* (
 export const setChoices = Effect.fn("PiTools.setChoices")(function* (
   input: PiToolsSetChoicesInput,
 ) {
-  if (input.driver !== undefined && input.driver !== "pi") {
-    return yield* ToolChoices.saveChoices(input.threadId, input.choices, input.driver);
-  }
-  const config = yield* ServerConfig.ServerConfig;
-  const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);
-  const text = yield* encodeChoices(input.choices).pipe(Effect.orDie);
-  yield* writeAtomic(files.dir, [files.choices, files.defaultChoices], text).pipe(
-    Effect.catch((cause) => Effect.logWarning("Could not save Pi tool choices", { cause })),
-  );
+  yield* ToolChoices.saveChoices(input.threadId, input.choices, input.driver ?? "pi");
 });
 
 const effectiveChoice = (tool: PiTool, choices: PiToolChoices): PiToolChoice =>
