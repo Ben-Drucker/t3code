@@ -14,6 +14,7 @@ import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
@@ -788,6 +789,11 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           platform,
           baseEnv: environment,
         });
+        const terminated = yield* Deferred.make<never, EffectAcpErrors.AcpError>();
+        const stderrClosed = yield* Deferred.make<void>();
+        const stderrDecoder = new TextDecoder();
+        let stderrObserved = false;
+        let stderr = "";
         const runtime = yield* makeAntigravityAcpRuntime({
           spawn: buildAntigravityAcpSpawnInput({
             installation: executable,
@@ -796,22 +802,56 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
             baseEnv: environment,
           }),
           cwd: profileDirectory,
-          childProcessSpawner:
-            platform === "win32"
-              ? ChildProcessSpawner.make(
-                  Effect.fnUntraced(function* (command) {
-                    const child = yield* spawner.spawn(command);
-                    // Stop PyInstaller's tree before ACP closes pipes; after launcher exit, taskkill cannot reach children holding DLLs open.
-                    yield* Scope.addFinalizer(
-                      validationScope,
-                      child.kill({ forceKillAfter: "1 second" }).pipe(Effect.orDie),
-                    );
-                    return child;
-                  }),
-                )
-              : spawner,
+          childProcessSpawner: ChildProcessSpawner.make(
+            Effect.fnUntraced(function* (command) {
+              const child = yield* spawner.spawn(command);
+              if (platform === "win32") {
+                // Stop PyInstaller's tree before ACP closes pipes; after launcher exit, taskkill cannot reach children holding DLLs open.
+                yield* Scope.addFinalizer(
+                  validationScope,
+                  child.kill({ forceKillAfter: "1 second" }).pipe(Effect.orDie),
+                );
+              }
+              if (stderrObserved) return child;
+              stderrObserved = true;
+              return ChildProcessSpawner.makeHandle({
+                ...child,
+                stderr: child.stderr.pipe(
+                  Stream.tap((chunk) =>
+                    Effect.sync(() => {
+                      stderr = (stderr + stderrDecoder.decode(chunk, { stream: true })).slice(
+                        -16_384,
+                      );
+                    }),
+                  ),
+                  Stream.ensuring(Deferred.succeed(stderrClosed, undefined)),
+                ),
+              });
+            }),
+          ),
+          onTermination: (error) => Deferred.fail(terminated, error).pipe(Effect.asVoid),
         });
-        const initialized = yield* runtime.initialize();
+        // A runtime that dies before T3's first write fails that write and interrupts
+        // initialize, so neither error carries stderr. Once stderr closes, report the exit.
+        const initialized = yield* Effect.race(
+          runtime.initialize(),
+          Deferred.await(terminated),
+        ).pipe(
+          Effect.catch((error) =>
+            isAcpProcessExitedError(error)
+              ? Effect.fail(error)
+              : Deferred.await(stderrClosed).pipe(
+                  Effect.timeoutOption("1 second"),
+                  Effect.flatMap((closed) =>
+                    Effect.fail(
+                      Option.isSome(closed) && stderr.trim() !== ""
+                        ? new EffectAcpErrors.AcpProcessExitedError({ stderr, cause: error })
+                        : error,
+                    ),
+                  ),
+                ),
+          ),
+        );
         if (
           initialized.agentInfo?.name !== "Antigravity ACP Server" ||
           initialized.agentInfo?.version !== expectedVersion ||

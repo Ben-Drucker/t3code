@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { contextLimitDescriptor } from "@t3tools/shared/contextWindow";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { chatGptModels } from "./CodexChatGptModels.ts";
@@ -89,6 +90,7 @@ it.effect(
           ],
           currentValue: "low",
         },
+        contextLimitDescriptor({ max: 750_000, defaultDescription: "Codex's own threshold" }),
       ]);
       const b = yield* chatGptModels("account-b", native).pipe(
         Effect.provideService(HttpClient.HttpClient, http),
