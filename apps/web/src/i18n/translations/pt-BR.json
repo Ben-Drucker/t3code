@@ -3331,7 +3331,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "no computador que abriu esta página"]
+      "c": [
+        " ",
+        "no computador que abriu esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3343,7 +3346,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quem executar recebe este acesso"]
+      "c": [
+        " ",
+        "· quem executar recebe este acesso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -4191,7 +4197,12 @@
   "72ce114dbd4f72f7": "Aplica-se a partir da próxima mensagem",
   "e5619a8d04153c8a": "Tools",
   "cc404a580febe464": "Tools ({count})",
+  "43635442b3beb41a": "Tools: {toolset}",
+  "b24c9f6c0a46d9d2": "Tools: {toolset} ({count})",
+  "5552b4b6f3032908": "Toolset",
+  "f4977b1d86556aad": "No toolset",
   "42ecf1edd2a02023": "For the agent this chip starts",
+  "702f0ff88ad59e4d": "Picks below adjust the toolset",
   "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Todas as ferramentas",
   "bc2b3d3a71744c0d": "All matching tools",

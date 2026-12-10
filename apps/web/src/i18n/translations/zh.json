@@ -3335,7 +3335,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "位于打开此页面的计算机上"]
+      "c": [
+        " ",
+        "位于打开此页面的计算机上"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3347,7 +3350,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 运行它的任何人都会获得此访问权限"]
+      "c": [
+        " ",
+        "· 运行它的任何人都会获得此访问权限"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
@@ -4195,7 +4201,12 @@
   "72ce114dbd4f72f7": "从下一条消息开始生效",
   "e5619a8d04153c8a": "Tools",
   "cc404a580febe464": "Tools ({count})",
+  "43635442b3beb41a": "Tools: {toolset}",
+  "b24c9f6c0a46d9d2": "Tools: {toolset} ({count})",
+  "5552b4b6f3032908": "Toolset",
+  "f4977b1d86556aad": "No toolset",
   "42ecf1edd2a02023": "For the agent this chip starts",
+  "702f0ff88ad59e4d": "Picks below adjust the toolset",
   "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "所有工具",
   "bc2b3d3a71744c0d": "All matching tools",

@@ -11,6 +11,7 @@ import {
   type ToolsetSummary,
 } from "@t3tools/contracts";
 import { piToolsFiles } from "@t3tools/provider-pi/server";
+import { agentConfigToolsetName } from "@t3tools/shared/composerInlineTokens";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -329,6 +330,54 @@ export const applyToolset = Effect.fn("PiTools.applyToolset")(function* (
     ...(input.driver === undefined ? {} : { driver: input.driver }),
     choices: next,
   });
+});
+
+/** Names as a `%` chip carries them, ignoring case. */
+export const toolsetKey = (name: string) => agentConfigToolsetName(name).toLowerCase();
+
+/**
+ * A toolset's choices for a thread that has not started, matched by name ignoring case. Default
+ * covers T3's tools and the harness's built-ins; a saved set is taken as saved. Undefined for
+ * an unknown name, or when the app's config is missing (tests).
+ */
+export const toolsetChoices = Effect.fn("PiTools.toolsetChoices")(function* (input: {
+  readonly name: string;
+  readonly driver: string;
+  readonly t3ToolNames: ReadonlyArray<string>;
+}) {
+  const wanted = toolsetKey(input.name);
+  if (wanted === toolsetKey(DEFAULT_TOOLSET)) {
+    const tools = [
+      ...t3PickerTools(
+        input.t3ToolNames.map((name) => ({ name, description: null })),
+        input.driver,
+      ),
+      ...builtinPickerTools(input.driver),
+    ];
+    return Object.fromEntries(
+      tools.map((tool) => [tool.name, defaultToolsetChoice(tool)]),
+    ) as PiToolChoices;
+  }
+  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  if (Option.isNone(config) || Option.isNone(fileSystem)) return undefined;
+  const saved = yield* readToolsets().pipe(
+    Effect.provideService(ServerConfig.ServerConfig, config.value),
+    Effect.provideService(FileSystem.FileSystem, fileSystem.value),
+  );
+  return Object.entries(saved).find(([name]) => toolsetKey(name) === wanted)?.[1];
+});
+
+/** Every toolset's name, Default first, for messages that list them. */
+export const toolsetNames = Effect.fn("PiTools.toolsetNames")(function* () {
+  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  if (Option.isNone(config) || Option.isNone(fileSystem)) return [DEFAULT_TOOLSET];
+  const summaries = yield* toolsetSummaries().pipe(
+    Effect.provideService(ServerConfig.ServerConfig, config.value),
+    Effect.provideService(FileSystem.FileSystem, fileSystem.value),
+  );
+  return summaries.map((summary) => summary.name);
 });
 
 export const deleteToolset = Effect.fn("PiTools.deleteToolset")(function* (

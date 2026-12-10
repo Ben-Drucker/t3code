@@ -37,10 +37,13 @@ export interface AgentConfigChip {
   readonly instanceId: string;
   readonly model: string;
   readonly options: ReadonlyArray<{ readonly id: string; readonly value: string | boolean }>;
+  /** A saved toolset's name, applied to the child's tools before `tools`. */
+  readonly toolset?: string;
   /** Picker keys to states, applied to the child's tools when the agent delegates with this chip. */
   readonly tools?: AgentToolChoices;
 }
 
+const TOOLSET_FIELD = "toolset: ";
 const TOOLS_FIELD = "tools: ";
 const TOOL_CHOICE_STATES: ReadonlySet<string> = new Set(["direct", "deferred", "off"]);
 
@@ -71,6 +74,11 @@ function cleanAgentConfigField(value: string): string {
   return value.replace(/[[\],\r\n]+/g, " ").trim();
 }
 
+/** A toolset name as a chip can carry it; the server matches saved names the same way. */
+export function agentConfigToolsetName(name: string): string {
+  return cleanAgentConfigField(name).replace(/\s+/gu, " ");
+}
+
 /** `%[tool: <source> > <tool>]`, the tool the agent should use, shown as `source > tool`. */
 export function formatAgentToolChip(tool: {
   readonly source: string;
@@ -87,15 +95,17 @@ export function parseAgentToolChip(
   return match ? { source: match[1]!, tool: match[2]! } : null;
 }
 
-/** `%[model: <instanceId>/<model>, <option>=<value>, ..., tools: <key>=<state> ...]`, the form the agent reads. */
+/** `%[model: <instanceId>/<model>, <option>=<value>, ..., toolset: <name>, tools: <key>=<state> ...]`, the form the agent reads. */
 export function formatAgentConfigChip(config: AgentConfigChip): string {
   const tools = config.tools === undefined ? "" : formatAgentToolChoices(config.tools);
+  const toolset = agentConfigToolsetName(config.toolset ?? "");
   const fields = [
     `model: ${cleanAgentConfigField(config.instanceId)}/${cleanAgentConfigField(config.model)}`,
     ...config.options.map(
       (option) =>
         `${cleanAgentConfigField(option.id)}=${cleanAgentConfigField(String(option.value))}`,
     ),
+    ...(toolset === "" ? [] : [`${TOOLSET_FIELD}${toolset}`]),
     ...(tools === "" ? [] : [`${TOOLS_FIELD}${tools}`]),
   ];
   return `%[${fields.join(", ")}]`;
@@ -106,13 +116,19 @@ export function parseAgentConfigChip(inner: string): {
   readonly instanceId: string;
   readonly model: string;
   readonly options: ReadonlyArray<{ readonly id: string; readonly value: string }>;
+  readonly toolset: string | null;
   readonly tools: AgentToolChoices;
 } | null {
   const [head = "", ...fields] = inner.split(", ");
   const match = /^model: ([^/]+)\/(.+)$/.exec(head);
   if (!match) return null;
   let tools: AgentToolChoices = {};
+  const picked: { toolset: string | null } = { toolset: null };
   const options = fields.flatMap((field) => {
+    if (field.startsWith(TOOLSET_FIELD)) {
+      picked.toolset = field.slice(TOOLSET_FIELD.length).trim() || null;
+      return [];
+    }
     if (field.startsWith(TOOLS_FIELD)) {
       tools = parseAgentToolChoices(field.slice(TOOLS_FIELD.length)) ?? {};
       return [];
@@ -122,7 +138,7 @@ export function parseAgentConfigChip(inner: string): {
       ? [{ id: field.slice(0, separator), value: field.slice(separator + 1) }]
       : [];
   });
-  return { instanceId: match[1]!, model: match[2]!, options, tools };
+  return { instanceId: match[1]!, model: match[2]!, options, toolset: picked.toolset, tools };
 }
 
 function collectAgentConfigTokens(text: string): ComposerInlineToken[] {

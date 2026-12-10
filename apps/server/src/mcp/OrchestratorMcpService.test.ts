@@ -3024,6 +3024,18 @@ describe("OrchestratorMcpService provider resolution", () => {
           .pipe(Effect.flip);
         assert.equal(badTools.code, "invalid_request");
         assert.isTrue(badTools.message.includes("name=direct|deferred|off"));
+
+        const unknownToolset = yield* service
+          .delegateTask(scope, {
+            task: "Summarize the diff.",
+            toolset: "Nonexistent",
+            mode: "async",
+            clientRequestId: "delegate-fork-4",
+          })
+          .pipe(Effect.flip);
+        assert.equal(unknownToolset.code, "invalid_request");
+        assert.isTrue(unknownToolset.message.includes('No toolset named "Nonexistent"'));
+        assert.isTrue(unknownToolset.message.includes("Default"));
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );

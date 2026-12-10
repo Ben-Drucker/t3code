@@ -125,7 +125,11 @@ export function modelChipView(
     kind: "model",
     entry,
     modelLabel: getTriggerDisplayModelName(model, entry.driverKind),
-    badges: [...chipBadges(model, chip.options), ...toolChoicesBadge(chip.tools)],
+    badges: [
+      ...chipBadges(model, chip.options),
+      ...(chip.toolset === null ? [] : [`Toolset: ${chip.toolset}`]),
+      ...toolChoicesBadge(chip.tools),
+    ],
   };
 }
 

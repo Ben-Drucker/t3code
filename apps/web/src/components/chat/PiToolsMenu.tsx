@@ -164,21 +164,29 @@ export function AgentConfigToolsButton(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   driver: ProviderDriverKind;
+  toolset: string | null;
   choices: PiToolChoices;
   onChange: (next: PiToolChoices) => void;
+  onToolsetChange: (toolset: string | null) => void;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const changed = Object.keys(props.choices).length;
+  const label =
+    props.toolset === null
+      ? changed === 0
+        ? gt("Tools", { $context: "button, opens the delegated agent's tool choices" })
+        : gt("Tools ({count})", { count: changed })
+      : changed === 0
+        ? gt("Tools: {toolset}", { toolset: props.toolset })
+        : gt("Tools: {toolset} ({count})", { toolset: props.toolset, count: changed });
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={<Button size="sm" variant="outline" data-testid="agent-config-tools-button" />}
       >
         <WrenchIcon aria-hidden="true" className="size-3.5" />
-        {changed === 0
-          ? gt("Tools", { $context: "button, opens the delegated agent's tool choices" })
-          : gt("Tools ({count})", { count: changed })}
+        {label}
       </PopoverTrigger>
       <PopoverPopup side="top" align="start" width="lg" padding="none">
         {open ? <AgentConfigToolsPanel {...props} /> : null}
@@ -191,8 +199,10 @@ function AgentConfigToolsPanel(props: {
   environmentId: EnvironmentId;
   threadId: ThreadId;
   driver: ProviderDriverKind;
+  toolset: string | null;
   choices: PiToolChoices;
   onChange: (next: PiToolChoices) => void;
+  onToolsetChange: (toolset: string | null) => void;
 }) {
   const gt = useGT();
   const query = useEnvironmentQuery(
@@ -216,8 +226,26 @@ function AgentConfigToolsPanel(props: {
         onChange={props.onChange}
         header={
           <>
+            <Menu>
+              <MenuTrigger render={<Button size="xs" variant="outline" />}>
+                {props.toolset ?? gt("Toolset")}
+              </MenuTrigger>
+              <MenuPopup align="start">
+                <MenuItem onClick={() => props.onToolsetChange(null)}>
+                  {gt("No toolset", { $context: "menu item, pick tools one by one" })}
+                </MenuItem>
+                <MenuSeparator />
+                {(query.data?.toolsets ?? []).map((toolset) => (
+                  <MenuItem key={toolset.name} onClick={() => props.onToolsetChange(toolset.name)}>
+                    {toolset.name}
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
             <span className="flex-1 text-secondary-label">
-              {gt("For the agent this chip starts")}
+              {props.toolset === null
+                ? gt("For the agent this chip starts")
+                : gt("Picks below adjust the toolset")}
             </span>
             {Object.keys(props.choices).length > 0 ? (
               <Button size="xs" variant="ghost" onClick={() => props.onChange({})}>

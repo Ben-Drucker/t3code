@@ -626,6 +626,7 @@ interface AgentConfigPick {
   readonly instanceId: ProviderInstanceId;
   readonly model: string;
   readonly options: ReadonlyArray<ProviderOptionSelection>;
+  readonly toolset?: string;
   readonly tools?: PiToolChoices;
   readonly searchQuery?: string;
 }
@@ -2368,6 +2369,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       instanceId: agentConfigDraft.instanceId,
       model: agentConfigDraft.model,
       options,
+      ...(agentConfigDraft.toolset === undefined ? {} : { toolset: agentConfigDraft.toolset }),
       ...(agentConfigDraft.tools === undefined ? {} : { tools: agentConfigDraft.tools }),
     })} `;
     const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
@@ -4500,6 +4502,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           instanceId,
                           model,
                           options: options ?? [],
+                          ...(agentConfigDraft.toolset === undefined
+                            ? {}
+                            : { toolset: agentConfigDraft.toolset }),
                           ...(agentConfigDraft.tools === undefined
                             ? {}
                             : { tools: agentConfigDraft.tools }),
@@ -4517,10 +4522,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                                 environmentId={environmentId}
                                 threadId={activeThreadId}
                                 driver={agentConfigEntry.driverKind}
+                                toolset={agentConfigDraft.toolset ?? null}
                                 choices={agentConfigDraft.tools ?? {}}
                                 onChange={(tools) =>
                                   setAgentConfigPickState({ ...agentConfigDraft, tools })
                                 }
+                                onToolsetChange={(toolset) => {
+                                  const { toolset: _previous, ...rest } = agentConfigDraft;
+                                  // A toolset replaces the individual picks; later picks adjust it.
+                                  setAgentConfigPickState(
+                                    toolset === null ? rest : { ...rest, toolset, tools: {} },
+                                  );
+                                }}
                               />
                             ) : null
                           }

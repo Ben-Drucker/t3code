@@ -61,6 +61,7 @@ describe("collectComposerInlineTokens", () => {
         { id: "contextWindow", value: "1m" },
         { id: "fastMode", value: "false" },
       ],
+      toolset: null,
       tools: {},
     });
   });
@@ -80,10 +81,29 @@ describe("collectComposerInlineTokens", () => {
       instanceId: "pi",
       model: "kimi-k3",
       options: [{ id: "effort", value: "high" }],
+      toolset: null,
       tools: { "mcp__t3-code__preview_open": "off", web_fetch: "deferred", read: "direct" },
     });
     expect(parseAgentToolChoices("a=off b=maybe")).toBeNull();
     expect(parseAgentToolChoices("")).toEqual({});
+  });
+
+  it("names a saved toolset in a model chip, with picks that adjust it", () => {
+    const chip = formatAgentConfigChip({
+      instanceId: "codex",
+      model: "gpt-6-luna",
+      options: [],
+      toolset: "Lean, web",
+      tools: { web_search: "off" },
+    });
+    expect(chip).toBe("%[model: codex/gpt-6-luna, toolset: Lean web, tools: web_search=off]");
+    expect(parseAgentConfigChip(chip.slice(2, -1))).toEqual({
+      instanceId: "codex",
+      model: "gpt-6-luna",
+      options: [],
+      toolset: "Lean web",
+      tools: { web_search: "off" },
+    });
   });
 
   it("round-trips a tool chip and keeps the source and tool names apart", () => {

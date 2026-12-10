@@ -201,6 +201,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  toolset: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "Copy a %[model: ...] chip's 'toolset:' field verbatim: a saved toolset's name. Sets the child's tools before it starts; 'tools' then adjusts them.",
+    }),
+  ),
   tools: Schema.optional(
     Schema.String.annotate({
       description:

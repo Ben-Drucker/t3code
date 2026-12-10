@@ -121,6 +121,8 @@ import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ToolChoices from "../composerTools/AntigravityToolChoices.ts";
+import * as PiTools from "../composerTools/PiTools.ts";
+import * as McpToolExposure from "./McpToolExposure.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -3045,6 +3047,16 @@ const make = Effect.gen(function* () {
           "tools takes space-separated name=direct|deferred|off pairs, as in a %[model: ...] chip.",
         );
       }
+      const toolsetName = input.toolset?.trim() || undefined;
+      if (toolsetName !== undefined) {
+        const names = yield* PiTools.toolsetNames();
+        if (!names.some((name) => PiTools.toolsetKey(name) === PiTools.toolsetKey(toolsetName))) {
+          return yield* failure(
+            "invalid_request",
+            `No toolset named "${toolsetName}". Toolsets: ${names.join(", ")}.`,
+          );
+        }
+      }
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
@@ -3198,13 +3210,23 @@ const make = Effect.gen(function* () {
           const childDriver = providers.find(
             (provider) => provider.instanceId === target.modelSelection.instanceId,
           )?.driver;
-          if (
-            childThreadId !== null &&
-            childDriver !== undefined &&
-            toolChoices !== undefined &&
-            Object.keys(toolChoices).length > 0
-          ) {
-            yield* ToolChoices.startWithChoices(childThreadId, toolChoices, childDriver);
+          if (childThreadId !== null && childDriver !== undefined) {
+            const catalog = yield* Effect.serviceOption(McpToolExposure.McpToolCatalog);
+            const fromToolset =
+              toolsetName === undefined
+                ? undefined
+                : yield* PiTools.toolsetChoices({
+                    name: toolsetName,
+                    driver: childDriver,
+                    t3ToolNames: Option.match(catalog, {
+                      onNone: () => [],
+                      onSome: ({ tools }) => (tools?.() ?? []).map((tool) => tool.name),
+                    }),
+                  });
+            const choices = { ...fromToolset, ...toolChoices };
+            if (Object.keys(choices).length > 0) {
+              yield* ToolChoices.startWithChoices(childThreadId, choices, childDriver);
+            }
           }
           const childRunEvent = result.storedEvents.find(
             (stored) =>
