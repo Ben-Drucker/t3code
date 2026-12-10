@@ -8385,9 +8385,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               (appliedContextConfig !== undefined && appliedContextConfig !== contextConfigKey) ||
               (appliedToolConfigByThread.get(threadId) ?? "") !== toolConfigKey
             ) {
-              yield* client.request("thread/unsubscribe", { threadId });
-              // Keep the stdio MCP servers this thread already loaded.
+              // Read the pins first: unloading clears them once Codex reports thread/closed.
               const pinnedServers = [...(pinnedStdioMcpServers.get(threadId) ?? [])];
+              // Through the helper, so the resume below can wait for thread/closed.
+              yield* unsubscribeNativeThread(threadId);
               yield* resumeNativeThread(threadId, pinnedServers, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({

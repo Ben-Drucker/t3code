@@ -905,7 +905,9 @@ function withConfigReadBeforeTurnStart(
       else if (
         isThreadRequest &&
         failedMethod !== frame.method &&
-        previousOutbound?.method !== "thread/unarchive"
+        previousOutbound?.method !== "thread/unarchive" &&
+        // A turn that reloads its thread for changed config resumes without reading config.
+        !entry.label?.startsWith("reload ")
       ) {
         exchanges.push([
           "config/read",
@@ -6101,6 +6103,148 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.equal(resumed.status, "idle");
       assert.equal(DateTime.toEpochMillis(resumed.updatedAt), 1782622450000);
     }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("waits for thread/closed when a changed Compact at reloads the thread", () =>
+    Effect.gen(function* () {
+      const nativeThreadId = "compact-change-thread";
+      const prompt = "keep going";
+      const first = codexReplayPreamble({ nativeThreadId, nativeTurnId: "compact-turn-1", prompt });
+      const second = codexReplayPreamble({
+        nativeThreadId,
+        nativeTurnId: "compact-turn-2",
+        prompt,
+      });
+      const completed = (nativeTurnId: string) =>
+        ({
+          type: "emit_inbound",
+          label: `${nativeTurnId} completed`,
+          frame: {
+            method: "turn/completed",
+            params: {
+              threadId: nativeThreadId,
+              turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
+            },
+          },
+        }) satisfies CodexReplay.CodexAppServerReplayEntry;
+      const order: Array<string> = [];
+      const resumeParams = {
+        threadId: nativeThreadId,
+        excludeTurns: true,
+        cwd: "/workspace",
+        model: "gpt-5.4",
+        config: {
+          ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+          model_context_window: 142_223,
+          model_auto_compact_token_limit: 128_000,
+        },
+      };
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-compact-change-closing",
+          entries: [
+            ...first,
+            completed("compact-turn-1"),
+            {
+              type: "expect_outbound",
+              label: "unsubscribe",
+              frame: { id: 4, method: "thread/unsubscribe", params: { threadId: nativeThreadId } },
+            },
+            {
+              type: "emit_inbound",
+              label: "unsubscribe result",
+              frame: { id: 4, result: { status: "unsubscribed" } },
+            },
+            {
+              type: "expect_outbound",
+              label: "reload resume while closing",
+              frame: { id: 5, method: "thread/resume", params: resumeParams },
+            },
+            {
+              type: "emit_inbound",
+              label: "resume closing error",
+              frame: {
+                id: 5,
+                error: {
+                  code: -32600,
+                  message: `thread ${nativeThreadId} is closing; retry thread/resume after the thread is closed`,
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "thread closed",
+              frame: { method: "thread/closed", params: { threadId: nativeThreadId } },
+            },
+            {
+              type: "expect_outbound",
+              label: "retry resume",
+              frame: { id: 6, method: "thread/resume", params: resumeParams },
+            },
+            {
+              type: "emit_inbound",
+              label: "retry result",
+              frame: {
+                id: 6,
+                result: { thread: { id: nativeThreadId, updatedAt: 1782622450, turns: [] } },
+              },
+            },
+            ...second.slice(5, 7).map((entry) => withReplayRequestId(entry, 7)),
+            completed("compact-turn-2"),
+          ],
+        }),
+        undefined,
+        (method) =>
+          Effect.sync(() => {
+            if (method === "thread/resume") order.push(method);
+          }),
+        undefined,
+        // Codex is still closing for a while: a resume retried at once is sent before this.
+        (entry) =>
+          entry.label === "thread closed"
+            ? Effect.repeat(Effect.yieldNow, { times: 200 })
+            : Effect.void,
+        undefined,
+        Effect.succeed(false),
+        (method) =>
+          Effect.sync(() => {
+            if (method === "thread/closed") order.push(method);
+          }),
+      );
+      const turn = makeCodexTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("compact-change-attempt-1"),
+        text: prompt,
+      });
+      yield* harness.runtime.startTurn(turn);
+      yield* harness.awaitTerminal(1);
+      yield* harness.runtime.startTurn({
+        ...turn,
+        modelSelection: {
+          ...turn.modelSelection,
+          options: [{ id: "contextLimit", value: "128000" }],
+        },
+        runId: RunId.make("compact-change-run-2"),
+        attemptId: RunAttemptId.make("compact-change-attempt-2"),
+        rootNodeId: NodeId.make("compact-change-root-2"),
+        runOrdinal: 2,
+        providerTurnOrdinal: 2,
+      });
+      yield* harness.awaitTerminal(2);
+      assert.deepEqual(order, ["thread/resume", "thread/closed", "thread/resume"]);
+    }).pipe(
+      Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
