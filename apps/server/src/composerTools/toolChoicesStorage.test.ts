@@ -1,6 +1,5 @@
 import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
-import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -10,6 +9,8 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import { choiceKey, choicesFor, saveChoices, toolsFiles } from "./AntigravityToolChoices.ts";
 
+const parentDir = (file: string) => file.slice(0, file.lastIndexOf("/"));
+
 const preview = choiceKey("preview_act");
 const terminal = choiceKey("t3_terminal_run");
 
@@ -18,7 +19,7 @@ const withState = <A, E>(
     cacheDir: string,
   ) => Effect.Effect<A, E, ServerConfig.ServerConfig | NodeServices.NodeServices>,
 ) => {
-  const base = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "t3-tool-choices-"));
+  const base = NodeFs.mkdtempSync(`${NodeOs.tmpdir()}/t3-tool-choices-`);
   return Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     return yield* body(config.providerStatusCacheDir);
@@ -85,7 +86,7 @@ it.effect("a thread saved before choices were per harness keeps them", () =>
   withState((cacheDir) =>
     Effect.gen(function* () {
       const legacy = toolsFiles(cacheDir, "old", "pi").choices;
-      NodeFs.mkdirSync(NodePath.dirname(legacy), { recursive: true });
+      NodeFs.mkdirSync(parentDir(legacy), { recursive: true });
       NodeFs.writeFileSync(legacy, JSON.stringify({ [preview]: "off" }));
       expect(yield* choicesFor("old", "antigravity")).toEqual({ [preview]: "off" });
     }),
@@ -96,7 +97,7 @@ it.effect("refuses to write outside the choices directory for odd ids", () =>
   withState((cacheDir) =>
     Effect.sync(() => {
       const files = toolsFiles(cacheDir, "../../etc/x", "../evil");
-      expect(NodePath.dirname(files.choices)).toBe(files.dir);
+      expect(parentDir(files.choices)).toBe(files.dir);
     }),
   ),
 );

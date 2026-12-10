@@ -546,6 +546,22 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     );
   });
 
+  it("sends the thread's own auto-compact window over the instance setting", () => {
+    // A settings file's autoCompactWindow beats a pushed setting, so the env var carries it.
+    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-thread-compact",
+      resume: false,
+      cwd: "/workspace",
+      settings: { ...DEFAULT_CLAUDE_SETTINGS, autoCompactWindow: "400000" },
+      threadAutoCompactWindow: 533_000,
+    });
+    assert.equal(
+      (options.settings as { env?: Record<string, string> }).env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
+      "533000",
+    );
+  });
+
   it("sends a custom model named like a Claude Code alias to the API unchanged", () => {
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: { instanceId: CLAUDE_TEST_MODEL_SELECTION.instanceId, model: "opus" },

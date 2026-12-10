@@ -207,6 +207,9 @@ export const startWithChoices = Effect.fn("ToolChoices.startWithChoices")(functi
   yield* writeChoicesFiles(fileSystem.value, files.dir, [files.choices], choices);
 });
 
+// Unique per write in this process, so two saves of one file never share a staging name.
+let stagingWrites = 0;
+
 const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (
   fileSystem: FileSystem.FileSystem,
   dir: string,
@@ -217,7 +220,8 @@ const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (
   yield* Effect.gen(function* () {
     yield* fileSystem.makeDirectory(dir, { recursive: true });
     for (const file of targets) {
-      const staging = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      stagingWrites += 1;
+      const staging = `${file}.${process.pid}.${stagingWrites}.tmp`;
       yield* fileSystem.writeFileString(staging, text);
       yield* fileSystem.rename(staging, file);
     }

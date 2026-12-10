@@ -3142,6 +3142,7 @@ const makeWorkflowClient = Effect.fn("test.makeWorkflowClient")(function* (
         },
         {},
         yield* ServerBrowser.ServerBrowser,
+        { list: () => Stream.empty, t3Tools: [] },
         () => Effect.void,
         { secretReferences: true },
       ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),

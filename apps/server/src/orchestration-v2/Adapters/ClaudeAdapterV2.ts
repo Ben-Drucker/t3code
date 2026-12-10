@@ -2700,6 +2700,8 @@ export function makeClaudeQueryOptions(input: {
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
+  /** The thread's own auto-compact window, which outranks the instance setting. */
+  readonly threadAutoCompactWindow?: number;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -2749,9 +2751,12 @@ export function makeClaudeQueryOptions(input: {
         ? ({ ...input.sdkSettings, ...selectionSettings } as ClaudeSdkSettings)
         : selectionSettings;
   const autoCompactWindow =
-    input.settings?.autoCompactWindow === undefined || input.settings.autoCompactWindow.length === 0
-      ? undefined
-      : input.settings.autoCompactWindow;
+    input.threadAutoCompactWindow !== undefined
+      ? String(input.threadAutoCompactWindow)
+      : input.settings?.autoCompactWindow === undefined ||
+          input.settings.autoCompactWindow.length === 0
+        ? undefined
+        : input.settings.autoCompactWindow;
   const compactQuerySettings =
     autoCompactWindow === undefined
       ? querySettings
@@ -6005,6 +6010,8 @@ interface ClaudeLiveQueryContext {
   readonly flagEnv: Readonly<Record<string, string>> | undefined;
   /** `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` last pushed; undefined until one is. */
   pushedCompactPct?: string;
+  /** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` last pushed; undefined until one is. */
+  pushedCompactWindowEnv?: string;
   /** The tool picker's off tools last pushed as deny rules, newline-joined. */
   pushedToolDeny?: string;
   // A model change made during a turn; applied when the turn settles, before a wake can start.
@@ -14863,7 +14870,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : claudeSdkLaunchArgSettings(launchArgSettings),
             mcpOverrides.sdkSettings,
           );
+          const threadCompactAt = claudeSelectedCompactAt(turnInput.modelSelection);
           const queryOptions = makeClaudeQueryOptions({
+            ...(threadCompactAt === null
+              ? {}
+              : {
+                  threadAutoCompactWindow: resolveClaudeCompaction({
+                    compactAt: threadCompactAt,
+                    catalogTokens: claudeContextWindow(turnInput.modelSelection),
+                  }).window,
+                }),
             agentFeedback: turnInput.agentFeedback ?? "off",
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
@@ -15333,18 +15349,43 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 .pipe(Effect.ignore);
               querySession.pushedCompactWindow = compaction.pushWindow;
             }
-            // Claude copies flag env into its process env and never removes a key, so a cleared
-            // choice pushes 100, which leaves Claude's own threshold.
+            // Claude ignores a pushed autoCompactWindow while a user settings file sets one, but its
+            // env var outranks every settings file. Claude copies flag env into its process env and
+            // never removes a key, so a cleared choice pushes the configured window and 100.
+            const launchWindowEnv = querySession.flagEnv?.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+            const currentWindowEnv = querySession.pushedCompactWindowEnv ?? launchWindowEnv;
+            const compactWindowEnv =
+              compaction.pushWindow !== null
+                ? String(compaction.pushWindow)
+                : currentWindowEnv === undefined
+                  ? undefined
+                  : compaction.autoCompactWindow !== ""
+                    ? compaction.autoCompactWindow
+                    : String(claudeContextWindow(turnInput.modelSelection) ?? 1_000_000);
             const compactPct =
               compaction.pctOverride ??
               (querySession.pushedCompactPct === undefined ? undefined : "100");
-            if (compactPct !== undefined && querySession.pushedCompactPct !== compactPct) {
+            if (
+              (compactPct !== undefined && querySession.pushedCompactPct !== compactPct) ||
+              (compactWindowEnv !== undefined && currentWindowEnv !== compactWindowEnv)
+            ) {
               yield* querySession.query
                 .applyFlagSettings({
-                  env: { ...querySession.flagEnv, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: compactPct },
+                  env: {
+                    ...querySession.flagEnv,
+                    ...(compactWindowEnv === undefined
+                      ? {}
+                      : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactWindowEnv }),
+                    ...(compactPct === undefined
+                      ? {}
+                      : { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: compactPct }),
+                  },
                 })
                 .pipe(Effect.ignore);
-              querySession.pushedCompactPct = compactPct;
+              if (compactPct !== undefined) querySession.pushedCompactPct = compactPct;
+              if (compactWindowEnv !== undefined) {
+                querySession.pushedCompactWindowEnv = compactWindowEnv;
+              }
             }
             if (adapterOptions.loadToolChoices !== undefined) {
               const choices = yield* adapterOptions.loadToolChoices(turnInput.appThread.id);
