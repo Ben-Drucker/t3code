@@ -10,6 +10,8 @@ import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { PiMark } from "../Icons";
+import { piModelFamily } from "./PiModelFamilyIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const ModelListRow = memo(function ModelListRow(props: {
@@ -44,6 +46,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
     name: props.name,
     subProvider: props.subProvider,
   };
+  // A Pi row names its upstream model family and keeps the Pi harness mark in the corner.
+  const PiFamilyIcon = props.driverKind === "pi" ? piModelFamily(props.subProvider) : null;
 
   const row = (
     <ComboboxItem
@@ -66,7 +70,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
         acpRegistryAgentId={props.acpRegistryAgentId}
         acpRegistryIconUrl={props.acpRegistryIconUrl}
         customIconUrl={props.customIconUrl}
-        showBadge={props.showInstanceBadge}
+        {...(PiFamilyIcon
+          ? {
+              mainIcon: <PiFamilyIcon className="size-full" />,
+              badgeIcon: <PiMark className="size-2" />,
+              showBadge: true,
+            }
+          : { showBadge: props.showInstanceBadge })}
         className="size-4"
         iconClassName="size-4"
         indicatorBackground="var(--popover)"

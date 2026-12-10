@@ -1,4 +1,4 @@
-import { type CSSProperties, memo } from "react";
+import { type CSSProperties, memo, type ReactNode } from "react";
 
 import {
   normalizeProviderAccentColor,
@@ -93,6 +93,10 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
   customIconUrl?: string | undefined;
+  /** Replaces the provider mark, such as a model family's own logo. */
+  mainIcon?: ReactNode;
+  /** Replaces the badge's initials, such as a harness mark. */
+  badgeIcon?: ReactNode;
   showBadge?: boolean;
   badgeContent?: "initials" | "none";
   size?: "default" | "compact";
@@ -131,7 +135,14 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       style={accentStyle}
       data-provider-accent-color={accentColor}
     >
-      {props.customIconUrl ? (
+      {props.mainIcon ? (
+        <span
+          className={cn("flex size-5 shrink-0 items-center justify-center", iconClassName)}
+          aria-hidden
+        >
+          {props.mainIcon}
+        </span>
+      ) : props.customIconUrl ? (
         <img
           src={props.customIconUrl}
           alt=""
@@ -196,7 +207,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           style={{ borderColor: indicatorBackground }}
           aria-hidden
         >
-          {badgeContent === "initials" ? providerInstanceInitials(props.displayName) : null}
+          {props.badgeIcon ??
+            (badgeContent === "initials" ? providerInstanceInitials(props.displayName) : null)}
         </span>
       ) : null}
     </span>

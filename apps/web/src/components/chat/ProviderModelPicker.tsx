@@ -29,6 +29,8 @@ import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPick
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { PiMark } from "../Icons";
+import { piModelFamily } from "./PiModelFamilyIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
@@ -195,6 +197,22 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     : triggerTitle;
   const showInstanceBadge =
     activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
+  // Pi exposes several upstream catalogs as sub-providers: name the model family in the
+  // main mark and keep the Pi harness mark in the corner. Multiple selections stay on
+  // the instance icons, which are already stacked and individually badged.
+  const activeModelEntry =
+    activeEntry?.models.find((candidate) => candidate.slug === props.model) ?? null;
+  const PiFamilyIcon =
+    activeEntry?.driverKind === "pi" && props.selectedModels === undefined
+      ? piModelFamily(activeModelEntry?.subProvider)
+      : null;
+  const piFamilyIconProps = PiFamilyIcon
+    ? {
+        mainIcon: <PiFamilyIcon className="size-full" />,
+        badgeIcon: <PiMark className="size-2" />,
+        showBadge: true,
+      }
+    : { showBadge: showInstanceBadge };
 
   const setIsMenuOpen = (open: boolean) => {
     props.onOpenChange?.(open);
@@ -457,7 +475,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryAgentId={activeEntry.acpRegistryAgentId}
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 customIconUrl={activeEntry.customIconUrl}
-                showBadge={showInstanceBadge}
+                {...piFamilyIconProps}
                 className="size-4"
                 iconClassName={cn("size-4", props.activeProviderIconClassName)}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
