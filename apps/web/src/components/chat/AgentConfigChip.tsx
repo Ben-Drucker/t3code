@@ -74,10 +74,13 @@ function AgentModelChip(props: {
             acpRegistryAgentId={view.entry.acpRegistryAgentId}
             acpRegistryIconUrl={view.entry.acpRegistryIconUrl}
             customIconUrl={view.entry.customIconUrl}
-            className="size-[1em]"
+            className="mt-[0.15em] size-[1em] self-start"
             iconClassName="size-[1em]"
           />
-          <ContextChipLabel>{[view.modelLabel, ...view.badges].join(" • ")}</ContextChipLabel>
+          {/* Settings lists run long, so the chip wraps where one-line chips truncate. */}
+          <ContextChipLabel className="whitespace-normal [overflow-wrap:anywhere]">
+            {[view.modelLabel, ...view.badges].join(" • ")}
+          </ContextChipLabel>
         </>
       ) : (
         <ContextChipLabel>{view.text}</ContextChipLabel>
