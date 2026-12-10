@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "Skill do sistema",
   "6640341b04ff6825": "Provedor",
   "e9d791bbaaa61fac": "Skill do provedor",
+  "82750bfcaef60d24": "Ativado",
+  "f401546b81b753b9": "Adiado",
+  "90a258fff61fd77e": "Desativado",
+  "d52b3d6bf9f2a013": "Misto",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "Nenhuma skill encontrada. Use / para ver os comandos do provedor.",
@@ -4191,10 +4189,13 @@
   "ae5da6743f23ce04": "Esta conversa já começou. Alterar as ferramentas pode fazer a próxima mensagem reprocessar toda a conversa, pelo preço cheio, em modelos que não aceitam a mudança no meio da conversa.",
   "7cbee58d817cf6a7": "Alterar ferramentas mesmo assim",
   "72ce114dbd4f72f7": "Aplica-se a partir da próxima mensagem",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Todas as ferramentas",
-  "82750bfcaef60d24": "Ativado",
-  "f401546b81b753b9": "Adiado",
-  "90a258fff61fd77e": "Desativado",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Aplicar conjunto de ferramentas",
   "5f461cf7de3f01b4": "Salvar conjunto de ferramentas",
   "e513066731332728": "Excluir conjunto de ferramentas",
@@ -9264,7 +9265,6 @@
   "933dabf0700708af": "Quantas execuções ignoradas cada workflow mantém no histórico. Execuções ignoradas mais antigas são excluídas; execuções que fizeram algo são sempre mantidas.",
   "f172d7e5deb24f75": "Redefinir execuções ignoradas mantidas para o padrão",
   "ba94015389f327bc": "Execuções ignoradas mantidas",
-  "d52b3d6bf9f2a013": "Misto",
   "13e86eb5d8287a71": "Mostra uma próxima mensagem prevista no editor vazio após um turno do Claude ou do Codex. Tab a usa. Cada uma é uma requisição extra em cache no seu plano. Requer Codex 0.165+. As threads do Claude são atualizadas ao reiniciar.",
   "d4b2a2ec812aafb0": "Sugerir próximo prompt",
   "298c7150a7621c80": "Hosts de dispositivos Simlock",

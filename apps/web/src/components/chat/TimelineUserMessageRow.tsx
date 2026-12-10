@@ -1211,7 +1211,10 @@ function UserMessageIntentMarker({
   const threadId = ctx.threadRef?.threadId;
   const projection = useQuietThreadProjection(ctx.threadRef)?.projection;
   // A stopping run rejects the steer it would deliver.
-  const stopping = runStopRequested(projection, projection && resolveActiveThreadRun(projection)?.id);
+  const stopping = runStopRequested(
+    projection,
+    projection && resolveActiveThreadRun(projection)?.id,
+  );
   const deliverNow =
     unread && threadId !== undefined && !stopping ? (
       <InlineButton

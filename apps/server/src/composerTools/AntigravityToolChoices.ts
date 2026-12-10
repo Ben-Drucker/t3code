@@ -110,12 +110,14 @@ const isT3Key = (key: string) => key.startsWith(T3_PREFIX);
  * thread's own T3 tool choices from whichever harness it used before. Other threads' edits never
  * carry over; saved toolsets are how a set is reused.
  */
-export const seedChoices = (input: {
+const seedChoices = (input: {
   readonly legacy: PiToolChoices | undefined;
   readonly otherHarnesses: ReadonlyArray<PiToolChoices>;
 }): PiToolChoices => {
   const t3FromOthers = Object.fromEntries(
-    input.otherHarnesses.flatMap((choices) => Object.entries(choices).filter(([key]) => isT3Key(key))),
+    input.otherHarnesses.flatMap((choices) =>
+      Object.entries(choices).filter(([key]) => isT3Key(key)),
+    ),
   );
   return { ...t3FromOthers, ...input.legacy };
 };
@@ -189,6 +191,20 @@ export const saveChoices = Effect.fn("ToolChoices.saveChoices")(function* (
   const files = toolsFiles(config.providerStatusCacheDir, threadId, driver);
   cache.clear();
   yield* writeChoicesFiles(fileSystem, files.dir, [files.choices], choices);
+});
+
+/** Sets a new thread's choices before its first turn. Without the app's config (tests) it does nothing. */
+export const startWithChoices = Effect.fn("ToolChoices.startWithChoices")(function* (
+  threadId: string,
+  choices: PiToolChoices,
+  driver: string,
+) {
+  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  if (Option.isNone(config) || Option.isNone(fileSystem)) return;
+  const files = toolsFiles(config.value.providerStatusCacheDir, threadId, driver);
+  cache.clear();
+  yield* writeChoicesFiles(fileSystem.value, files.dir, [files.choices], choices);
 });
 
 const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (

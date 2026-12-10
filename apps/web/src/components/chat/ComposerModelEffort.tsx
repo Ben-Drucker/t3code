@@ -756,10 +756,12 @@ function PermissionsMenu(props: {
 /** Footer for the `%` picker: traits only, since its picks stay in the message. */
 export function AgentConfigPickerFooter(props: {
   traits: TraitsSelectionInput;
+  tools?: ReactNode;
   onInsert: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
+      {props.tools}
       <SpeedControl traits={props.traits} />
       <UltracodeControl traits={props.traits} />
       <Button className="ms-auto" size="sm" onClick={props.onInsert}>

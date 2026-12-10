@@ -4,7 +4,10 @@ import { useState } from "react";
 import { Pressable } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { resolveActiveThreadRun, runStopRequested } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  resolveActiveThreadRun,
+  runStopRequested,
+} from "@t3tools/client-runtime/state/thread-workflows";
 import { threadEnvironment } from "../../state/threads";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { useAtomCommand } from "../../state/use-atom-command";

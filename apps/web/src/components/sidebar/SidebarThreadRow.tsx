@@ -1277,7 +1277,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       aria-hidden
       data-testid="sidebar-thread-attention-dot"
       data-attention-dot={attentionDot}
-      className={cn("size-[9px] shrink-0 rounded-full", THREAD_ATTENTION_DOT_CLASS_NAME[attentionDot])}
+      className={cn(
+        "size-[9px] shrink-0 rounded-full",
+        THREAD_ATTENTION_DOT_CLASS_NAME[attentionDot],
+      )}
     />
   ) : null;
 

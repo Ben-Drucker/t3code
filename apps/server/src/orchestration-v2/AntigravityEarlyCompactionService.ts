@@ -1,4 +1,4 @@
-import * as NodeFs from "node:fs/promises";
+import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts";
@@ -27,17 +27,17 @@ const RECENT_RUNS = 20;
 const UNFINISHED_MARKER = "<!-- COMPACTION-APPEND-POINT -->";
 
 /** Whether the compact-file skill finished a compaction file in `cwd` at or after `since`. */
-export const hasFreshCompactionFile = (cwd: string, sinceMs: number) =>
+const hasFreshCompactionFile = (cwd: string, sinceMs: number) =>
   Effect.promise(async () => {
     const dir = NodePath.join(cwd, "task-history-compactions");
-    const names = await NodeFs.readdir(dir).catch(() => [] as string[]);
+    const names = await NodeFSP.readdir(dir).catch(() => [] as string[]);
     // The skill names files by the second, so allow for clock rounding.
     for (const name of names) {
       if (!/^COMPACTION-.*\.md$/.test(name)) continue;
       const path = NodePath.join(dir, name);
-      const stat = await NodeFs.stat(path).catch(() => null);
+      const stat = await NodeFSP.stat(path).catch(() => null);
       if (stat === null || stat.size === 0 || stat.mtimeMs < sinceMs - 2_000) continue;
-      const text = await NodeFs.readFile(path, "utf8").catch(() => "");
+      const text = await NodeFSP.readFile(path, "utf8").catch(() => "");
       if (text.trim().length > 0 && !text.includes(UNFINISHED_MARKER)) return true;
     }
     return false;

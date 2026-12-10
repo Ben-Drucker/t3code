@@ -11,6 +11,7 @@ import {
   formatAgentToolChip,
   parseAgentConfigChip,
   parseAgentToolChip,
+  parseAgentToolChoices,
 } from "./composerInlineTokens.ts";
 import { markdownMathRanges } from "./markdownMath.ts";
 import { serializeComposerFileLink } from "./composerTrigger.ts";
@@ -60,7 +61,29 @@ describe("collectComposerInlineTokens", () => {
         { id: "contextWindow", value: "1m" },
         { id: "fastMode", value: "false" },
       ],
+      tools: {},
     });
+  });
+
+  it("carries tool choices in a model chip for delegate_task to copy", () => {
+    const chip = formatAgentConfigChip({
+      instanceId: "pi",
+      model: "kimi-k3",
+      options: [{ id: "effort", value: "high" }],
+      tools: { "mcp__t3-code__preview_open": "off", web_fetch: "deferred", read: "direct" },
+    });
+    expect(chip).toBe(
+      "%[model: pi/kimi-k3, effort=high, tools: mcp__t3-code__preview_open=off web_fetch=deferred read=direct]",
+    );
+    expect(collectComposerInlineTokens(chip, { agentConfigs: true })).toHaveLength(1);
+    expect(parseAgentConfigChip(chip.slice(2, -1))).toEqual({
+      instanceId: "pi",
+      model: "kimi-k3",
+      options: [{ id: "effort", value: "high" }],
+      tools: { "mcp__t3-code__preview_open": "off", web_fetch: "deferred", read: "direct" },
+    });
+    expect(parseAgentToolChoices("a=off b=maybe")).toBeNull();
+    expect(parseAgentToolChoices("")).toEqual({});
   });
 
   it("round-trips a tool chip and keeps the source and tool names apart", () => {

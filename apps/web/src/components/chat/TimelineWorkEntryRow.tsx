@@ -355,8 +355,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const [userToggled, setUserToggled] = useState(false);
   const multilineThought = workEntry.detail?.trim().includes("\n") ?? false;
   const [thoughtOverflows, setThoughtOverflows] = useState(false);
-  const reasoningText =
-    workEntry.itemType === "reasoning" ? (workEntry.detail?.trim() ?? "") : "";
+  const reasoningText = workEntry.itemType === "reasoning" ? (workEntry.detail?.trim() ?? "") : "";
   const canExpandReasoning = reasoningText !== "" && (multilineThought || thoughtOverflows);
   const autoOpenLiveReasoning =
     liveStreaming &&

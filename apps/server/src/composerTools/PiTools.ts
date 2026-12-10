@@ -25,11 +25,8 @@ import * as ToolChoices from "./AntigravityToolChoices.ts";
 import { CODEX_REMOVABLE_BUILTINS } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 
 const ToolsFile = Schema.fromJsonString(Schema.Struct({ tools: PiToolsSnapshot.fields.tools }));
-const ChoicesFile = Schema.fromJsonString(PiToolChoices);
 const ToolsetsFile = Schema.fromJsonString(Schema.Record(Schema.String, PiToolChoices));
 const decodeTools = Schema.decodeUnknownEffect(ToolsFile);
-const decodeChoices = Schema.decodeUnknownEffect(ChoicesFile);
-const encodeChoices = Schema.encodeEffect(ChoicesFile);
 const decodeToolsets = Schema.decodeUnknownEffect(ToolsetsFile);
 const encodeToolsets = Schema.encodeEffect(ToolsetsFile);
 

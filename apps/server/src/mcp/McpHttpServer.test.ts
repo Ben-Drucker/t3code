@@ -2520,6 +2520,16 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
               ),
             );
           return {
+            searchDescription: rpc("tools/list", {}).pipe(
+              Effect.map(
+                (body) =>
+                  (
+                    body as {
+                      result: { tools: ReadonlyArray<{ name: string; description?: string }> };
+                    }
+                  ).result.tools.find((listed) => listed.name === "tool_search")?.description,
+              ),
+            ),
             listed: rpc("tools/list", {}).pipe(
               Effect.map((body) =>
                 (body as { result: { tools: ReadonlyArray<{ name: string }> } }).result.tools
@@ -2555,6 +2565,15 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       const other = yield* session("otherToken");
       expect(yield* deferring.listed).toEqual(["delegate_task", "tool_search"]);
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
+      // tool_search names everything it can find, so agents know to search.
+      const described = (yield* proxying.searchDescription) ?? "";
+      expect(described).toContain("- schedule_task: Schedules a task.\n");
+      expect(described).toContain("- oversized_budget_tool: Budget boundary test tool with...");
+      expect(described).toContain("- device_screenshot:");
+      expect(described).not.toContain("disabled_secret");
+      expect(described).not.toContain("- tool_call:");
+      expect(described).not.toContain("- tool_search:");
+      expect(yield* deferring.searchDescription).toBe(described);
       expect(yield* other.listed).toEqual([
         "delegate_task",
         "device_close",

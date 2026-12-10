@@ -162,8 +162,7 @@ const make = Effect.gen(function* () {
       antigravity,
       pi,
     };
-    const sources: ReadonlyArray<Source> =
-      (driver === null ? undefined : byDriver[driver]) ??
+    const sources: ReadonlyArray<Source> = (driver === null ? undefined : byDriver[driver]) ??
       // Project files first; the first source to name a server wins when merged.
       [...claude, ...codex, ...opencode, ...kimi];
     const lists: ConfiguredMcpServer[][] = [];

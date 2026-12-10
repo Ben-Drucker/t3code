@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "Skill del sistema",
   "6640341b04ff6825": "Proveedor",
   "e9d791bbaaa61fac": "Skill del proveedor",
+  "82750bfcaef60d24": "Activado",
+  "f401546b81b753b9": "Diferido",
+  "90a258fff61fd77e": "Desactivado",
+  "d52b3d6bf9f2a013": "Mixto",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "No se encontraron skills. Prueba con / para explorar los comandos del proveedor.",
@@ -4190,10 +4188,13 @@
   "ae5da6743f23ce04": "Este hilo ya empezó. Cambiar sus herramientas puede hacer que el próximo mensaje vuelva a procesar toda la conversación, a precio completo, en modelos que no admiten el cambio a mitad de la conversación.",
   "7cbee58d817cf6a7": "Cambiar herramientas de todos modos",
   "72ce114dbd4f72f7": "Se aplica desde el próximo mensaje",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Todas las herramientas",
-  "82750bfcaef60d24": "Activado",
-  "f401546b81b753b9": "Diferido",
-  "90a258fff61fd77e": "Desactivado",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Aplicar conjunto de herramientas",
   "5f461cf7de3f01b4": "Guardar conjunto de herramientas",
   "e513066731332728": "Eliminar conjunto de herramientas",
@@ -9264,7 +9265,6 @@
   "933dabf0700708af": "Cuántas ejecuciones omitidas conserva cada flujo de trabajo en su historial. Las ejecuciones omitidas más antiguas se eliminan; las que hicieron algo se conservan siempre.",
   "f172d7e5deb24f75": "Restablecer las ejecuciones omitidas conservadas al valor predeterminado",
   "ba94015389f327bc": "Ejecuciones omitidas conservadas",
-  "d52b3d6bf9f2a013": "Mixto",
   "13e86eb5d8287a71": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno de Claude o Codex. Tab lo usa. Cada uno es una solicitud extra en caché de tu plan. Requiere Codex 0.165+. Los hilos de Claude se actualizan al reiniciar.",
   "d4b2a2ec812aafb0": "Sugerir el siguiente prompt",
   "298c7150a7621c80": "Hosts de dispositivos Simlock",

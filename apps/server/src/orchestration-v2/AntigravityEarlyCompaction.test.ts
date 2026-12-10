@@ -73,9 +73,9 @@ describe("antigravityEarlyCompactionStep", () => {
       runId: "r1",
       step: "save",
     });
-    expect(
-      antigravityEarlyCompactionStep(records({ ...over, usedTokens: 200_000 }), false),
-    ).toBe(null);
+    expect(antigravityEarlyCompactionStep(records({ ...over, usedTokens: 200_000 }), false)).toBe(
+      null,
+    );
   });
 
   it("loads in a fresh session only once a finished compaction file exists", () => {
@@ -90,9 +90,9 @@ describe("antigravityEarlyCompactionStep", () => {
   });
 
   it("retries an ignored steer once as /compact-file, then stops asking", () => {
-    expect(antigravityEarlyCompactionStep(records({ ...over, sent: [["steer", 5]] }), false)).toEqual(
-      { runId: "r1", step: "save" },
-    );
+    expect(
+      antigravityEarlyCompactionStep(records({ ...over, sent: [["steer", 5]] }), false),
+    ).toEqual({ runId: "r1", step: "save" });
     expect(
       antigravityEarlyCompactionStep(
         records({
@@ -124,11 +124,14 @@ describe("antigravityEarlyCompactionStep", () => {
       null,
     );
     expect(
-      antigravityEarlyCompactionStep(records({ ...over, compactAt: "512000", usedTokens: 512_000 }), false),
+      antigravityEarlyCompactionStep(
+        records({ ...over, compactAt: "512000", usedTokens: 512_000 }),
+        false,
+      ),
     ).toBe(null);
-    expect(
-      antigravityEarlyCompactionStep(records({ ...over, driver: "claudeAgent" }), false),
-    ).toBe(null);
+    expect(antigravityEarlyCompactionStep(records({ ...over, driver: "claudeAgent" }), false)).toBe(
+      null,
+    );
     expect(
       antigravityEarlyCompactionStep(records({ ...over, text: "/load-compaction x" }), false),
     ).toBe(null);

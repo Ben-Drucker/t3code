@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quiconque l’exécute obtient cet accès"
-      ]
+      "c": [" ", "· quiconque l’exécute obtient cet accès"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "Skill système",
   "6640341b04ff6825": "Fournisseur",
   "e9d791bbaaa61fac": "Skill du fournisseur",
+  "82750bfcaef60d24": "Activé",
+  "f401546b81b753b9": "Différé",
+  "90a258fff61fd77e": "Désactivé",
+  "d52b3d6bf9f2a013": "Mixte",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "Aucun skill trouvé. Essayez / pour parcourir les commandes du fournisseur.",
@@ -4191,10 +4189,13 @@
   "ae5da6743f23ce04": "Ce fil a déjà commencé. Modifier ses outils peut obliger le prochain message à retraiter toute la conversation, au prix plein, pour les modèles qui ne prennent pas ce changement en cours de conversation.",
   "7cbee58d817cf6a7": "Modifier les outils quand même",
   "72ce114dbd4f72f7": "S’applique dès le prochain message",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Tous les outils",
-  "82750bfcaef60d24": "Activé",
-  "f401546b81b753b9": "Différé",
-  "90a258fff61fd77e": "Désactivé",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Appliquer le jeu d’outils",
   "5f461cf7de3f01b4": "Enregistrer le jeu d’outils",
   "e513066731332728": "Supprimer le jeu d’outils",
@@ -9265,7 +9266,6 @@
   "933dabf0700708af": "Nombre d’exécutions ignorées que chaque workflow conserve dans son historique. Les exécutions ignorées plus anciennes sont supprimées ; celles qui ont fait quelque chose sont toujours conservées.",
   "f172d7e5deb24f75": "Rétablir la valeur par défaut des exécutions ignorées conservées",
   "ba94015389f327bc": "Exécutions ignorées conservées",
-  "d52b3d6bf9f2a013": "Mixte",
   "13e86eb5d8287a71": "Affiche un prochain message suggéré dans la zone de saisie vide après un tour Claude ou Codex. Tab l’utilise. Chaque suggestion est une requête en cache supplémentaire sur votre forfait. Nécessite Codex 0.165+. Les fils Claude se mettent à jour au redémarrage.",
   "d4b2a2ec812aafb0": "Suggérer le prochain prompt",
   "298c7150a7621c80": "Hôtes d’appareils Simlock",

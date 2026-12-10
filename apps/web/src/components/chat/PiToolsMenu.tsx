@@ -1,5 +1,6 @@
 import type {
   EnvironmentId,
+  PiTool,
   PiToolChoice,
   PiToolChoices,
   ProviderDriverKind,
@@ -8,7 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ClockIcon, WrenchIcon, XIcon } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { composerToolsEnvironment } from "~/state/composerTools";
@@ -92,15 +93,9 @@ function PiToolsPanel(props: {
     label: gt("Save tool choices"),
   });
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
   const [acknowledged, setAcknowledged] = useState(false);
-  const [search, setSearch] = useState("");
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
-  const tree = filterPiToolTree(buildPiToolTree(tools, builtinToolSource(props.driver)), search);
-  // Every folder holding a match opens while searching.
-  const visibleTools = tree.flatMap(piToolsUnder);
-  const shownExpanded = search.trim() === "" ? expanded : new Set(piToolFolderIds(tree));
 
   const change = (next: PiToolChoices) => {
     setEdited(next);
@@ -114,12 +109,6 @@ function PiToolsPanel(props: {
     setEdited(null);
     query.refresh();
   };
-  const toggleFolder = (id: string) =>
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
 
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
     return (
@@ -141,55 +130,175 @@ function PiToolsPanel(props: {
           </Button>
         </div>
       ) : null}
-      <div
-        className={cn("flex min-h-0 flex-1 flex-col", locked && "pointer-events-none opacity-40")}
-        aria-hidden={locked}
-        inert={locked}
-      >
-        <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
-          <ToolsetMenu
-            environmentId={props.environmentId}
-            threadId={props.threadId}
-            driver={props.driver}
-            toolsets={query.data?.toolsets ?? []}
-            onApplied={reload}
-          />
-          <span className="flex-1 text-secondary-label">{gt("Applies from the next message")}</span>
-          <ToolStateToggle
-            labeled
-            label={search.trim() === "" ? gt("All tools") : gt("All matching tools")}
-            state={piToolsState(visibleTools, choices)}
-            allows={() => true}
-            onChange={(state) => change(withPiToolsState(choices, visibleTools, state))}
-          />
-        </div>
-        <div className="border-b px-3 py-1.5">
-          <Input
-            size="sm"
-            type="search"
-            className="h-6"
-            placeholder={gt("Search tools")}
-            aria-label={gt("Search tools")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
-          {tree.length === 0 ? (
-            <p className="px-3 py-2 text-secondary-label text-xs">{gt("No matching tools.")}</p>
-          ) : null}
-          {tree.map((node) => (
-            <PiToolRow
-              key={node.id}
-              node={node}
-              depth={0}
-              choices={choices}
-              expanded={shownExpanded}
-              onToggleFolder={toggleFolder}
-              onChange={change}
+      <ToolChoicesTree
+        className={cn(locked && "pointer-events-none opacity-40")}
+        locked={locked}
+        tools={tools}
+        driver={props.driver}
+        choices={choices}
+        onChange={change}
+        header={
+          <>
+            <ToolsetMenu
+              environmentId={props.environmentId}
+              threadId={props.threadId}
+              driver={props.driver}
+              toolsets={query.data?.toolsets ?? []}
+              onApplied={reload}
             />
-          ))}
-        </div>
+            <span className="flex-1 text-secondary-label">
+              {gt("Applies from the next message")}
+            </span>
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * Tools for the agent a `%` model chip delegates to. The picks ride in the chip, so nothing
+ * is saved here; the thread only supplies which tools that harness has.
+ */
+export function AgentConfigToolsButton(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  driver: ProviderDriverKind;
+  choices: PiToolChoices;
+  onChange: (next: PiToolChoices) => void;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const changed = Object.keys(props.choices).length;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={<Button size="sm" variant="outline" data-testid="agent-config-tools-button" />}
+      >
+        <WrenchIcon aria-hidden="true" className="size-3.5" />
+        {changed === 0
+          ? gt("Tools", { $context: "button, opens the delegated agent's tool choices" })
+          : gt("Tools ({count})", { count: changed })}
+      </PopoverTrigger>
+      <PopoverPopup side="top" align="start" width="lg" padding="none">
+        {open ? <AgentConfigToolsPanel {...props} /> : null}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+function AgentConfigToolsPanel(props: {
+  environmentId: EnvironmentId;
+  threadId: ThreadId;
+  driver: ProviderDriverKind;
+  choices: PiToolChoices;
+  onChange: (next: PiToolChoices) => void;
+}) {
+  const gt = useGT();
+  const query = useEnvironmentQuery(
+    composerToolsEnvironment.piTools({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId, driver: props.driver },
+    }),
+  );
+  const tools = query.data?.tools ?? [];
+  if (query.data !== null && query.data !== undefined && tools.length === 0) {
+    return (
+      <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
+    );
+  }
+  return (
+    <div className="flex max-h-96 flex-col">
+      <ToolChoicesTree
+        tools={tools}
+        driver={props.driver}
+        choices={props.choices}
+        onChange={props.onChange}
+        header={
+          <>
+            <span className="flex-1 text-secondary-label">
+              {gt("For the agent this chip starts")}
+            </span>
+            {Object.keys(props.choices).length > 0 ? (
+              <Button size="xs" variant="ghost" onClick={() => props.onChange({})}>
+                {gt("Reset", { $context: "verb, clears the tool choices" })}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+function ToolChoicesTree(props: {
+  tools: ReadonlyArray<PiTool>;
+  driver: ProviderDriverKind;
+  choices: PiToolChoices;
+  onChange: (next: PiToolChoices) => void;
+  header: ReactNode;
+  className?: string;
+  locked?: boolean;
+}) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
+  const [search, setSearch] = useState("");
+  const { choices } = props;
+  const tree = filterPiToolTree(
+    buildPiToolTree(props.tools, builtinToolSource(props.driver)),
+    search,
+  );
+  // Every folder holding a match opens while searching.
+  const visibleTools = tree.flatMap(piToolsUnder);
+  const shownExpanded = search.trim() === "" ? expanded : new Set(piToolFolderIds(tree));
+  const toggleFolder = (id: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  return (
+    <div
+      className={cn("flex min-h-0 flex-1 flex-col", props.className)}
+      aria-hidden={props.locked}
+      inert={props.locked}
+    >
+      <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+        {props.header}
+        <ToolStateToggle
+          labeled
+          label={search.trim() === "" ? gt("All tools") : gt("All matching tools")}
+          state={piToolsState(visibleTools, choices)}
+          allows={() => true}
+          onChange={(state) => props.onChange(withPiToolsState(choices, visibleTools, state))}
+        />
+      </div>
+      <div className="border-b px-3 py-1.5">
+        <Input
+          size="sm"
+          type="search"
+          className="h-6"
+          placeholder={gt("Search tools")}
+          aria-label={gt("Search tools")}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+        {tree.length === 0 ? (
+          <p className="px-3 py-2 text-secondary-label text-xs">{gt("No matching tools.")}</p>
+        ) : null}
+        {tree.map((node) => (
+          <PiToolRow
+            key={node.id}
+            node={node}
+            depth={0}
+            choices={choices}
+            expanded={shownExpanded}
+            onToggleFolder={toggleFolder}
+            onChange={props.onChange}
+          />
+        ))}
       </div>
     </div>
   );

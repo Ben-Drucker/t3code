@@ -3332,10 +3332,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3347,10 +3344,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -3634,6 +3628,10 @@
   "f008ca8085578c2d": "System-Skill",
   "6640341b04ff6825": "Anbieter",
   "e9d791bbaaa61fac": "Anbieter-Skill",
+  "82750bfcaef60d24": "An",
+  "f401546b81b753b9": "Verzögert",
+  "90a258fff61fd77e": "Aus",
+  "d52b3d6bf9f2a013": "Gemischt",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "Keine Skills gefunden. Mit / kannst du Anbieterbefehle durchsuchen.",
@@ -4194,10 +4192,13 @@
   "ae5da6743f23ce04": "Dieser Thread hat bereits begonnen. Wenn du seine Tools änderst, kann die nächste Nachricht bei Modellen, die die Änderung mitten im Gespräch nicht übernehmen können, das gesamte Gespräch zum vollen Preis neu verarbeiten.",
   "7cbee58d817cf6a7": "Tools trotzdem ändern",
   "72ce114dbd4f72f7": "Gilt ab der nächsten Nachricht",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Alle Tools",
-  "82750bfcaef60d24": "An",
-  "f401546b81b753b9": "Verzögert",
-  "90a258fff61fd77e": "Aus",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Toolset anwenden",
   "5f461cf7de3f01b4": "Toolset speichern",
   "e513066731332728": "Toolset löschen",
@@ -9266,7 +9267,6 @@
   "933dabf0700708af": "Wie viele übersprungene Läufe jeder Workflow in seinem Verlauf behält. Ältere übersprungene Läufe werden gelöscht; Läufe, die etwas getan haben, bleiben immer erhalten.",
   "f172d7e5deb24f75": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
   "ba94015389f327bc": "Behaltene übersprungene Läufe",
-  "d52b3d6bf9f2a013": "Gemischt",
   "13e86eb5d8287a71": "Nach einer Claude- oder Codex-Runde eine vorhergesagte nächste Nachricht im leeren Eingabefeld anzeigen. Tab übernimmt sie. Jede ist eine zusätzliche gecachte Anfrage in deinem Tarif. Erfordert Codex 0.165+. Claude-Threads werden nach einem Neustart aktualisiert.",
   "d4b2a2ec812aafb0": "Nächsten Prompt vorschlagen",
   "298c7150a7621c80": "Simlock-Geräte-Hosts",

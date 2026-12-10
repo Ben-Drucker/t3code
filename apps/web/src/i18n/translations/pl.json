@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "na komputerze, który otworzył tę stronę"
-      ]
+      "c": [" ", "na komputerze, który otworzył tę stronę"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· dostęp otrzymuje każdy, kto go uruchamia"
-      ]
+      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "Umiejętność systemowa",
   "6640341b04ff6825": "Dostawca",
   "e9d791bbaaa61fac": "Umiejętność dostawcy",
+  "82750bfcaef60d24": "Włączone",
+  "f401546b81b753b9": "Odroczone",
+  "90a258fff61fd77e": "Wyłączone",
+  "d52b3d6bf9f2a013": "Mieszane",
   "98167830bdc0f527": "Szukaj narzędzi",
   "9e3b0c4491bc34b1": "Brak pasujących emoji.",
   "061c0c9f27104d23": "Nie znaleziono umiejętności. Wpisz /, aby przeglądać polecenia dostawcy.",
@@ -4192,10 +4190,13 @@
   "ae5da6743f23ce04": "Ten wątek już się rozpoczął. Zmiana narzędzi może sprawić, że następna wiadomość ponownie przetworzy całą rozmowę po pełnej cenie w modelach, które nie przyjmują takiej zmiany w trakcie rozmowy.",
   "7cbee58d817cf6a7": "Mimo to zmień narzędzia",
   "72ce114dbd4f72f7": "Obowiązuje od następnej wiadomości",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Wszystkie narzędzia",
-  "82750bfcaef60d24": "Włączone",
-  "f401546b81b753b9": "Odroczone",
-  "90a258fff61fd77e": "Wyłączone",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Zastosuj zestaw narzędzi",
   "5f461cf7de3f01b4": "Zapisz zestaw narzędzi",
   "e513066731332728": "Usuń zestaw narzędzi",
@@ -9273,7 +9274,6 @@
   "933dabf0700708af": "Ile pominiętych uruchomień każdy workflow przechowuje w swojej historii. Starsze pominięte uruchomienia są usuwane, a uruchomienia, które coś zrobiły, są zawsze przechowywane.",
   "f172d7e5deb24f75": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "ba94015389f327bc": "Przechowywane pominięte uruchomienia",
-  "d52b3d6bf9f2a013": "Mieszane",
   "13e86eb5d8287a71": "Pokazuj przewidywaną następną wiadomość w pustym composerze po turze Claude lub Codex. Tab ją wpisuje. Każda to dodatkowe zapisane żądanie w ramach Twojego planu. Wymaga Codex 0.165+. Wątki Claude aktualizują się po restarcie.",
   "d4b2a2ec812aafb0": "Proponuj następny prompt",
   "298c7150a7621c80": "Hosty urządzeń Simlock",

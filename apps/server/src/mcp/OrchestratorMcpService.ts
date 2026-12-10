@@ -1,3 +1,5 @@
+import { parseAgentToolChoices } from "@t3tools/shared/composerInlineTokens";
+import { contextLimitAcrossGap } from "@t3tools/shared/contextWindow";
 import {
   CommandId,
   type RunId,
@@ -118,6 +120,7 @@ import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTit
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as ToolChoices from "../composerTools/AntigravityToolChoices.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -395,9 +398,19 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
   const defaultValue = getProviderOptionCurrentValue(descriptor);
   return {
     id: descriptor.id,
+    // A token range lists only its named values; any count in the range is accepted.
     values:
-      descriptor.type === "boolean" ? [false, true] : descriptor.options.map((choice) => choice.id),
+      descriptor.type === "boolean"
+        ? [false, true]
+        : descriptor.tokenRange === undefined
+          ? descriptor.options.map((choice) => choice.id)
+          : descriptor.options
+              .filter((choice) => !/^\d+$/.test(choice.id))
+              .map((choice) => choice.id),
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
+    ...(descriptor.type === "select" && descriptor.tokenRange !== undefined
+      ? { tokenRange: { min: descriptor.tokenRange.min, max: descriptor.tokenRange.max } }
+      : {}),
   };
 }
 
@@ -495,6 +508,32 @@ function knownOptions(
   return options.filter((option) => descriptors.some((descriptor) => descriptor.id === option.id));
 }
 
+/** A token count option takes any whole number in its range, not only the slider's snap points. */
+function inTokenRange(descriptor: ProviderOptionDescriptor, value: unknown): boolean {
+  if (descriptor.type !== "select" || descriptor.tokenRange === undefined) return false;
+  const text = typeof value === "number" ? String(value) : value;
+  if (typeof text !== "string" || !/^\d+$/.test(text.trim())) return false;
+  const tokens = Number(text.trim());
+  return tokens >= descriptor.tokenRange.min && tokens <= descriptor.tokenRange.max;
+}
+
+/** Token counts as the plain digit strings the model selection stores; a gap snaps to an edge. */
+function normalizeTokenOptions(
+  selections: ReadonlyArray<ProviderOptionSelection>,
+  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+): ReadonlyArray<ProviderOptionSelection> {
+  return selections.map((selection) => {
+    const descriptor = descriptors?.find((candidate) => candidate.id === selection.id);
+    if (descriptor === undefined || !inTokenRange(descriptor, selection.value)) return selection;
+    if (descriptor.type !== "select" || descriptor.tokenRange === undefined) return selection;
+    const tokens = contextLimitAcrossGap(
+      Number(String(selection.value).trim()),
+      descriptor.tokenRange,
+    );
+    return { ...selection, value: String(tokens) };
+  });
+}
+
 /** Skip checks without descriptors; reject duplicate IDs because consumers disagree on precedence. */
 function invalidOptionSelections(
   selections: ReadonlyArray<ProviderOptionSelection>,
@@ -521,10 +560,14 @@ function invalidOptionSelections(
     }
     if (
       descriptor.type === "select" &&
-      !descriptor.options.some((choice) => choice.id === selection.value)
+      !descriptor.options.some((choice) => choice.id === selection.value) &&
+      !inTokenRange(descriptor, selection.value)
     ) {
       const choices = descriptor.options.map((choice) => choice.id).join(", ");
-      problems.push(`Option ${selection.id} must be one of: ${choices}.`);
+      const range = descriptor.tokenRange
+        ? ` or a whole number of tokens from ${descriptor.tokenRange.min} to ${descriptor.tokenRange.max}`
+        : "";
+      problems.push(`Option ${selection.id} must be one of: ${choices}${range}.`);
     }
   }
   return problems;
@@ -537,8 +580,9 @@ export const validateModelOptions = (
   options: ReadonlyArray<ProviderOptionSelection> | undefined,
 ): Effect.Effect<ReadonlyArray<ProviderOptionSelection> | undefined, OrchestratorMcpFailure> => {
   const descriptors = advertisedModel(provider, model)?.capabilities?.optionDescriptors;
-  const normalized = withLegacyUltracodeEffort(descriptors, options);
-  if (normalized === undefined) return Effect.undefined;
+  const legacy = withLegacyUltracodeEffort(descriptors, options);
+  if (legacy === undefined) return Effect.undefined;
+  const normalized = normalizeTokenOptions(legacy, descriptors);
   const invalid = invalidOptionSelections(normalized, descriptors);
   return invalid.length > 0
     ? Effect.fail(
@@ -2993,6 +3037,14 @@ const make = Effect.gen(function* () {
           : readTask(scope, taskId, false, true);
       }
       const { scope, parent } = yield* loadThreadCaller(callerScope, "delegate_task");
+      const toolChoices =
+        input.tools === undefined ? undefined : parseAgentToolChoices(input.tools);
+      if (toolChoices === null) {
+        return yield* failure(
+          "invalid_request",
+          "tools takes space-separated name=direct|deferred|off pairs, as in a %[model: ...] chip.",
+        );
+      }
       if (
         input.target?.projectId !== undefined &&
         input.target.projectId !== parent.thread.projectId
@@ -3143,6 +3195,17 @@ const make = Effect.gen(function* () {
           }
           const taskId = taskEvent.event.payload.id;
           const childThreadId = taskEvent.event.payload.childThreadId;
+          const childDriver = providers.find(
+            (provider) => provider.instanceId === target.modelSelection.instanceId,
+          )?.driver;
+          if (
+            childThreadId !== null &&
+            childDriver !== undefined &&
+            toolChoices !== undefined &&
+            Object.keys(toolChoices).length > 0
+          ) {
+            yield* ToolChoices.startWithChoices(childThreadId, toolChoices, childDriver);
+          }
           const childRunEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "run.created" && stored.event.threadId === childThreadId,

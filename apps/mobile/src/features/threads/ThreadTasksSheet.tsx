@@ -24,7 +24,10 @@ export function ThreadTasksSheet({
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const structure = useQuietThreadStructure(route.params);
-  const model = deriveTasksPanelModel(structure?.projection.plans ?? [], structure?.projection.runs);
+  const model = deriveTasksPanelModel(
+    structure?.projection.plans ?? [],
+    structure?.projection.runs,
+  );
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader title="Tasks" onClose={() => navigation.goBack()} />

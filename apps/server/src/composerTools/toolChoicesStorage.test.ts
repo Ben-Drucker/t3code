@@ -14,16 +14,16 @@ const preview = choiceKey("preview_act");
 const terminal = choiceKey("t3_terminal_run");
 
 const withState = <A, E>(
-  body: (cacheDir: string) => Effect.Effect<A, E, ServerConfig.ServerConfig | NodeServices.NodeServices>,
+  body: (
+    cacheDir: string,
+  ) => Effect.Effect<A, E, ServerConfig.ServerConfig | NodeServices.NodeServices>,
 ) => {
   const base = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "t3-tool-choices-"));
   return Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     return yield* body(config.providerStatusCacheDir);
   }).pipe(
-    Effect.provide(
-      ServerConfig.layerTest(base, base).pipe(Layer.provideMerge(NodeServices.layer)),
-    ),
+    Effect.provide(ServerConfig.layerTest(base, base).pipe(Layer.provideMerge(NodeServices.layer))),
     Effect.ensuring(Effect.sync(() => NodeFs.rmSync(base, { recursive: true, force: true }))),
   );
 };
@@ -32,10 +32,13 @@ it.effect("an edit in one thread never changes another thread, old or new", () =
   withState(() =>
     Effect.gen(function* () {
       expect(yield* choicesFor("b", "pi")).toEqual({});
-      yield* saveChoices("a", { [preview]: "off", "mcp__tavily__search": "off" }, "pi");
+      yield* saveChoices("a", { [preview]: "off", mcp__tavily__search: "off" }, "pi");
       expect(yield* choicesFor("b", "pi")).toEqual({});
       expect(yield* choicesFor("c", "pi")).toEqual({});
-      expect(yield* choicesFor("a", "pi")).toEqual({ [preview]: "off", "mcp__tavily__search": "off" });
+      expect(yield* choicesFor("a", "pi")).toEqual({
+        [preview]: "off",
+        mcp__tavily__search: "off",
+      });
     }),
   ),
 );

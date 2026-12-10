@@ -30,10 +30,39 @@ export type ComposerInlineToken =
       readonly end: number;
     };
 
+export type AgentToolChoice = "direct" | "deferred" | "off";
+export type AgentToolChoices = Readonly<Record<string, AgentToolChoice>>;
+
 export interface AgentConfigChip {
   readonly instanceId: string;
   readonly model: string;
   readonly options: ReadonlyArray<{ readonly id: string; readonly value: string | boolean }>;
+  /** Picker keys to states, applied to the child's tools when the agent delegates with this chip. */
+  readonly tools?: AgentToolChoices;
+}
+
+const TOOLS_FIELD = "tools: ";
+const TOOL_CHOICE_STATES: ReadonlySet<string> = new Set(["direct", "deferred", "off"]);
+
+/** `key=state key=state`, the form a chip's `tools:` field and delegate_task's `tools` take. */
+function formatAgentToolChoices(tools: AgentToolChoices): string {
+  return Object.entries(tools)
+    .filter(([key]) => /^[^\s=[\],]+$/u.test(key))
+    .map(([key, state]) => `${key}=${state}`)
+    .join(" ");
+}
+
+/** Null when any pair is not `key=direct|deferred|off`. */
+export function parseAgentToolChoices(text: string): AgentToolChoices | null {
+  const choices: Record<string, AgentToolChoice> = {};
+  for (const pair of text.trim().split(/\s+/u).filter(Boolean)) {
+    const separator = pair.lastIndexOf("=");
+    const key = pair.slice(0, separator);
+    const state = pair.slice(separator + 1);
+    if (separator <= 0 || !TOOL_CHOICE_STATES.has(state)) return null;
+    choices[key] = state as AgentToolChoice;
+  }
+  return choices;
 }
 
 const AGENT_CONFIG_TOKEN_REGEX = /(^|\s)%\[((?:model|tool): [^\]\n]*)\](?=\s|$)/gu;
@@ -58,14 +87,16 @@ export function parseAgentToolChip(
   return match ? { source: match[1]!, tool: match[2]! } : null;
 }
 
-/** `%[model: <instanceId>/<model>, <option>=<value>, ...]`, the form the agent reads. */
+/** `%[model: <instanceId>/<model>, <option>=<value>, ..., tools: <key>=<state> ...]`, the form the agent reads. */
 export function formatAgentConfigChip(config: AgentConfigChip): string {
+  const tools = config.tools === undefined ? "" : formatAgentToolChoices(config.tools);
   const fields = [
     `model: ${cleanAgentConfigField(config.instanceId)}/${cleanAgentConfigField(config.model)}`,
     ...config.options.map(
       (option) =>
         `${cleanAgentConfigField(option.id)}=${cleanAgentConfigField(String(option.value))}`,
     ),
+    ...(tools === "" ? [] : [`${TOOLS_FIELD}${tools}`]),
   ];
   return `%[${fields.join(", ")}]`;
 }
@@ -75,17 +106,23 @@ export function parseAgentConfigChip(inner: string): {
   readonly instanceId: string;
   readonly model: string;
   readonly options: ReadonlyArray<{ readonly id: string; readonly value: string }>;
+  readonly tools: AgentToolChoices;
 } | null {
   const [head = "", ...fields] = inner.split(", ");
   const match = /^model: ([^/]+)\/(.+)$/.exec(head);
   if (!match) return null;
+  let tools: AgentToolChoices = {};
   const options = fields.flatMap((field) => {
+    if (field.startsWith(TOOLS_FIELD)) {
+      tools = parseAgentToolChoices(field.slice(TOOLS_FIELD.length)) ?? {};
+      return [];
+    }
     const separator = field.indexOf("=");
     return separator > 0
       ? [{ id: field.slice(0, separator), value: field.slice(separator + 1) }]
       : [];
   });
-  return { instanceId: match[1]!, model: match[2]!, options };
+  return { instanceId: match[1]!, model: match[2]!, options, tools };
 }
 
 function collectAgentConfigTokens(text: string): ComposerInlineToken[] {

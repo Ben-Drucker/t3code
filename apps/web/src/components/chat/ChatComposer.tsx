@@ -43,6 +43,7 @@ import type {
   RuntimeMode,
   RuntimeRequestId,
   ScopedThreadRef,
+  PiToolChoices,
   ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
@@ -362,6 +363,7 @@ import {
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { AgentConfigPickerFooter, ComposerEffortColumn } from "./ComposerModelEffort";
+import { AgentConfigToolsButton } from "./PiToolsMenu";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
@@ -624,6 +626,7 @@ interface AgentConfigPick {
   readonly instanceId: ProviderInstanceId;
   readonly model: string;
   readonly options: ReadonlyArray<ProviderOptionSelection>;
+  readonly tools?: PiToolChoices;
   readonly searchQuery?: string;
 }
 
@@ -2365,6 +2368,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       instanceId: agentConfigDraft.instanceId,
       model: agentConfigDraft.model,
       options,
+      ...(agentConfigDraft.tools === undefined ? {} : { tools: agentConfigDraft.tools }),
     })} `;
     const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
       snapshot.value,
@@ -4496,12 +4500,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           instanceId,
                           model,
                           options: options ?? [],
+                          ...(agentConfigDraft.tools === undefined
+                            ? {}
+                            : { tools: agentConfigDraft.tools }),
                         })
                       }
                       effortColumn={<ComposerEffortColumn traits={agentConfigTraits} />}
                       footer={
                         <AgentConfigPickerFooter
                           traits={agentConfigTraits}
+                          tools={
+                            agentConfigEntry &&
+                            TOOL_PICKER_DRIVERS.has(agentConfigEntry.driverKind) &&
+                            activeThreadId !== null ? (
+                              <AgentConfigToolsButton
+                                environmentId={environmentId}
+                                threadId={activeThreadId}
+                                driver={agentConfigEntry.driverKind}
+                                choices={agentConfigDraft.tools ?? {}}
+                                onChange={(tools) =>
+                                  setAgentConfigPickState({ ...agentConfigDraft, tools })
+                                }
+                              />
+                            ) : null
+                          }
                           onInsert={insertAgentConfigChip}
                         />
                       }

@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "Systemfärdighet",
   "6640341b04ff6825": "Leverantör",
   "e9d791bbaaa61fac": "Leverantörsfärdighet",
+  "82750bfcaef60d24": "På",
+  "f401546b81b753b9": "Fördröjd",
+  "90a258fff61fd77e": "Av",
+  "d52b3d6bf9f2a013": "Blandat",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "Inga färdigheter hittades. Prova / för att bläddra bland leverantörens kommandon.",
@@ -4191,10 +4189,13 @@
   "ae5da6743f23ce04": "Den här tråden har redan startat. Att ändra dess verktyg kan göra att nästa meddelande bearbetar hela konversationen igen, till fullt pris, för modeller som inte kan ta emot ändringen mitt i en konversation.",
   "7cbee58d817cf6a7": "Ändra verktyg ändå",
   "72ce114dbd4f72f7": "Gäller från nästa meddelande",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "Alla verktyg",
-  "82750bfcaef60d24": "På",
-  "f401546b81b753b9": "Fördröjd",
-  "90a258fff61fd77e": "Av",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Använd verktygsuppsättning",
   "5f461cf7de3f01b4": "Spara verktygsuppsättning",
   "e513066731332728": "Ta bort verktygsuppsättning",
@@ -9272,7 +9273,6 @@
   "933dabf0700708af": "Hur många överhoppade körningar varje arbetsflöde behåller i sin historik. Äldre överhoppade körningar tas bort; körningar som gjorde något behålls alltid.",
   "f172d7e5deb24f75": "Återställ antal sparade överhoppade körningar till standard",
   "ba94015389f327bc": "Sparade överhoppade körningar",
-  "d52b3d6bf9f2a013": "Blandat",
   "13e86eb5d8287a71": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "d4b2a2ec812aafb0": "Föreslå nästa prompt",
   "298c7150a7621c80": "Simlock-enhetsvärdar",

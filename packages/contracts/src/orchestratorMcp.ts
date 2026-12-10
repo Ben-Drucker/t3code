@@ -201,6 +201,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  tools: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "Copy a %[model: ...] chip's 'tools:' field verbatim: space-separated name=direct|deferred|off. Sets the child's tools before it starts.",
+    }),
+  ),
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
 
@@ -673,6 +679,8 @@ export const OrchestratorMcpModelOption = Schema.Struct({
   id: Schema.String,
   values: Schema.Array(ProviderOptionSelectionValue),
   default: Schema.optional(ProviderOptionSelectionValue),
+  /** Also takes any whole number of tokens in this range, as a digit string. */
+  tokenRange: Schema.optional(Schema.Struct({ min: Schema.Number, max: Schema.Number })),
 });
 export type OrchestratorMcpModelOption = typeof OrchestratorMcpModelOption.Type;
 

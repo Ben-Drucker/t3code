@@ -3331,10 +3331,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3343,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -3633,6 +3627,10 @@
   "f008ca8085578c2d": "System Skill",
   "6640341b04ff6825": "Provider",
   "e9d791bbaaa61fac": "Provider Skill",
+  "82750bfcaef60d24": "On",
+  "f401546b81b753b9": "Deferred",
+  "90a258fff61fd77e": "Off",
+  "d52b3d6bf9f2a013": "Mixed",
   "98167830bdc0f527": "Search tools",
   "9e3b0c4491bc34b1": "No matching emoji.",
   "061c0c9f27104d23": "No skills found. Try / to browse provider commands.",
@@ -4192,10 +4190,13 @@
   "ae5da6743f23ce04": "This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.",
   "7cbee58d817cf6a7": "Change tools anyway",
   "72ce114dbd4f72f7": "Applies from the next message",
+  "e5619a8d04153c8a": "Tools",
+  "cc404a580febe464": "Tools ({count})",
+  "42ecf1edd2a02023": "For the agent this chip starts",
+  "7ea58806b6193040": "Reset",
   "7ed33bfcf8f4ef06": "All tools",
-  "82750bfcaef60d24": "On",
-  "f401546b81b753b9": "Deferred",
-  "90a258fff61fd77e": "Off",
+  "bc2b3d3a71744c0d": "All matching tools",
+  "87bc3404c23e4311": "No matching tools.",
   "10337ca16fe78179": "Apply toolset",
   "5f461cf7de3f01b4": "Save toolset",
   "e513066731332728": "Delete toolset",
@@ -9273,7 +9274,6 @@
   "933dabf0700708af": "How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.",
   "f172d7e5deb24f75": "Reset skipped runs kept to default",
   "ba94015389f327bc": "Skipped runs kept",
-  "d52b3d6bf9f2a013": "Mixed",
   "13e86eb5d8287a71": "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
   "d4b2a2ec812aafb0": "Suggest next prompt",
   "298c7150a7621c80": "Simlock device hosts",

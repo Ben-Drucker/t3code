@@ -6,7 +6,7 @@ export function antigravityContextWindow(model: string): number {
 }
 
 /** Room left for the agent to write its /compact-file summary before the native limit. */
-export const ANTIGRAVITY_COMPACT_FILE_RESERVE_TOKENS = 48_000;
+const ANTIGRAVITY_COMPACT_FILE_RESERVE_TOKENS = 48_000;
 
 /** The largest "Compact at" T3 emulates; the window itself leaves Antigravity's own compaction. */
 export function antigravityEarlyCompactionMax(model: string): number {

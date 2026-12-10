@@ -1,6 +1,7 @@
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 export const TOOL_SEARCH = "tool_search";
 export const TOOL_CALL = "tool_call";
@@ -51,6 +52,40 @@ export class McpToolExposure extends Context.Service<
     ) => boolean;
   }
 >()("t3/mcp/McpToolExposure") {}
+
+/**
+ * The HTTP layer describes tool_search per request but is built outside the MCP server,
+ * so the tool_search registration hands it the server's tools through this slot.
+ */
+export class McpToolCatalog extends Context.Service<
+  McpToolCatalog,
+  { tools: (() => ReadonlyArray<SearchableTool>) | undefined }
+>()("t3/mcp/McpToolCatalog") {}
+
+/** A new layer per transport, so two servers in one process never share a slot. */
+export const makeToolCatalogLayer = () => Layer.sync(McpToolCatalog, () => ({ tools: undefined }));
+
+const HINT_WORDS = 5;
+
+const toolHint = (description: string) => {
+  const words = description.trim().split(/\s+/u).filter(Boolean);
+  if (words.length <= HINT_WORDS) return words.join(" ");
+  return `${words
+    .slice(0, HINT_WORDS)
+    .join(" ")
+    .replace(/[\s,;:.]+$/u, "")}...`;
+};
+
+/** Agents skip a search they do not know will find anything, so the description names every tool. */
+export const describeToolSearch = (
+  base: string,
+  tools: ReadonlyArray<Pick<SearchableTool, "name" | "description">>,
+) =>
+  tools.length === 0
+    ? base
+    : `${base}\n\nTools you can find (${tools.length}):\n${tools
+        .map((tool) => `- ${tool.name}: ${toolHint(tool.description)}`)
+        .join("\n")}`;
 
 const score = (
   tool: Pick<SearchableTool, "name" | "description">,

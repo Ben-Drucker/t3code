@@ -125,8 +125,24 @@ export function modelChipView(
     kind: "model",
     entry,
     modelLabel: getTriggerDisplayModelName(model, entry.driverKind),
-    badges: chipBadges(model, chip.options),
+    badges: [...chipBadges(model, chip.options), ...toolChoicesBadge(chip.tools)],
   };
+}
+
+const TOOL_STATE_ORDER = [
+  ["off", "off"],
+  ["deferred", "deferred"],
+  ["direct", "on"],
+] as const;
+
+/** How many tools the chip turns off, defers, or turns on, as one badge. */
+function toolChoicesBadge(tools: ParsedAgentModelChip["tools"]): ReadonlyArray<string> {
+  const states = Object.values(tools);
+  const parts = TOOL_STATE_ORDER.flatMap(([state, label]) => {
+    const count = states.filter((value) => value === state).length;
+    return count === 0 ? [] : [`${count} ${label}`];
+  });
+  return parts.length === 0 ? [] : [`Tools: ${parts.join(", ")}`];
 }
 
 /**

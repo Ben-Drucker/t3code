@@ -208,6 +208,79 @@ const normalizeMcpHttpResponse = (
     : response;
 };
 
+const isToolsListRequest = Effect.fnUntraced(function* (
+  request: HttpServerRequest.HttpServerRequest,
+) {
+  const method = request.headers["mcp-method"];
+  if (method !== undefined) return method === "tools/list";
+  if (request.method !== "POST") return false;
+  const text = yield* Effect.orElseSucceed(request.text, () => "");
+  if (!text.includes('"tools/list"')) return false;
+  try {
+    const message: unknown = JSON.parse(text);
+    return (
+      typeof message === "object" &&
+      message !== null &&
+      (message as { method?: unknown }).method === "tools/list"
+    );
+  } catch {
+    return false;
+  }
+});
+
+const withToolSearchDescription = (message: unknown, describe: (base: string) => string) => {
+  const tools = (message as { result?: { tools?: unknown } } | null)?.result?.tools;
+  if (!Array.isArray(tools)) return false;
+  const entry = tools.find(
+    (tool): tool is { description?: unknown } =>
+      typeof tool === "object" && tool !== null && tool.name === McpToolExposure.TOOL_SEARCH,
+  );
+  if (entry === undefined) return false;
+  entry.description = describe(typeof entry.description === "string" ? entry.description : "");
+  return true;
+};
+
+/** Effect copies a tool's description once at registration, so tool_search is described here per list. */
+const describeToolSearchInResponse = Effect.fnUntraced(function* (
+  response: HttpServerResponse.HttpServerResponse,
+  describe: (base: string) => string,
+) {
+  const body = response.body;
+  if (body._tag === "Uint8Array") {
+    const text = new TextDecoder().decode(body.body);
+    let message: unknown;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      return response;
+    }
+    if (!withToolSearchDescription(message, describe)) return response;
+    return HttpServerResponse.setBody(
+      response,
+      HttpBody.text(JSON.stringify(message), body.contentType),
+    );
+  }
+  if (body._tag !== "Stream") return response;
+  // A tools/list answer over SSE ends after its one result, so it is small enough to hold.
+  const chunks = yield* Stream.runCollect(body.stream);
+  const text = new TextDecoder().decode(Buffer.concat(Array.from(chunks)));
+  const lines = text.split("\n").map((line) => {
+    if (!line.startsWith("data: ")) return line;
+    try {
+      const message: unknown = JSON.parse(line.slice("data: ".length));
+      return withToolSearchDescription(message, describe)
+        ? `data: ${JSON.stringify(message)}`
+        : line;
+    } catch {
+      return line;
+    }
+  });
+  return HttpServerResponse.setBody(
+    response,
+    HttpBody.stream(Stream.make(new TextEncoder().encode(lines.join("\n"))), body.contentType),
+  );
+});
+
 // The first protocol is the fallback for clients that offer an unknown version.
 const mcpProtocols = [McpProtocol.v2025_06_18, McpProtocol.v2026_07_28] as const;
 
@@ -355,6 +428,30 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       ),
     );
   };
+  const catalog = yield* McpToolExposure.McpToolCatalog;
+  // What tool_search can return to this caller: enabled for it, and not turned off in its picker.
+  const findableTools = Effect.fn("McpHttpServer.findableTools")(
+    function* (invocation: McpInvocationContext.McpInvocationScope) {
+      const driver = invocation.chosenToolDriver;
+      const choices =
+        driver !== undefined && invocation.thread !== undefined
+          ? yield* AntigravityToolChoices.choicesFor(invocation.thread.threadId, driver).pipe(
+              Effect.orElseSucceed(() => ({})),
+            )
+          : undefined;
+      return (catalog.tools?.() ?? []).filter(
+        (tool) =>
+          tool.name !== McpToolExposure.TOOL_SEARCH &&
+          tool.name !== McpToolExposure.TOOL_CALL &&
+          (tool.isEnabled === undefined || tool.isEnabled()) &&
+          (choices === undefined ||
+            driver === undefined ||
+            AntigravityToolChoices.t3ToolState(choices, tool.name, driver) !== "off"),
+      );
+    },
+    (effect, invocation) =>
+      Effect.provideService(effect, McpInvocationContext.McpInvocationContext, invocation),
+  );
   const lookupScope = yield* Effect.scope;
   // Every request reads it, and a remote added mid-thread shows the tools within a minute.
   const forgeOfThread = yield* Cache.make({
@@ -444,9 +541,22 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
     const linkExpiresAt = admitted.client?.linkExpiresAt;
+    // Only thread sessions are ever offered tool_search.
+    const listsTools = admitted.thread !== undefined && (yield* isToolsListRequest(request));
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
       Effect.map(normalizeMcpHttpResponse),
+      Effect.flatMap((response) =>
+        listsTools
+          ? findableTools(admitted).pipe(
+              Effect.flatMap((tools) =>
+                describeToolSearchInResponse(response, (base) =>
+                  McpToolExposure.describeToolSearch(base, tools),
+                ),
+              ),
+            )
+          : Effect.succeed(response),
+      ),
       Effect.map((response) => endWithSession(response, request, admitted.client)),
       Effect.map((response) =>
         linkExpiresAt === undefined
@@ -1640,7 +1750,10 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     protocols: mcpProtocols,
     allowSessionTermination: true,
     registrations,
-  }).pipe(Layer.provide(layerMcpAuthMiddleware));
+  }).pipe(
+    Layer.provide(layerMcpAuthMiddleware),
+    Layer.provide(McpToolExposure.makeToolCatalogLayer()),
+  );
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
@@ -1696,15 +1809,17 @@ const layerToolExposure = Layer.effect(
   McpToolExposure.McpToolExposure,
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    return McpToolExposure.make(
-      () =>
-        server.tools.map(({ tool, annotations }) => ({
-          name: tool.name,
-          description: tool.description ?? "",
-          inputSchema: tool.inputSchema,
-          isEnabled: () => isToolRegistrationEnabled(annotations),
-        })),
-      () => server.notifications["notifications/tools/list_changed"]({}),
+    const tools = () =>
+      server.tools.map(({ tool, annotations }) => ({
+        name: tool.name,
+        description: tool.description ?? "",
+        inputSchema: tool.inputSchema,
+        isEnabled: () => isToolRegistrationEnabled(annotations),
+      }));
+    const catalog = yield* Effect.serviceOption(McpToolExposure.McpToolCatalog);
+    if (Option.isSome(catalog)) catalog.value.tools = tools;
+    return McpToolExposure.make(tools, () =>
+      server.notifications["notifications/tools/list_changed"]({}),
     );
   }),
 );

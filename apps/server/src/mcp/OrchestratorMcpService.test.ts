@@ -3013,6 +3013,17 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.isTrue(
           byDriver.message.includes("No V2 provider adapter is registered for driver forkOnly."),
         );
+
+        const badTools = yield* service
+          .delegateTask(scope, {
+            task: "Summarize the diff.",
+            tools: "web_fetch=maybe",
+            mode: "async",
+            clientRequestId: "delegate-fork-3",
+          })
+          .pipe(Effect.flip);
+        assert.equal(badTools.code, "invalid_request");
+        assert.isTrue(badTools.message.includes("name=direct|deferred|off"));
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
   );
