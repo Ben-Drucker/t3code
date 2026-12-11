@@ -1,4 +1,9 @@
-import type { ModelSelection, SelectProviderOptionDescriptor } from "@t3tools/contracts";
+import type {
+  ModelSelection,
+  ProviderOptionDescriptor,
+  ProviderOptionSelection,
+  SelectProviderOptionDescriptor,
+} from "@t3tools/contracts";
 
 import { getModelSelectionStringOptionValue } from "./model.ts";
 
@@ -73,6 +78,29 @@ export function contextLimitDescriptor(input: {
 export function chosenCompactAtTokens(selection: ModelSelection | undefined): number | null {
   const value = Number(getModelSelectionStringOptionValue(selection, CONTEXT_LIMIT_OPTION));
   return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * A thread's own "Compact at" outlives a model change on the same harness. The new model's
+ * remembered options would otherwise put the thread back on that model's Default. A count the
+ * new model cannot offer is left to those options.
+ */
+export function carryCompactAt(
+  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  from: ModelSelection | undefined,
+  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const chosen = chosenCompactAtTokens(from);
+  const range = descriptors?.find(
+    (descriptor): descriptor is SelectProviderOptionDescriptor =>
+      descriptor.id === CONTEXT_LIMIT_OPTION && descriptor.type === "select",
+  )?.tokenRange;
+  if (chosen === null || range === undefined || chosen < range.min || chosen > range.max)
+    return options;
+  return [
+    ...(options ?? []).filter((option) => option.id !== CONTEXT_LIMIT_OPTION),
+    { id: CONTEXT_LIMIT_OPTION, value: String(contextLimitAcrossGap(chosen, range)) },
+  ];
 }
 
 export function formatContextWindowTokens(value: number | null): string {

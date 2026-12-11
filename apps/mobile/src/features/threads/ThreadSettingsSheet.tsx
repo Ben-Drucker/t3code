@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/model-traits";
 import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
+import { carryCompactAt } from "@t3tools/shared/contextWindow";
 import { tokenThroughput } from "@t3tools/shared/tokenThroughput";
 import { ThreadContextUsage } from "./ThreadContextUsage";
 import { TokenRangeControls } from "./TokenRangeControls";
@@ -1920,12 +1921,24 @@ export function ExistingThreadSettingsRouteScreen({
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
       reportedModelSelection={reportedModelSelection}
       onSelectModel={(option) => updateModelSelection(option.selection)}
-      restoreSelection={(selection) =>
-        withStoredThreadModelOptions(
+      restoreSelection={(selection) => {
+        const restored = withStoredThreadModelOptions(
           withRememberedModelOptions(selection),
           selectedThread.modelSelection,
-        )
-      }
+        );
+        const options = carryCompactAt(
+          restored.options,
+          restored.instanceId === modelSelection.instanceId ? modelSelection : undefined,
+          modelOptions.find(
+            (option) =>
+              option.selection.instanceId === restored.instanceId &&
+              option.selection.model === restored.model,
+          )?.capabilities?.optionDescriptors,
+        );
+        return options === undefined || options === restored.options
+          ? restored
+          : { ...restored, options };
+      }}
       optionDescriptors={resolveProviderOptionDescriptors({
         capabilities: currentModelOption?.capabilities,
         selections: modelSelection.options,
