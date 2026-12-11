@@ -22,23 +22,49 @@ export function isScheduledFreshRun(
   return prompt?.type === "user_message" && prompt.scheduledTaskId !== undefined;
 }
 
+/** A started fresh-context run that cleared the thread's own conversation. */
+function clearsContext(
+  run: OrchestrationV2Run,
+  turnItems: OrchestrationV2ThreadProjection["turnItems"],
+): boolean {
+  return (
+    run.freshContext === true &&
+    run.status !== "queued" &&
+    !cancelledBeforeStart(run) &&
+    !isScheduledFreshRun(run, turnItems)
+  );
+}
+
 /** Ordinal of the latest started fresh-context run. Runs before it never reach a provider again. */
 export function contextBoundaryOrdinal(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
 ): number {
   let boundary = 0;
   for (const run of projection.runs) {
-    if (
-      run.freshContext === true &&
-      run.status !== "queued" &&
-      !cancelledBeforeStart(run) &&
-      run.ordinal > boundary &&
-      !isScheduledFreshRun(run, projection.turnItems)
-    ) {
+    if (run.ordinal > boundary && clearsContext(run, projection.turnItems)) {
       boundary = run.ordinal;
     }
   }
   return boundary;
+}
+
+/**
+ * Whether a clear separates two provider threads: `earlier` first ran before it and `later` first
+ * ran at or after it. The cleared one can stay alive and keep reporting, but it never becomes the
+ * thread's active provider thread again.
+ */
+export function clearSeparates(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  earlierFirstRunOrdinal: number | null,
+  laterFirstRunOrdinal: number | null,
+): boolean {
+  if (earlierFirstRunOrdinal === null || laterFirstRunOrdinal === null) return false;
+  return projection.runs.some(
+    (run) =>
+      run.ordinal > earlierFirstRunOrdinal &&
+      run.ordinal <= laterFirstRunOrdinal &&
+      clearsContext(run, projection.turnItems),
+  );
 }
 
 /** Rows of runs from the latest context boundary on; all rows when nothing was cleared. */

@@ -1,4 +1,5 @@
 import { isStreamingTextEvent, makeAssistantStreamingFilter } from "./assistantStreaming.ts";
+import { isT3TerminalTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   isDelegatedAppThread,
@@ -2020,9 +2021,12 @@ export const layer: Layer.Layer<
           if (event.type === "provider_thread.updated") {
             if (event.providerThread.id === input.providerThread.id && storedEventCount > 0) {
               yield* Ref.set(latestProviderThread, event.providerThread);
+              // The roster can still echo a T3 command from turn start that has since ended.
               rootSnapshotPendingWork =
                 event.pendingBackgroundWork === true ||
-                (event.providerThread.pendingBackgroundTasks?.length ?? 0) > 0;
+                (event.providerThread.pendingBackgroundTasks ?? []).some(
+                  (task) => !isT3TerminalTask(task),
+                );
             } else if (event.providerThread.id !== input.providerThread.id) {
               if (event.pendingBackgroundWork === true) {
                 childSnapshotPendingWork.add(event.providerThread.id);

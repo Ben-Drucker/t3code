@@ -125,6 +125,12 @@ const PULL_REQUEST_WATCH_TASK_ID = "pull-request-watch:";
 export const isPullRequestWatchTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
   task.taskId.startsWith(PULL_REQUEST_WATCH_TASK_ID);
 
+const T3_TERMINAL_TASK_ID = "terminal:";
+
+/** A t3_terminal_run command. T3 tracks these itself; a provider's roster only echoes them. */
+export const isT3TerminalTask = (task: Pick<PendingBackgroundWorkTask, "taskId">) =>
+  task.taskId.startsWith(T3_TERMINAL_TASK_ID);
+
 /**
  * A monitor wakes the agent once per line, so a progress wake run's completion waits for the
  * monitor to end. A pull request watch wakes only on news and holds while its checks run.

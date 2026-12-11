@@ -93,6 +93,7 @@ import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchest
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
+  isT3TerminalTask,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -106,6 +107,7 @@ import type * as Statement from "effect/sql/Statement";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import { clearSeparates } from "./contextBoundary.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -995,13 +997,18 @@ interface RunningT3Command {
   readonly title: string | null;
 }
 
-// Provider snapshots list only the provider's own tasks. A t3_terminal_run command stays pending
-// while its row runs; its own record, Stop, and recovery end the row before clearing the roster.
-function keepRunningT3Commands(
+// A t3_terminal_run command is pending exactly while its row runs. Provider snapshots never
+// know these tasks firsthand: adapters resend the roster they were handed at turn start, so one
+// that omits a running command or still lists an ended one is corrected here.
+function reconcileT3Commands(
   next: OrchestrationV2ProviderThread,
   running: ReadonlyArray<RunningT3Command>,
 ): OrchestrationV2ProviderThread {
-  const tasks = next.pendingBackgroundTasks ?? [];
+  const listed = next.pendingBackgroundTasks ?? [];
+  const runningTaskIds = new Set(
+    running.map((command) => command.turnItemId.slice("item:".length)),
+  );
+  const tasks = listed.filter((task) => !isT3TerminalTask(task) || runningTaskIds.has(task.taskId));
   const missing = running.flatMap((command) => {
     const taskId = command.turnItemId.slice("item:".length);
     return tasks.some((task) => task.taskId === taskId)
@@ -1016,7 +1023,9 @@ function keepRunningT3Commands(
           },
         ];
   });
-  return missing.length === 0 ? next : { ...next, pendingBackgroundTasks: [...tasks, ...missing] };
+  return missing.length === 0 && tasks.length === listed.length
+    ? next
+    : { ...next, pendingBackgroundTasks: [...tasks, ...missing] };
 }
 
 function upsertProviderTurn(
@@ -1223,7 +1232,13 @@ export function applyToProjection(
         ...base,
         thread:
           event.payload.appThreadId === base.thread.id &&
-          !isQueuedProviderThreadPlaceholder(event.payload)
+          !isQueuedProviderThreadPlaceholder(event.payload) &&
+          !clearSeparates(
+            base,
+            event.payload.firstRunOrdinal,
+            base.providerThreads.find((thread) => thread.id === base.thread.activeProviderThreadId)
+              ?.firstRunOrdinal ?? null,
+          )
             ? {
                 ...base.thread,
                 activeProviderThreadId: event.payload.id,
@@ -1232,7 +1247,7 @@ export function applyToProjection(
         providerThreads: upsertById(
           base.providerThreads,
           attributePendingBackgroundTasks(
-            keepRunningT3Commands(
+            reconcileT3Commands(
               event.payload,
               base.turnItems.flatMap((item) =>
                 item.type === "command_execution" &&
@@ -2589,6 +2604,50 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       { readonly sequence: number; readonly index: TimelineIndex }
     >();
 
+    // A provider thread that a clear replaced can keep reporting (usage polls, background work).
+    // Reads only when a provider thread older than the active one updates.
+    const clearedFromActive = Effect.fnUntraced(function* (
+      thread: Pick<OrchestrationV2ThreadProjection["thread"], "id" | "activeProviderThreadId">,
+      updated: Pick<OrchestrationV2ProviderThread, "id" | "firstRunOrdinal">,
+    ) {
+      const activeId = thread.activeProviderThreadId;
+      if (activeId === null || activeId === updated.id || updated.firstRunOrdinal === null) {
+        return false;
+      }
+      const activeFirstRunOrdinal =
+        (yield* sql<{ readonly firstRunOrdinal: number | null }>`
+          SELECT first_run_ordinal AS "firstRunOrdinal"
+          FROM orchestration_v2_projection_provider_threads
+          WHERE provider_thread_id = ${activeId}
+          LIMIT 1
+        `)[0]?.firstRunOrdinal ?? null;
+      if (activeFirstRunOrdinal === null || activeFirstRunOrdinal <= updated.firstRunOrdinal) {
+        return false;
+      }
+      const runRows = yield* sql<PayloadRow>`
+        SELECT payload_json
+        FROM orchestration_v2_projection_runs
+        WHERE thread_id = ${thread.id}
+          AND ordinal > ${updated.firstRunOrdinal}
+          AND ordinal <= ${activeFirstRunOrdinal}
+      `;
+      const runs = (yield* Effect.forEach(runRows, (row) =>
+        decodeRunPayload(row.payload_json),
+      )).filter((run) => run.freshContext === true);
+      if (runs.length === 0) return false;
+      const promptRows = yield* sql<PayloadRow>`
+        SELECT payload_json
+        FROM orchestration_v2_projection_turn_items
+          INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
+        WHERE thread_id = ${thread.id} AND type = 'user_message'
+          AND run_id IN (SELECT value FROM json_each(${encodeIdList(runs.map((run) => run.id))}))
+      `;
+      const turnItems = yield* Effect.forEach(promptRows, (row) =>
+        decodeTurnItemPayload(row.payload_json),
+      );
+      return clearSeparates({ runs, turnItems }, updated.firstRunOrdinal, activeFirstRunOrdinal);
+    });
+
     const apply: ProjectionStoreV2Shape["apply"] =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(
@@ -3055,7 +3114,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               `;
               const payloadJson = yield* encodeProviderThreadPayload(
                 attributePendingBackgroundTasks(
-                  keepRunningT3Commands(event.payload, runningT3Commands),
+                  reconcileT3Commands(event.payload, runningT3Commands),
                   existing === undefined
                     ? undefined
                     : yield* decodeProviderThreadPayload(existing.payload_json),
@@ -3119,16 +3178,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 const threadRow = threadRows[0];
                 if (threadRow !== undefined) {
                   const thread = yield* decodeThreadPayload(threadRow.payload_json);
+                  const activeProviderThreadId = (yield* clearedFromActive(thread, event.payload))
+                    ? thread.activeProviderThreadId
+                    : event.payload.id;
                   const updatedThread = {
                     ...thread,
-                    activeProviderThreadId: event.payload.id,
+                    activeProviderThreadId,
                     updatedAt: event.payload.updatedAt,
                   };
                   const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread);
                   yield* sql`
                   UPDATE orchestration_v2_projection_threads
                   SET
-                    active_provider_thread_id = ${event.payload.id},
+                    active_provider_thread_id = ${activeProviderThreadId},
                     updated_at = ${stringField(parseEncodedPayload(updatedThreadPayloadJson), "updatedAt")},
                     payload_json = ${updatedThreadPayloadJson}
                   WHERE thread_id = ${event.payload.appThreadId}

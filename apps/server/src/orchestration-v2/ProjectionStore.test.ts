@@ -12536,4 +12536,280 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       }
     }),
   );
+
+  it.effect("drops an ended T3 terminal command that a provider's roster still lists", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = ThreadId.make("thread:stale-terminal");
+      const runId = RunId.make("run:stale-terminal");
+      const nodeId = NodeId.make("node:stale-terminal");
+      const providerThreadId = ProviderThreadId.make("provider-thread:stale-terminal");
+      const at = DateTime.makeUnsafe("2026-12-11T03:59:00.000Z");
+      const task = {
+        taskId: "terminal:build",
+        kind: "command" as const,
+        description: "Build",
+        awaited: true as const,
+      };
+      // The adapter keeps the provider thread it was handed at turn start, roster included.
+      const handedToAdapter = {
+        id: providerThreadId,
+        driver,
+        providerInstanceId,
+        providerSessionId: null,
+        appThreadId: threadId,
+        ownerNodeId: null,
+        nativeThreadRef: null,
+        nativeConversationHeadRef: null,
+        status: "active" as const,
+        firstRunOrdinal: 1,
+        lastRunOrdinal: 1,
+        handoffIds: [],
+        forkedFrom: null,
+        pendingBackgroundTasks: [task],
+        createdAt: at,
+        updatedAt: at,
+      };
+      const command = {
+        id: TurnItemId.make("item:terminal:build"),
+        threadId,
+        runId,
+        nodeId,
+        providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        title: "Build",
+        startedAt: at,
+        completedAt: null,
+        updatedAt: at,
+        type: "command_execution" as const,
+        input: "make build",
+      };
+      yield* store.apply({
+        id: EventId.make("event:stale-terminal:thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: at,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:stale-terminal"),
+          title: "Build it",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: at,
+          updatedAt: at,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      yield* store.apply({
+        id: EventId.make("event:stale-terminal:run"),
+        type: "run.created",
+        threadId,
+        runId,
+        driver,
+        providerInstanceId,
+        occurredAt: at,
+        payload: {
+          id: runId,
+          threadId,
+          ordinal: 1,
+          providerInstanceId,
+          modelSelection,
+          providerThreadId,
+          userMessageId: MessageId.make("message:stale-terminal"),
+          rootNodeId: null,
+          activeAttemptId: null,
+          status: "completed",
+          requestedAt: at,
+          startedAt: at,
+          completedAt: at,
+          checkpointId: null,
+          contextHandoffId: null,
+        },
+      });
+      const applyCommand = (status: "running" | "completed") =>
+        store.apply({
+          id: EventId.make(`event:stale-terminal:command-${status}`),
+          type: "turn-item.updated",
+          threadId,
+          runId,
+          nodeId,
+          driver,
+          occurredAt: at,
+          payload: { ...command, status, completedAt: status === "running" ? null : at },
+        });
+      const applyProviderThread = (id: string, payload: typeof handedToAdapter) =>
+        store.apply({
+          id: EventId.make(`event:stale-terminal:${id}`),
+          type: "provider-thread.updated",
+          threadId,
+          driver,
+          providerInstanceId,
+          occurredAt: at,
+          payload,
+        });
+      const pending = Effect.gen(function* () {
+        const stored = (yield* store.getThreadProjection(threadId)).providerThreads.find(
+          (candidate) => candidate.id === providerThreadId,
+        );
+        return {
+          stored: (stored?.pendingBackgroundTasks ?? []).map((entry) => entry.taskId),
+          shell: ((yield* store.getThreadShell(threadId))?.pendingBackgroundTasks ?? []).map(
+            (entry) => entry.taskId,
+          ),
+        };
+      });
+
+      yield* applyCommand("running");
+      yield* applyProviderThread("task-listed", handedToAdapter);
+      assert.deepEqual((yield* pending).stored, [task.taskId]);
+
+      yield* applyCommand("completed");
+      yield* applyProviderThread("task-cleared", {
+        ...handedToAdapter,
+        pendingBackgroundTasks: [],
+      });
+      // A context usage update resends the roster from turn start.
+      yield* applyProviderThread("stale-roster", handedToAdapter);
+      assert.deepEqual(yield* pending, { stored: [], shell: [] });
+    }),
+  );
+
+  it.effect("keeps the session a clear started active when the cleared one reports again", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = ThreadId.make("thread:cleared-session");
+      const at = DateTime.makeUnsafe("2026-12-11T05:45:00.000Z");
+      const providerThread = (name: string, runOrdinal: number, usedTokens: number) => ({
+        id: ProviderThreadId.make(`provider-thread:cleared-session:${name}`),
+        driver,
+        providerInstanceId,
+        providerSessionId: null,
+        appThreadId: threadId,
+        ownerNodeId: null,
+        nativeThreadRef: null,
+        nativeConversationHeadRef: null,
+        status: "idle" as const,
+        firstRunOrdinal: runOrdinal,
+        lastRunOrdinal: runOrdinal,
+        handoffIds: [],
+        forkedFrom: null,
+        contextUsage: { usedTokens, maxTokens: 512_000 },
+        createdAt: at,
+        updatedAt: at,
+      });
+      const cleared = providerThread("cleared", 1, 287_904);
+      const fresh = providerThread("fresh", 2, 53_918);
+      const applyProviderThread = (id: string, payload: typeof cleared) =>
+        store.apply({
+          id: EventId.make(`event:cleared-session:${id}`),
+          type: "provider-thread.updated",
+          threadId,
+          driver,
+          providerInstanceId,
+          occurredAt: at,
+          payload,
+        });
+      const applyRun = (
+        ordinal: number,
+        providerThreadId: ProviderThreadId,
+        freshContext: boolean,
+      ) =>
+        store.apply({
+          id: EventId.make(`event:cleared-session:run:${ordinal}`),
+          type: "run.created",
+          threadId,
+          runId: RunId.make(`run:cleared-session:${ordinal}`),
+          driver,
+          providerInstanceId,
+          occurredAt: at,
+          payload: {
+            id: RunId.make(`run:cleared-session:${ordinal}`),
+            threadId,
+            ordinal,
+            providerInstanceId,
+            modelSelection,
+            providerThreadId,
+            userMessageId: MessageId.make(`message:cleared-session:${ordinal}`),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "completed",
+            requestedAt: at,
+            startedAt: at,
+            completedAt: at,
+            checkpointId: null,
+            contextHandoffId: null,
+            ...(freshContext ? { freshContext: true } : {}),
+          },
+        });
+      yield* store.apply({
+        id: EventId.make("event:cleared-session:thread"),
+        type: "thread.created",
+        threadId,
+        occurredAt: at,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:cleared-session"),
+          title: "Clear and continue",
+          providerInstanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: at,
+          updatedAt: at,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+      yield* applyRun(1, cleared.id, false);
+      yield* applyProviderThread("cleared-ran", cleared);
+      yield* applyRun(2, fresh.id, true);
+      yield* applyProviderThread("fresh-ran", fresh);
+      const beforeReport = yield* store.getThreadProjection(threadId);
+      assert.equal(beforeReport.thread.activeProviderThreadId, fresh.id);
+
+      // The cleared session is still alive: a usage poll or ended background work reports it.
+      const report = {
+        id: EventId.make("event:cleared-session:cleared-reports"),
+        type: "provider-thread.updated" as const,
+        threadId,
+        driver,
+        providerInstanceId,
+        occurredAt: at,
+        payload: cleared,
+      };
+      yield* store.apply(report);
+      const stored = yield* store.getThreadProjection(threadId);
+      assert.equal(stored.thread.activeProviderThreadId, fresh.id);
+      assert.equal(
+        ProjectionStore.applyToProjection(beforeReport, report).thread.activeProviderThreadId,
+        fresh.id,
+      );
+    }),
+  );
 });
