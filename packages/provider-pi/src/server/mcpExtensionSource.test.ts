@@ -443,6 +443,29 @@ describe("Pi MCP tool exposure", () => {
   );
 });
 
+describe("Pi tools report", () => {
+  it("lists the tools of Pi's own MCP servers, which connect after the run starts", async () => {
+    const toolsReports = new Map<string, string>();
+    const bridge = await loadMcpBridge({ modern: true, toolsReports });
+    const ctx = { ui: { notify: assert.fail } };
+    const reported = async () => {
+      await bridge.toolsReportsWritten();
+      const text = toolsReports.get("/fixture/pi-tools/thread-1.tools.json");
+      assert.equal(toolsReports.get("/fixture/pi-tools/latest.tools.json"), text);
+      return (JSON.parse(text!) as { tools: Array<{ name: string }> }).tools
+        .map((tool) => tool.name)
+        .filter((name) => name.startsWith("mcp__fetch__"));
+    };
+    await bridge.handlers.get("session_start")!({ systemPrompt: "" }, ctx);
+    await bridge.handlers.get("before_agent_start")!({ systemPrompt: "" }, ctx);
+    assert.deepEqual(await reported(), []);
+
+    bridge.addPiTool("mcp__fetch__fetch_markdown", "deferred");
+    await bridge.handlers.get("turn_start")!({ systemPrompt: "" }, ctx);
+    assert.deepEqual(await reported(), ["mcp__fetch__fetch_markdown"]);
+  });
+});
+
 describe("Pi MCP tool schemas", () => {
   it.each([{ type: "object" }, {}])(
     "declares empty properties on object schemas that omit them: %j",

@@ -687,6 +687,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       pi.setActiveTools(next);
     }
   };
+  let reportedTools: string | undefined;
   const writeToolsReport = () => {
     const file = threadFile(".tools.json");
     const dir = toolsDir();
@@ -707,13 +708,17 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       .filter((tool) => tool.loaded || tool.deferrable || isUserOff(tool.name));
     // latest.tools.json lets T3 list Pi's tools for a thread that has not started yet.
     const text = JSON.stringify({ tools });
+    if (text === reportedTools) return;
+    reportedTools = text;
     void NodeFSP.mkdir(dir, { recursive: true })
       .then(() => Promise.all([file, NodePath.join(dir, "latest.tools.json")].map(async (target) => {
         const staging = target + "." + process.pid + ".tmp";
         await NodeFSP.writeFile(staging, text);
         await NodeFSP.rename(staging, target);
       })))
-      .catch(() => undefined);
+      .catch(() => {
+        if (reportedTools === text) reportedTools = undefined;
+      });
   };
 
   const removedShellTools = new Set<string>();
@@ -804,6 +809,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     });
     return renamed ? { message: { ...message, content } } : undefined;
   });
+
+  // Pi connects the servers in mcp.json after session_start and before_agent_start, and reports
+  // no event when their tools arrive. Each model round and the run's end pick them up.
+  const refreshTools = () => {
+    applyExposureOverrides();
+    writeToolsReport();
+  };
+  pi.on("turn_start", refreshTools);
+  pi.on("agent_end", refreshTools);
 
   // Tree navigation restores its saved loadout after session_start.
   pi.on("session_tree", (_event, ctx) => reconcileDiscovery(ctx));

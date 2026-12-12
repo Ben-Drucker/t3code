@@ -64,12 +64,18 @@ export async function loadMcpBridge(
     readonly runtimeMode?: string;
     readonly terminal?: boolean;
     readonly inputSchema?: Record<string, unknown>;
+    /** Receives the files the extension writes for T3's tool picker, by path. */
+    readonly toolsReports?: Map<string, string>;
   } = {},
 ) {
   const handlers = new Map<string, AgentStartHook>();
   const tools: RegisteredTool[] = [];
+  // Tools Pi registers itself, such as those of the servers in mcp.json.
+  const piTools: Array<{ readonly name: string; readonly exposure: string }> = [];
   const requests: Array<{ readonly method: string; readonly params?: unknown }> = [];
   let activeTools = ["read"];
+  let reportWrites = 0;
+  const reportWaiters: Array<() => void> = [];
   let bridgeSourcePath = "/fixture/pi-t3-extension.ts";
   const transports: Array<{
     readonly url: string;
@@ -111,6 +117,19 @@ export async function loadMcpBridge(
         T3_MCP_BEARER_TOKEN: "fixture-token",
         T3_PI_MCP_EXTENSION_PATH: "/fixture/pi-t3-extension.ts",
         T3_PI_RUNTIME_MODE: options.runtimeMode,
+        ...(options.toolsReports === undefined ? {} : { T3CODE_THREAD_ID: "thread-1" }),
+      },
+      pid: 1,
+    },
+    NodeFSP: {
+      // The extension writes each report to two files after one mkdir.
+      mkdir: async () => void (reportWrites += 2),
+      writeFile: async (path: string, text: string) => void options.toolsReports?.set(path, text),
+      rename: async (from: string, to: string) => {
+        options.toolsReports?.set(to, options.toolsReports.get(from) ?? "");
+        options.toolsReports?.delete(from);
+        reportWrites -= 1;
+        if (reportWrites === 0) for (const settle of reportWaiters.splice(0)) settle();
       },
     },
     AbortSignal,
@@ -169,6 +188,7 @@ export async function loadMcpBridge(
       },
       getAllTools: () => [
         ...tools.map((tool) => ({ name: tool.name, sourceInfo: { path: bridgeSourcePath } })),
+        ...piTools.map((tool) => ({ ...tool, sourceInfo: { path: "builtin:mcp" } })),
         ...(options.toolSearchAvailable &&
         !options.toolSearchDisabled &&
         (options.allowsTool?.("tool_search") ?? true)
@@ -212,6 +232,12 @@ export async function loadMcpBridge(
   return {
     handlers,
     tools,
+    /** Resolves once the extension has finished writing its tools reports. */
+    toolsReportsWritten: () =>
+      reportWrites === 0
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => void reportWaiters.push(resolve)),
+    addPiTool: (name: string, exposure: string) => void piTools.push({ name, exposure }),
     declaredTools,
     callableTools: () => callableTools().map((tool) => tool.name),
     callModelTool: async (requestedName: string, args: Record<string, unknown>) => {
