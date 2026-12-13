@@ -89,6 +89,8 @@ import { ContextToolkit } from "./toolkits/context/tools.ts";
 import * as ContextHandlers from "./toolkits/context/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
+import { PomodoroToolkit } from "./toolkits/pomodoro/tools.ts";
+import * as PomodoroHandlers from "./toolkits/pomodoro/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -1682,6 +1684,7 @@ const layerContextToolkit = toolkitRegistration(ContextToolkit, ContextHandlers.
 const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
   Layer.provide(ThreadCommandExecutor.layer),
 );
+const layerPomodoroToolkit = toolkitRegistration(PomodoroToolkit, PomodoroHandlers.layer);
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
@@ -1769,6 +1772,7 @@ export const layerTools = Layer.mergeAll(
   layerStopWhenToolkit,
   layerContextToolkit,
   layerThemeToolkit,
+  layerPomodoroToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,

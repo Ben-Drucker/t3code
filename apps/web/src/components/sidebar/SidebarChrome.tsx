@@ -1,3 +1,4 @@
+import { PomodoroSidebarCountdown } from "../PomodoroGate";
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -305,6 +306,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={gt("Usage")}
             onClick={handleUsageClick}
           />
+          <PomodoroSidebarCountdown />
         </>
       )}
       <SidebarThreadUndoNotice />
