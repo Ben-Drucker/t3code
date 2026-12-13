@@ -27,7 +27,7 @@ async function refresh() {
   let next = POLL_MS;
   try {
     const response = await fetch(resolvePrimaryEnvironmentHttpUrl("/api/pomodoro"), {
-      credentials: "include",
+      credentials: "omit",
     });
     const status = (await response.json()) as PomodoroStatus;
     snapshot = { status, skew: status.serverNow - Date.now() };
