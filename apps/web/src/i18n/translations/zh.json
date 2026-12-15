@@ -2943,6 +2943,7 @@
   "de30fdae5b3fea98": "重新生成标题",
   "dffd2e20f7ff5aa1": "标为未读",
   "d709a32da2c8bdac": "在另一台机器上继续…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "显示所有项目",
   "666f3ac177c116b6": "按 {project} 筛选",
   "1385e2d8bd696370": "转换为项目",
@@ -3335,10 +3336,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "位于打开此页面的计算机上"
-      ]
+      "c": [" ", "位于打开此页面的计算机上"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3350,10 +3348,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· 运行它的任何人都会获得此访问权限"
-      ]
+      "c": [" ", "· 运行它的任何人都会获得此访问权限"]
     }
   ],
   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
@@ -5237,6 +5232,10 @@
   "ede15a83eedec569": "这一轮已停止，智能体仍在关闭中",
   "f360accf1ccac178": "这一轮已停止，但智能体进程仍在运行",
   "46f927ee332c1065": "{others, plural, =0 {它与其他运行中的会话共享。停止那些会话即可释放它。} other {它与另外 {others} 个运行中的会话共享。停止那些会话即可释放它。}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, other {已在后台开始 {count} 个会话}}",
   "d2a83704191622a6": "无法发送消息。",
   "c11072d4a6072902": "有一条后台提示词没能发送",

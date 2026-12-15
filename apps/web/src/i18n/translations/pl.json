@@ -2939,6 +2939,7 @@
   "de30fdae5b3fea98": "Wygeneruj ponownie tytuł",
   "dffd2e20f7ff5aa1": "Oznacz jako nieprzeczytane",
   "d709a32da2c8bdac": "Kontynuuj na innym komputerze…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "Pokaż wszystkie projekty",
   "666f3ac177c116b6": "Filtruj według {project}",
   "1385e2d8bd696370": "Przekształć w projekt",
@@ -3331,10 +3332,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "na komputerze, który otworzył tę stronę"
-      ]
+      "c": [" ", "na komputerze, który otworzył tę stronę"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3344,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· dostęp otrzymuje każdy, kto go uruchamia"
-      ]
+      "c": [" ", "· dostęp otrzymuje każdy, kto go uruchamia"]
     }
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
@@ -5233,6 +5228,10 @@
   "ede15a83eedec569": "Tura zatrzymana; agent nadal się wyłącza",
   "f360accf1ccac178": "Tura zatrzymana; proces agenta nadal działa",
   "46f927ee332c1065": "{others, plural, =0 {Jest współdzielony z innymi działającymi wątkami. Zatrzymaj je, aby go zwolnić.} one {Jest współdzielony z {others} działającym wątkiem. Zatrzymaj ten wątek, aby go zwolnić.} few {Jest współdzielony z {others} działającymi wątkami. Zatrzymaj je, aby go zwolnić.} many {Jest współdzielony z {others} działającymi wątkami. Zatrzymaj je, aby go zwolnić.} other {Jest współdzielony z {others} działającymi wątkami. Zatrzymaj je, aby go zwolnić.}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, one {Uruchomiono {count} wątek w tle} few {Uruchomiono {count} wątki w tle} many {Uruchomiono {count} wątków w tle} other {Uruchomiono {count} wątków w tle}}",
   "d2a83704191622a6": "Nie udało się wysłać wiadomości.",
   "c11072d4a6072902": "Prompt w tle nie mógł zostać wysłany",

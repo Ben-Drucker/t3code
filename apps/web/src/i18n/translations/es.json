@@ -2939,6 +2939,7 @@
   "de30fdae5b3fea98": "Regenerar título",
   "dffd2e20f7ff5aa1": "Marcar como no leído",
   "d709a32da2c8bdac": "Continuar en otra máquina…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "Mostrar todos los proyectos",
   "666f3ac177c116b6": "Filtrar por {project}",
   "1385e2d8bd696370": "Convertir en proyecto",
@@ -3331,10 +3332,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3344,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -5231,6 +5226,10 @@
   "ede15a83eedec569": "Turno detenido; el agente aún se está cerrando",
   "f360accf1ccac178": "Turno detenido; el proceso del agente siguió ejecutándose",
   "46f927ee332c1065": "{others, plural, =0 {Se comparte con otros hilos en curso. Detenlos para liberarlo.} one {Se comparte con {others} hilo en curso. Detenlo para liberarlo.} other {Se comparte con {others} hilos en curso. Detenlos para liberarlo.}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, one {Se inició {count} hilo en segundo plano} other {Se iniciaron {count} hilos en segundo plano}}",
   "d2a83704191622a6": "No se pudieron enviar los mensajes.",
   "c11072d4a6072902": "No se pudo enviar un prompt en segundo plano",

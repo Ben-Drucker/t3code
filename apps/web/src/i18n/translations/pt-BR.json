@@ -2939,6 +2939,7 @@
   "de30fdae5b3fea98": "Gerar título novamente",
   "dffd2e20f7ff5aa1": "Marcar como não lida",
   "d709a32da2c8bdac": "Continuar em outra máquina…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "Mostrar todos os projetos",
   "666f3ac177c116b6": "Filtrar por {project}",
   "1385e2d8bd696370": "Transformar em projeto",
@@ -3331,10 +3332,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3344,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -5231,6 +5226,10 @@
   "ede15a83eedec569": "Turno parado; o agente ainda está encerrando",
   "f360accf1ccac178": "Turno parado; o processo do agente continuou em execução",
   "46f927ee332c1065": "{others, plural, =0 {Ele é compartilhado com outras threads em andamento. Pare-as para liberá-lo.} one {Ele é compartilhado com {others} thread em andamento. Pare-a para liberá-lo.} other {Ele é compartilhado com {others} threads em andamento. Pare-as para liberá-lo.}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, one {{count} thread iniciada em segundo plano} other {{count} threads iniciadas em segundo plano}}",
   "d2a83704191622a6": "Falha ao enviar as mensagens.",
   "c11072d4a6072902": "Não foi possível enviar um prompt em segundo plano",

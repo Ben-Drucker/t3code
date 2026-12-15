@@ -2940,6 +2940,7 @@
   "de30fdae5b3fea98": "Titel neu erzeugen",
   "dffd2e20f7ff5aa1": "Als ungelesen markieren",
   "d709a32da2c8bdac": "Auf einem anderen Rechner fortsetzen…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "Alle Projekte anzeigen",
   "666f3ac177c116b6": "Nach {project} filtern",
   "1385e2d8bd696370": "In Projekt umwandeln",
@@ -3332,10 +3333,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3347,10 +3345,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -5234,6 +5229,10 @@
   "ede15a83eedec569": "Runde gestoppt; der Agent wird noch beendet",
   "f360accf1ccac178": "Runde gestoppt; der Agentenprozess läuft weiter",
   "46f927ee332c1065": "{others, plural, =0 {Er wird mit anderen arbeitenden Threads geteilt. Stoppe diese, um ihn freizugeben.} one {Er wird mit {others} arbeitenden Thread geteilt. Stoppe diesen, um ihn freizugeben.} other {Er wird mit {others} arbeitenden Threads geteilt. Stoppe diese, um ihn freizugeben.}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, one {{count} Thread im Hintergrund gestartet} other {{count} Threads im Hintergrund gestartet}}",
   "d2a83704191622a6": "Nachrichten konnten nicht gesendet werden.",
   "c11072d4a6072902": "Ein Prompt im Hintergrund konnte nicht gesendet werden",

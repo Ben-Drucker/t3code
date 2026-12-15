@@ -2939,6 +2939,7 @@
   "de30fdae5b3fea98": "Régénérer le titre",
   "dffd2e20f7ff5aa1": "Marquer comme non lu",
   "d709a32da2c8bdac": "Continuer sur une autre machine…",
+  "8528e64e9dbf7e1c": "Restart this thread's harness",
   "3364346f40934e88": "Afficher tous les projets",
   "666f3ac177c116b6": "Filtrer par {project}",
   "1385e2d8bd696370": "Transformer en projet",
@@ -3331,10 +3332,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "sur l’ordinateur qui a ouvert cette page"
-      ]
+      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3346,10 +3344,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quiconque l’exécute obtient cet accès"
-      ]
+      "c": [" ", "· quiconque l’exécute obtient cet accès"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -5232,6 +5227,10 @@
   "ede15a83eedec569": "Tour arrêté ; l’agent est encore en train de s’arrêter",
   "f360accf1ccac178": "Tour arrêté ; le processus de l’agent continue de tourner",
   "46f927ee332c1065": "{others, plural, =0 {Il est partagé avec d’autres fils en cours. Arrêtez-les pour le libérer.} one {Il est partagé avec {others} fil en cours. Arrêtez-le pour le libérer.} other {Il est partagé avec {others} fils en cours. Arrêtez-les pour le libérer.}}",
+  "454c0bd9be6a060a": "Could not restart the harness",
+  "a92c55d897677f2a": "Harness kept running: other working threads share it",
+  "86f46d92d9d0acc8": "Harness restarted",
+  "26e12bd3289045ae": "The next message starts it with current skills, MCP servers, and settings.",
   "f5948facf9a10261": "{count, plural, one {{count} fil démarré en arrière-plan} other {{count} fils démarrés en arrière-plan}}",
   "d2a83704191622a6": "Échec de l’envoi des messages.",
   "c11072d4a6072902": "Un prompt en arrière-plan n’a pas pu être envoyé",

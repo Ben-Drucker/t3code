@@ -2,7 +2,8 @@ import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useState } from "react";
 
 import { useServerConfigs } from "../../state/entities";
@@ -64,4 +65,46 @@ export function useForceStopThread(environmentId: EnvironmentId) {
     }
   };
   return { canForceStop, stoppingThreadId, forceStopThread };
+}
+
+/**
+ * Ends a thread's provider process so its next turn starts a fresh one that loads current skills,
+ * MCP servers, and settings. Works for any environment, so one instance serves the whole sidebar.
+ */
+export function useRestartThreadHarness() {
+  const forceStop = useAtomCommand(orchestrationEnvironment.forceStopThread);
+  const serverConfigs = useServerConfigs();
+  const canRestartHarness = (environmentId: EnvironmentId) =>
+    serverConfigs.get(environmentId)?.environment.capabilities.threadForceStop === true &&
+    appAtomRegistry.get(orchestrationEnvironment.forceStopThread.permissionAtom(environmentId));
+  const restartThreadHarness = async (threadRef: ScopedThreadRef) => {
+    const result = await forceStop({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId },
+    });
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not restart the harness")),
+        description: thrownErrorMessage(squashAtomCommandFailure(result), m) ?? undefined,
+      });
+      return;
+    }
+    toastManager.add({
+      type: result.value.outcome === "shared" ? "info" : "success",
+      title:
+        result.value.outcome === "shared"
+          ? m(msg("Harness kept running: other working threads share it"))
+          : m(msg("Harness restarted")),
+      ...(result.value.outcome === "shared"
+        ? {}
+        : {
+            description: m(
+              msg("The next message starts it with current skills, MCP servers, and settings."),
+            ),
+          }),
+    });
+  };
+  return { canRestartHarness, restartThreadHarness };
 }

@@ -25,6 +25,7 @@ export type ThreadActionMenuId =
   | "mark-unread"
   | "share-guest"
   | "continue-elsewhere"
+  | "restart-harness"
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -130,6 +131,8 @@ export interface ThreadActionMenuState {
   readonly canContinueElsewhere?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** The server can end this thread's provider process and this client may ask it to. */
+  readonly canRestartHarness?: boolean;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -260,6 +263,15 @@ export function buildThreadActionMenuItems(
             icon: "monitor-up",
             // A move waits for nothing: the server refuses one while a turn runs.
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.canRestartHarness
+      ? [
+          {
+            id: "restart-harness" as const,
+            label: resolve(msg("Restart this thread's harness")),
+            icon: "refresh-cw",
           },
         ]
       : []),
