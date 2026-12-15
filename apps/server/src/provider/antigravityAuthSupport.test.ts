@@ -603,7 +603,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
   );
 
   it.effect.skipIf(!symlinksSupported)(
-    "links only the user's existing global skill directories without touching real content",
+    "copies the user's global skills into real profile folders so agy can read them",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -613,44 +613,56 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         const profileDirectory = path.join(temporaryDirectory, "profile");
         const configSkills = path.join(userHome, ".gemini", "config", "skills");
         const cliSkills = path.join(userHome, ".gemini", "antigravity-cli", "skills");
+        const generated = path.join(temporaryDirectory, "generated", "linked");
         const isLink = (link: string) =>
           fs.readLink(link).pipe(
             Effect.as(true),
-            Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+            Effect.orElseSucceed(() => false),
           );
         yield* fs.makeDirectory(path.join(configSkills, "review"), { recursive: true });
+        yield* fs.writeFileString(path.join(configSkills, "review", "SKILL.md"), "review v1");
+        // Skill managers often publish each skill as a symlink to a generated folder.
+        yield* fs.makeDirectory(generated, { recursive: true });
+        yield* fs.writeFileString(path.join(generated, "SKILL.md"), "linked skill");
+        yield* fs.symlink(generated, path.join(configSkills, "linked"));
 
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
-        const configLink = path.join(profileDirectory, "config", "skills");
-        const cliLink = path.join(profileDirectory, "antigravity-cli", "skills");
-        expect(yield* fs.readLink(configLink)).toBe(configSkills);
-        expect(yield* isLink(cliLink)).toBe(false);
-        expect(yield* fs.exists(path.join(configLink, "review"))).toBe(true);
+        const configMirror = path.join(profileDirectory, "config", "skills");
+        const cliMirror = path.join(profileDirectory, "antigravity-cli", "skills");
+        expect(yield* isLink(configMirror)).toBe(false);
+        expect(yield* isLink(path.join(configMirror, "linked"))).toBe(false);
+        expect(yield* fs.readFileString(path.join(configMirror, "review", "SKILL.md"))).toBe(
+          "review v1",
+        );
+        expect(yield* fs.readFileString(path.join(configMirror, "linked", "SKILL.md"))).toBe(
+          "linked skill",
+        );
+        expect(yield* fs.exists(cliMirror)).toBe(false);
         expect(yield* fs.exists(path.join(profileDirectory, "config", "mcp_config.json"))).toBe(
           false,
         );
 
-        // The harness leaves an empty folder where the link was skipped.
-        yield* fs.makeDirectory(cliLink, { recursive: true });
+        // An earlier layout linked the whole folder; it becomes a real copy.
+        yield* fs.makeDirectory(path.join(cliSkills, "deploy"), { recursive: true });
+        yield* fs.makeDirectory(path.dirname(cliMirror), { recursive: true });
+        yield* fs.symlink(cliSkills, cliMirror);
+        yield* fs.makeDirectory(path.join(configMirror, "own-skill"), { recursive: true });
+        yield* fs.writeFileString(path.join(configSkills, "review", "SKILL.md"), "review v2");
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
-        expect((yield* fs.stat(cliLink)).type).toBe("Directory");
+        expect(yield* isLink(cliMirror)).toBe(false);
+        expect(yield* fs.exists(path.join(cliMirror, "deploy"))).toBe(true);
+        expect(yield* fs.exists(path.join(configMirror, "own-skill"))).toBe(true);
+        expect(yield* fs.readFileString(path.join(configMirror, "review", "SKILL.md"))).toBe(
+          "review v2",
+        );
 
-        yield* fs.makeDirectory(cliSkills, { recursive: true });
-        yield* fs.remove(configLink);
-        yield* fs.makeDirectory(path.join(configLink, "own-skill"), { recursive: true });
-        yield* prepareAntigravityProfile({ profileDirectory, userHome });
-        expect(yield* fs.readLink(cliLink)).toBe(cliSkills);
-        expect(yield* fs.exists(path.join(configLink, "own-skill"))).toBe(true);
-        expect((yield* fs.stat(configLink)).type).toBe("Directory");
-
-        yield* fs.remove(cliLink);
-        yield* fs.symlink(path.join(temporaryDirectory, "elsewhere"), cliLink);
-        yield* prepareAntigravityProfile({ profileDirectory, userHome });
-        expect(yield* fs.readLink(cliLink)).toBe(cliSkills);
-
+        yield* fs.remove(path.join(configSkills, "review"), { recursive: true });
         yield* fs.remove(cliSkills, { recursive: true });
         yield* prepareAntigravityProfile({ profileDirectory, userHome });
-        expect(yield* isLink(cliLink)).toBe(false);
+        expect(yield* fs.exists(path.join(configMirror, "review"))).toBe(false);
+        expect(yield* fs.exists(path.join(configMirror, "own-skill"))).toBe(true);
+        expect(yield* fs.exists(path.join(cliMirror, "deploy"))).toBe(false);
+        expect(yield* fs.exists(generated)).toBe(true);
       }),
   );
 

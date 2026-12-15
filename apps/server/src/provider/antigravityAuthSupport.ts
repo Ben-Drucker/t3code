@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
+// @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's FileSystem has no symlink type argument and no dereferencing copy.
 import * as NodeFSP from "node:fs/promises";
 
 import type { AntigravityAuthMethod, ProviderInstanceId } from "@t3tools/contracts";
@@ -381,33 +381,134 @@ const antigravityUserConfigFiles = [
   ["config", "skills.json"],
 ] as const;
 
-/** Private GEMINI_HOME isolates credentials/hooks/MCP; link global skills and rules from the real ~/.gemini. */
+const SkillMirrorRecordJson = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+);
+const decodeSkillMirrorRecord = Schema.decodeUnknownOption(SkillMirrorRecordJson);
+const encodeSkillMirrorRecord = Schema.encodeSync(SkillMirrorRecordJson);
+
+const skillTreeSignature = async (directory: string, join: (...parts: string[]) => string) => {
+  const root = await NodeFSP.realpath(directory);
+  const entries = await NodeFSP.readdir(root, { recursive: true });
+  const lines = await Promise.all(
+    entries.map(async (entry) => {
+      const stats = await NodeFSP.stat(join(root, entry));
+      return `${entry}\0${String(stats.size)}\0${String(stats.mtimeMs)}`;
+    }),
+  );
+  let hash = 0x811c9dc5;
+  for (const char of lines.toSorted().join("\n")) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  }
+  return `${String(lines.length)}:${hash.toString(16)}`;
+};
+
+/**
+ * Copies each user skill into a real profile folder and returns what it copied. In ask mode agy
+ * refuses any read whose path passes through a symlink to elsewhere, without asking, so linked
+ * skills could not be read. Entries the profile created itself are never touched.
+ */
+const mirrorSkillDirectory = async (input: {
+  readonly mirror: string;
+  readonly source: string;
+  readonly recorded: Readonly<Record<string, string>>;
+  readonly join: (...parts: string[]) => string;
+}): Promise<Record<string, string>> => {
+  const { mirror, source, recorded, join } = input;
+  const existing = await NodeFSP.lstat(mirror).catch(() => undefined);
+  if (existing?.isSymbolicLink()) await NodeFSP.rm(mirror);
+  const names = await NodeFSP.readdir(source).catch(() => undefined);
+  const mirrored: Record<string, string> = {};
+  for (const name of names ?? []) {
+    if (name.startsWith(".")) continue;
+    const from = join(source, name);
+    const to = join(mirror, name);
+    const stats = await NodeFSP.stat(from).catch(() => undefined);
+    if (stats === undefined) continue;
+    const present = (await NodeFSP.lstat(to).catch(() => undefined)) !== undefined;
+    if (present && recorded[name] === undefined) continue;
+    const signature = stats.isDirectory()
+      ? await skillTreeSignature(from, join)
+      : `${String(stats.size)}:${String(stats.mtimeMs)}`;
+    if (!present || recorded[name] !== signature) {
+      await NodeFSP.rm(to, { recursive: true, force: true });
+      await NodeFSP.cp(from, to, { recursive: true, dereference: true });
+    }
+    mirrored[name] = signature;
+  }
+  for (const name of Object.keys(recorded)) {
+    if (mirrored[name] === undefined) {
+      await NodeFSP.rm(join(mirror, name), { recursive: true, force: true });
+    }
+  }
+  return mirrored;
+};
+
+const mirrorAntigravityUserSkills = Effect.fn("mirrorAntigravityUserSkills")(function* (input: {
+  readonly profileDirectory: string;
+  readonly userHome: string;
+}): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const recordPath = path.join(input.profileDirectory, ".t3-skill-mirror.json");
+  const recordText = yield* fs
+    .readFileString(recordPath)
+    .pipe(Effect.orElseSucceed((): string | undefined => undefined));
+  const record: Record<string, Record<string, string>> = {
+    ...Option.getOrElse(decodeSkillMirrorRecord(recordText), () => ({})),
+  };
+  const mirrors = antigravityUserSkillDirectories(path, input.profileDirectory);
+  const sources = antigravityUserSkillDirectories(path, path.join(input.userHome, ".gemini"));
+  for (const [index, mirror] of mirrors.entries()) {
+    const key = path.relative(input.profileDirectory, mirror);
+    yield* Effect.tryPromise({
+      try: () =>
+        mirrorSkillDirectory({
+          mirror,
+          source: sources[index]!,
+          recorded: record[key] ?? {},
+          join: (...parts) => path.join(...parts),
+        }),
+      catch: (cause) => new AntigravitySkillLinkError({ link: mirror, cause }),
+    }).pipe(
+      Effect.tap((mirrored) =>
+        Effect.sync(() => {
+          record[key] = mirrored;
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.logWarning("Antigravity user skills are not copied into the profile.", {
+          mirror,
+          error,
+        }),
+      ),
+    );
+  }
+  yield* fs
+    .writeFileString(recordPath, encodeSkillMirrorRecord(record))
+    .pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Antigravity skill copy record could not be written.", { error }),
+      ),
+    );
+});
+
+/** Private GEMINI_HOME isolates credentials/hooks/MCP; link global rules from the real ~/.gemini. */
 const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(function* (input: {
   readonly profileDirectory: string;
   readonly userHome: string;
-  readonly platform: NodeJS.Platform;
 }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const userGemini = path.join(input.userHome, ".gemini");
-  const links = antigravityUserSkillDirectories(path, input.profileDirectory);
-  const targets = antigravityUserSkillDirectories(path, userGemini);
-  const directoryType = input.platform === "win32" ? "junction" : "dir";
-  for (const [link, target, type] of [
-    [links[0], targets[0], directoryType],
-    [links[1], targets[1], directoryType],
-    // File symlinks need elevation or Developer Mode on Windows, so config files are copied there.
-    ...(input.platform === "win32"
-      ? []
-      : antigravityUserConfigFiles.map(
-          (segments) =>
-            [
-              path.join(input.profileDirectory, ...segments),
-              path.join(userGemini, ...segments),
-              "file",
-            ] as const,
-        )),
-  ] as const) {
+  for (const [link, target, type] of antigravityUserConfigFiles.map(
+    (segments) =>
+      [
+        path.join(input.profileDirectory, ...segments),
+        path.join(userGemini, ...segments),
+        "file",
+      ] as const,
+  )) {
     yield* Effect.gen(function* () {
       // The harness creates these folders itself, and mkdir fails on a dangling link.
       if (!(yield* fs.exists(target))) {
@@ -658,9 +759,12 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
         authSupportError("The Antigravity profile settings could not be written."),
       ),
     );
-  yield* linkAntigravityUserConfig({ profileDirectory: geminiHome, userHome, platform });
+  yield* mirrorAntigravityUserSkills({ profileDirectory: geminiHome, userHome });
+  // File symlinks need elevation or Developer Mode on Windows, so config files are copied there.
   if (platform === "win32") {
     yield* copyAntigravityUserConfigFiles({ profileDirectory: geminiHome, userHome });
+  } else {
+    yield* linkAntigravityUserConfig({ profileDirectory: geminiHome, userHome });
   }
   return profile;
 });

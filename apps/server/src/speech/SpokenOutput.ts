@@ -31,6 +31,20 @@ export const SPOKEN_OUTPUT_MODEL = {
 
 const IDLE_UNLOAD_MILLISECONDS = 10 * 60_000;
 
+const MODEL_FOLDER_FILES = [
+  ["config.json", JSON.stringify({ model_type: "style_text_to_speech_2" })],
+  ["tokenizer.json", JSON.stringify(tokenizer)],
+  [
+    "tokenizer_config.json",
+    JSON.stringify({
+      model_max_length: 512,
+      pad_token: "$",
+      tokenizer_class: "PreTrainedTokenizer",
+      unk_token: "$",
+    }),
+  ],
+] as const;
+
 export class SpokenOutputError extends Schema.TaggedError<SpokenOutputError>()(
   "SpokenOutputError",
   {
@@ -129,20 +143,9 @@ const make = Effect.gen(function* () {
     const folder = path.join(root, SPOKEN_OUTPUT_MODEL_FOLDER);
     const linked = path.join(folder, "onnx", "model.onnx");
     yield* fs.makeDirectory(path.dirname(linked), { recursive: true });
-    yield* fs.writeFileString(
-      path.join(folder, "config.json"),
-      JSON.stringify({ model_type: "style_text_to_speech_2" }),
-    );
-    yield* fs.writeFileString(path.join(folder, "tokenizer.json"), JSON.stringify(tokenizer));
-    yield* fs.writeFileString(
-      path.join(folder, "tokenizer_config.json"),
-      JSON.stringify({
-        model_max_length: 512,
-        pad_token: "$",
-        tokenizer_class: "PreTrainedTokenizer",
-        unk_token: "$",
-      }),
-    );
+    for (const [name, contents] of MODEL_FOLDER_FILES) {
+      yield* fs.writeFileString(path.join(folder, name), contents);
+    }
     yield* fs.remove(linked, { force: true });
     // Windows grants symlinks only to privileged accounts; a hard link also shares the bytes.
     yield* fs.symlink(modelPath, linked).pipe(Effect.catch(() => fs.link(modelPath, linked)));
