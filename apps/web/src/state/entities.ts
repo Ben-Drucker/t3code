@@ -258,6 +258,17 @@ export function useTimelineVisibleTurnItems(
   );
 }
 
+/** Visible turn items with every streamed delta; re-renders on each one, so keep its reader small. */
+export function useLiveVisibleTurnItems(
+  ref: ScopedThreadRef | null,
+): ReadonlyArray<OrchestrationV2ProjectedTurnItem> {
+  return useAtomValue(
+    ref === null
+      ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
+      : environmentThreadDetails.visibleTurnItemsAtom(ref),
+  );
+}
+
 /** One assistant message's live text, or null when the thread does not hold the item. */
 export function useAssistantMessageText(
   ref: ScopedThreadRef | null,

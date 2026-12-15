@@ -11,6 +11,11 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "@ff-labs/",
   "transcribe-cpp",
   "@transcribe-cpp/",
+  // kokoro-js reads its voices from its own folder; the ONNX runtime is native.
+  "kokoro-js",
+  "@huggingface/transformers",
+  "onnxruntime-node",
+  "onnxruntime-common",
   "koffi",
   "@koromix/",
   "@napi-rs/keyring",

@@ -30,6 +30,7 @@ import {
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import * as SpokenOutput from "./SpokenOutput.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
@@ -83,6 +84,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const spokenOutput = yield* SpokenOutput.SpokenOutput;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -238,6 +240,43 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
             .transcribe(decoded.value.pcm, decoded.value.options)
             .pipe(mapSpeechError);
           return { text };
+        }),
+      )
+      .handle(
+        "spokenOutputStatus",
+        Effect.fn("environment.voice.spokenOutputStatus")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* spokenOutput.status;
+        }),
+      )
+      .handle(
+        "downloadSpokenOutput",
+        Effect.fn("environment.voice.downloadSpokenOutput")(function* (args) {
+          yield* guard(args.endpoint.name, AuthSettingsWriteScope);
+          return yield* spokenOutput.download;
+        }),
+      )
+      .handle(
+        "removeSpokenOutput",
+        Effect.fn("environment.voice.removeSpokenOutput")(function* (args) {
+          yield* guard(args.endpoint.name, AuthSettingsWriteScope);
+          return yield* spokenOutput.remove.pipe(
+            Effect.catch((error) => failEnvironmentInternal("internal_error", error)),
+          );
+        }),
+      )
+      .handle(
+        "speak",
+        Effect.fn("environment.voice.speak")(function* (args) {
+          yield* guard(args.endpoint.name);
+          const pcm = yield* spokenOutput.speak(args.payload.text, args.payload.speed).pipe(
+            Effect.catchIf(
+              (error) => error.reason === "missing-model",
+              () => failEnvironmentInvalidRequest("speech_unavailable"),
+            ),
+            Effect.catch((error) => failEnvironmentInternal("internal_error", error)),
+          );
+          return { pcm: Buffer.from(pcm).toString("base64") };
         }),
       )
       .handle(

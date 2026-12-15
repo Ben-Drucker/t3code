@@ -70,6 +70,9 @@ import {
   EnvironmentSpeechPostProcessingResult,
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
+  EnvironmentSpokenOutputAudio,
+  EnvironmentSpokenOutputRequest,
+  EnvironmentSpokenOutputStatus,
 } from "./speech.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
@@ -971,6 +974,35 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       headers: OptionalBearerHeaders,
       payload: EnvironmentSpeechModelUnloadTimeoutRequest,
       success: EnvironmentSpeechStatus,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.get("spokenOutputStatus", "/api/voice/spoken-output", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpokenOutputStatus,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("downloadSpokenOutput", "/api/voice/spoken-output/download", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpokenOutputStatus,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("removeSpokenOutput", "/api/voice/spoken-output/remove", {
+      headers: OptionalBearerHeaders,
+      success: EnvironmentSpokenOutputStatus,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("speak", "/api/voice/spoken-output/speak", {
+      headers: OptionalBearerHeaders,
+      payload: EnvironmentSpokenOutputRequest,
+      success: EnvironmentSpokenOutputAudio,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
     }).middleware(EnvironmentAuthenticatedAuth),
   )

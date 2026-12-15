@@ -21,6 +21,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import { ThreadSpokenOutputPanel } from "./ThreadSpokenOutputPanel";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import type { tokenThroughput } from "@t3tools/shared/tokenThroughput";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -302,6 +303,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 environmentId={props.environmentId}
                 threadId={props.threadId}
               />
+            ) : null,
+          spokenOutput:
+            density !== "essential" && visible.spokenOutput ? (
+              <ThreadSpokenOutputPanel environmentId={props.environmentId} />
             ) : null,
           relationships:
             density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (

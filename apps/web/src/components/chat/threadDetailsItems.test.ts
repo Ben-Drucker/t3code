@@ -47,6 +47,7 @@ describe("thread details items", () => {
       "usage",
       "context",
       "machineLoad",
+      "throughput",
       "environment",
       "openIn",
       "scripts",
@@ -55,6 +56,7 @@ describe("thread details items", () => {
       "repositories",
       "servers",
       "automations",
+      "spokenOutput",
     ]);
   });
 

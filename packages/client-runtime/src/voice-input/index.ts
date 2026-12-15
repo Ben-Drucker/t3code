@@ -21,6 +21,10 @@ export {
   setCloudSpeechKey,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,
+  getEnvironmentSpokenOutputStatus,
+  downloadEnvironmentSpokenOutput,
+  removeEnvironmentSpokenOutput,
+  speakEnvironmentText,
   getEnvironmentSpeechStreamUrl,
   getSpeechModelDownloadOutcome,
   installEnvironmentSpeechModel,
@@ -42,3 +46,10 @@ export {
   type VoiceTranscriptionErrorCode,
   type VoiceTranscriptionOptions,
 } from "./transcription.ts";
+export {
+  SpokenOutputTracker,
+  speakableText,
+  takeSentences,
+  type SpokenOutputUpdate,
+  type SpokenSegment,
+} from "./spokenOutput.ts";

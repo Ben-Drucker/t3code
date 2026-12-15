@@ -265,6 +265,50 @@ export const transcribeEnvironmentPcm = (
       }),
   });
 
+export const getEnvironmentSpokenOutputStatus = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "GET",
+    path: (urls) => urls.spokenOutputStatus(),
+    run: ({ client, headers }) => client.spokenOutputStatus({ headers }),
+  });
+
+export const downloadEnvironmentSpokenOutput = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.downloadSpokenOutput(),
+    run: ({ client, headers }) => client.downloadSpokenOutput({ headers }),
+  });
+
+export const removeEnvironmentSpokenOutput = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.removeSpokenOutput(),
+    run: ({ client, headers }) => client.removeSpokenOutput({ headers }),
+  });
+
+/** Base64 mono 16-bit little-endian PCM at SPOKEN_OUTPUT_SAMPLE_RATE. */
+export const speakEnvironmentText = (
+  prepared: PreparedConnection,
+  text: string,
+  speed: number,
+  canSend: () => boolean,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.speak(),
+    canSend,
+    timeoutMs: 60_000,
+    run: ({ client, headers }) => client.speak({ headers, payload: { text, speed } }),
+  });
+
 /** Sends the transcript and draft context to a provider on `prepared`; a separate opt-in. */
 export const postProcessEnvironmentTranscript = (
   prepared: PreparedConnection,

@@ -2,6 +2,7 @@ import {
   resolveDefaultRuntimeMode,
   resolveSupportedRuntimeMode,
 } from "@t3tools/shared/runtimeMode";
+import { SpokenOutputSpeaker } from "../speech/spokenOutput";
 import { AgentConfigCatalogContext } from "./chat/AgentConfigChip";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -3755,6 +3756,7 @@ export default function ChatView(props: ChatViewProps) {
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
+                <SpokenOutputSpeaker threadRef={routeThreadDetailRef} />
                 <ThreadTimeline
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}

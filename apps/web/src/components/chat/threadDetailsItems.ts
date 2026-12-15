@@ -20,6 +20,7 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   { id: "automations", label: msg("Automations"), defaultVisible: true },
+  { id: "spokenOutput", label: msg("Spoken output"), defaultVisible: true },
   {
     id: "lineage",
     label: msg("Lineage", { $context: "thread details item: parent and child agents" }),
@@ -93,6 +94,7 @@ export const THREAD_DETAILS_BLOCKS = [
     label: msg("Servers", { $context: "thread details item: running dev servers" }),
   },
   { id: "automations", group: null, label: msg("Automations") },
+  { id: "spokenOutput", group: null, label: msg("Spoken output") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   { id: "tasks", group: null, label: msg("Agent tasks") },
   { id: "usage", group: null, label: msg("Usage limits") },
