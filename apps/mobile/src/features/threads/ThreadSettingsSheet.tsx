@@ -1,4 +1,5 @@
 import { formatAgentConfigChip } from "@t3tools/shared/composerInlineTokens";
+import { ThreadAllUsage } from "./ThreadAllUsage";
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
@@ -1958,6 +1959,7 @@ export function ExistingThreadSettingsRouteScreen({
       threadDetails={
         <>
           <ThreadContextUsage threadRef={selectedThreadDetailRef} />
+          <ThreadAllUsage environmentId={selectedThread.environmentId} />
           <ThreadDetailsMetrics threadRef={selectedThreadDetailRef} />
         </>
       }
