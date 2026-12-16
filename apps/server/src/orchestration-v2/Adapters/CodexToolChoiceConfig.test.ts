@@ -22,6 +22,15 @@ describe("codexToolChoiceConfig", () => {
     });
   });
 
+  it("skips servers Codex does not have, as from a toolset saved in Claude", () => {
+    expect(
+      codexToolChoiceConfig(
+        { "mcp__acp-bridge__acp_ask_agent": "off", mcp__fetch__fetch: "off" },
+        new Set(["fetch"]),
+      ),
+    ).toEqual({ "mcp_servers.fetch.disabled_tools": ["fetch"] });
+  });
+
   it("adds nothing when no tool is off", () => {
     expect(codexToolChoiceConfig({ web_search: "direct" })).toEqual({});
   });

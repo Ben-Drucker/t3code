@@ -1749,6 +1749,9 @@ export const CODEX_REMOVABLE_BUILTINS: Readonly<Record<string, readonly [string,
 /** Thread config for the picker's off tools: built-ins above, and other servers' MCP tools. */
 export function codexToolChoiceConfig(
   choices: Readonly<Record<string, string>>,
+  /** Codex's configured MCP servers. An override for any other server is a partial entry
+   * Codex rejects ("invalid transport"), as from a toolset saved in another harness. */
+  knownServers?: ReadonlySet<string>,
 ): Readonly<Record<string, Schema.Json>> {
   const config: Record<string, Schema.Json> = {};
   const disabledByServer = new Map<string, Array<string>>();
@@ -1762,12 +1765,20 @@ export function codexToolChoiceConfig(
     const match = /^mcp__(.+?)__(.+)$/.exec(name);
     // T3's own server hides its off tools itself; Codex splits override keys on dots.
     if (match === null || match[1] === "t3-code" || match[1]!.includes(".")) continue;
+    if (knownServers !== undefined && !knownServers.has(match[1]!)) continue;
     disabledByServer.set(match[1]!, [...(disabledByServer.get(match[1]!) ?? []), match[2]!]);
   }
   for (const [server, tools] of disabledByServer) {
     config[`mcp_servers.${server}.disabled_tools`] = tools;
   }
   return config;
+}
+
+/** Names of every MCP server in a `config/read` config; undefined when it was not read. */
+function codexMcpServerNames(mcpServers: unknown): ReadonlySet<string> | undefined {
+  if (mcpServers === undefined) return undefined;
+  if (mcpServers === null || typeof mcpServers !== "object") return new Set();
+  return new Set(Object.keys(mcpServers));
 }
 
 /** Names of the stdio MCP servers in a `config/read` config, the ones Codex starts per thread. */
@@ -8373,12 +8384,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               resolveCodexContextConfig(turnInput.modelSelection),
             ).join(";");
             const appliedContextConfig = appliedContextConfigByThread.get(threadId);
+            const config = yield* client
+              .request("config/read", { cwd: turnInput.runtimePolicy.cwd, includeLayers: false })
+              .pipe(
+                Effect.map((response) => response.config),
+                Effect.catch(() =>
+                  Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined)),
+                ),
+                withAppServerDeadline("config/read"),
+              );
             // The tool picker's removals are thread config, so a change resumes the thread.
             const toolConfig = codexToolChoiceConfig(
               yield* ToolChoices.choicesFor(turnInput.threadId, CODEX_PROVIDER).pipe(
                 Effect.provideService(ServerConfig, serverConfig),
                 Effect.provideService(FileSystem.FileSystem, fileSystem),
               ),
+              codexMcpServerNames(config?.mcp_servers),
             );
             const toolConfigKey = Object.entries(toolConfig).join(";");
             if (
@@ -8404,15 +8425,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             appliedContextConfigByThread.set(threadId, contextConfigKey);
             appliedToolConfigByThread.set(threadId, toolConfigKey);
             const models = adapterOptions.models === undefined ? [] : yield* adapterOptions.models;
-            const config = yield* client
-              .request("config/read", { cwd: turnInput.runtimePolicy.cwd, includeLayers: false })
-              .pipe(
-                Effect.map((response) => response.config),
-                Effect.catch(() =>
-                  Effect.logDebug("Codex config read failed.").pipe(Effect.as(undefined)),
-                ),
-                withAppServerDeadline("config/read"),
-              );
             const configuredReasoningSummary = config?.model_reasoning_summary ?? undefined;
             const stdioMcpServers =
               config === undefined ? undefined : codexStdioMcpServerNames(config.mcp_servers);
