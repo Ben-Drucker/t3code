@@ -18,7 +18,20 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "../ui/menu";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "~/state/server";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -390,17 +403,47 @@ function ToolsetMenu(props: {
   const remove = useAtomCommand(composerToolsEnvironment.deleteToolset, {
     label: gt("Delete toolset"),
   });
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
+  const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "default toolsets");
+  const setDefault = (key: "defaultToolset" | "quickQuestionToolset", value: string | null) =>
+    void saveSettings({ environmentId: props.environmentId, input: { patch: { [key]: value } } });
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const [asDefault, setAsDefault] = useState(false);
+  const [asQuickQuestionDefault, setAsQuickQuestionDefault] = useState(false);
   const submit = () => {
     const trimmed = name.trim();
     if (trimmed === "") return;
     setNaming(false);
     setName("");
     void saveSet({ environmentId: props.environmentId, input: { ...input, name: trimmed } }).then(
-      props.onApplied,
+      () => {
+        if (asDefault) setDefault("defaultToolset", trimmed);
+        if (asQuickQuestionDefault) setDefault("quickQuestionToolset", trimmed);
+        setAsDefault(false);
+        setAsQuickQuestionDefault(false);
+        props.onApplied();
+      },
     );
   };
+  const defaultSubmenu = (key: "defaultToolset" | "quickQuestionToolset", label: string) => (
+    <MenuSub>
+      <MenuSubTrigger>{label}</MenuSubTrigger>
+      <MenuSubPopup>
+        <MenuRadioGroup
+          value={settings?.[key] ?? ""}
+          onValueChange={(value: string) => setDefault(key, value === "" ? null : value)}
+        >
+          <MenuRadioItem value="">{gt("None", { $context: "no default toolset" })}</MenuRadioItem>
+          {props.toolsets.map((toolset) => (
+            <MenuRadioItem key={toolset.name} value={toolset.name}>
+              {toolset.name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuSubPopup>
+    </MenuSub>
+  );
   if (naming) {
     return (
       <form
@@ -421,6 +464,22 @@ function ToolsetMenu(props: {
             if (event.key === "Escape") setNaming(false);
           }}
         />
+        <label className="flex items-center gap-1 text-2xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={asDefault}
+            onChange={(event) => setAsDefault(event.target.checked)}
+          />
+          {gt("Default")}
+        </label>
+        <label className="flex items-center gap-1 text-2xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={asQuickQuestionDefault}
+            onChange={(event) => setAsQuickQuestionDefault(event.target.checked)}
+          />
+          {gt("QQ default")}
+        </label>
         <Button size="xs" type="submit" disabled={name.trim() === ""}>
           {gt("Save")}
         </Button>
@@ -465,6 +524,9 @@ function ToolsetMenu(props: {
         ))}
         <MenuSeparator />
         <MenuItem onClick={() => setNaming(true)}>{gt("Save current as toolset…")}</MenuItem>
+        <MenuSeparator />
+        {defaultSubmenu("defaultToolset", gt("Default for new threads"))}
+        {defaultSubmenu("quickQuestionToolset", gt("Default for Quick Questions"))}
       </MenuPopup>
     </Menu>
   );

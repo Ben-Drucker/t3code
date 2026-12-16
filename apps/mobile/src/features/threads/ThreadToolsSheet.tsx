@@ -33,6 +33,8 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { composerToolsEnvironment } from "../../state/composerTools";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useAtomValue } from "@effect/atom-react";
+import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 
 const STATE_ICON = { direct: "checkmark", deferred: "clock", off: "xmark" } as const;
 
@@ -54,6 +56,10 @@ export function ThreadToolsSheet({
   const apply = useAtomCommand(composerToolsEnvironment.applyToolset);
   const saveSet = useAtomCommand(composerToolsEnvironment.saveToolset);
   const removeSet = useAtomCommand(composerToolsEnvironment.deleteToolset);
+  const settings = useAtomValue(environmentServerConfigsAtom).get(environmentId)?.settings;
+  const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "default toolsets");
+  const setDefault = (key: "defaultToolset" | "quickQuestionToolset", value: string | null) =>
+    void saveSettings({ environmentId, input: { patch: { [key]: value } } });
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
   const [acknowledged, setAcknowledged] = useState(false);
@@ -95,6 +101,28 @@ export function ThreadToolsSheet({
           }),
     })),
     { id: "save", title: gt("Save current as toolset…"), image: "plus" },
+    ...(
+      [
+        ["defaultToolset", gt("Default for new threads")],
+        ["quickQuestionToolset", gt("Default for Quick Questions")],
+      ] as const
+    ).map(([key, title]) => ({
+      id: key,
+      title,
+      displayInline: false,
+      subactions: [
+        {
+          id: `${key}:`,
+          title: gt("None", { $context: "no default toolset" }),
+          state: settings?.[key] == null ? ("on" as const) : ("off" as const),
+        },
+        ...toolsets.map((toolset) => ({
+          id: `${key}:${toolset.name}`,
+          title: toolset.name,
+          state: settings?.[key] === toolset.name ? ("on" as const) : ("off" as const),
+        })),
+      ],
+    })),
   ];
   const onToolsetAction = (event: string) => {
     if (event === "save") {
@@ -106,9 +134,29 @@ export function ThreadToolsSheet({
         onConfirm: (name) => {
           const trimmed = name.trim();
           if (trimmed === "") return;
-          void saveSet({ environmentId, input: { ...input, name: trimmed } });
+          void saveSet({ environmentId, input: { ...input, name: trimmed } }).then(() =>
+            Dialog.alert(gt("Use as a default?"), gt("New threads can start with this toolset."), [
+              { text: gt("Not now"), style: "cancel" },
+              { text: gt("New threads"), onPress: () => setDefault("defaultToolset", trimmed) },
+              {
+                text: gt("Quick Questions"),
+                onPress: () => setDefault("quickQuestionToolset", trimmed),
+              },
+              {
+                text: gt("Both"),
+                onPress: () => {
+                  setDefault("defaultToolset", trimmed);
+                  setDefault("quickQuestionToolset", trimmed);
+                },
+              },
+            ]),
+          );
         },
       });
+    } else if (event.startsWith("defaultToolset:")) {
+      setDefault("defaultToolset", event.slice("defaultToolset:".length) || null);
+    } else if (event.startsWith("quickQuestionToolset:")) {
+      setDefault("quickQuestionToolset", event.slice("quickQuestionToolset:".length) || null);
     } else if (event.startsWith("apply:")) {
       void apply({ environmentId, input: { ...input, name: event.slice(6) } }).then(reload);
     } else if (event.startsWith("delete:")) {

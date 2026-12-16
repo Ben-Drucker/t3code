@@ -59,6 +59,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as PiTools from "../composerTools/PiTools.ts";
+import * as ToolChoices from "../composerTools/AntigravityToolChoices.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -1632,6 +1634,36 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(mapError(input, "resolve-project", threadId)));
         if (committedThread?.projectId !== input.projectId) {
           return yield* mapError(input, "resolve-project", threadId)("Project identity changed.");
+        }
+        // A user's new thread starts with the toolset the settings name for its kind; delegated
+        // and agent-launched threads pick their own. Written before the first turn reads it.
+        if (
+          input.createdBy === "user" &&
+          input.delegatedFrom === undefined &&
+          input.reuseExistingThread !== true
+        ) {
+          yield* Effect.gen(function* () {
+            const settings = yield* serverSettings.getSettings;
+            const toolset =
+              (input.quickQuestion === true ? settings.quickQuestionToolset : null) ??
+              settings.defaultToolset;
+            if (toolset === null) return;
+            const driver = (yield* providerRegistry.getProviders).find(
+              (provider) => provider.instanceId === input.modelSelection.instanceId,
+            )?.driver;
+            if (driver === undefined) return;
+            const choices = yield* PiTools.toolsetChoices({
+              name: toolset,
+              driver,
+              t3ToolNames: [],
+            });
+            if (choices === undefined || Object.keys(choices).length === 0) return;
+            yield* ToolChoices.startWithChoices(threadId, choices, driver);
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Could not apply the default toolset", { threadId, cause }),
+            ),
+          );
         }
         let runId: RunId | null = null;
         let messageSequence: number | undefined;
