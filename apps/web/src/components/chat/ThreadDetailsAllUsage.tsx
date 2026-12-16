@@ -48,7 +48,7 @@ export function ThreadDetailsAllUsage(props: {
     <Link
       to="/usage"
       aria-label={gt("All providers' usage")}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2.5 py-1 hover:bg-accent"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md px-2.5 py-1.5 hover:bg-accent"
     >
       {rows.map((row) => (
         <Tooltip key={row.key}>
@@ -56,7 +56,7 @@ export function ThreadDetailsAllUsage(props: {
             render={<span className="flex items-center gap-1 text-2xs text-muted-foreground" />}
           >
             <span className="max-w-20 truncate">{row.name}</span>
-            <span className="relative h-1 w-8 overflow-hidden rounded-full bg-muted">
+            <span className="relative h-1.5 w-12 overflow-hidden rounded-full bg-muted">
               <span
                 className="absolute inset-y-0 left-0 rounded-full"
                 style={{ width: `${row.left}%`, backgroundColor: row.color }}

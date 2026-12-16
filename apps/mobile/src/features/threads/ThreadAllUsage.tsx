@@ -51,7 +51,7 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
           <Text numberOfLines={1} className="max-w-24 text-xs text-foreground-muted">
             {row.name}
           </Text>
-          <View className="h-1 w-8 overflow-hidden rounded-full bg-subtle">
+          <View className="h-1.5 w-12 overflow-hidden rounded-full bg-subtle">
             <View
               className="h-full rounded-full bg-foreground"
               style={{
