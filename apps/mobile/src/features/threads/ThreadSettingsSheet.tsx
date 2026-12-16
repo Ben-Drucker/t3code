@@ -1322,9 +1322,7 @@ function ThreadSettingsOptionsItem(props: {
         <QuickQuestionDefaultRow
           environmentId={session.environmentId}
           selection={session.displayedModelSelection}
-          current={
-            configs.get(session.environmentId)?.settings.quickQuestionModelSelection ?? null
-          }
+          current={configs.get(session.environmentId)?.settings.quickQuestionModelSelection ?? null}
         />
       ) : null}
 
