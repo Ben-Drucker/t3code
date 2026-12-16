@@ -28,6 +28,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
+import { QuickQuestionDefaultControl } from "./QuickQuestionDefaultControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { PiMark } from "../Icons";
 import { piModelFamily } from "./PiModelFamilyIcon";
@@ -375,10 +376,24 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         ? {
             docked,
             onFocusEffort: () => void focusEffort("any"),
-            // Inside the fixed height, so switching to or from a ChatGPT plan never resizes it.
-            ...(props.selectedModels === undefined
-              ? { listFooter: <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} /> }
-              : {}),
+          }
+        : {})}
+      {...(props.selectedModels === undefined
+        ? {
+            listFooter: (
+              <>
+                {/* Inside the fixed height, so switching to or from a ChatGPT plan never resizes it. */}
+                {docked ? <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} /> : null}
+                {props.environmentId ? (
+                  <QuickQuestionDefaultControl
+                    environmentId={props.environmentId}
+                    instanceId={activeInstanceId}
+                    model={props.model}
+                    options={props.activeModelOptions}
+                  />
+                ) : null}
+              </>
+            ),
           }
         : {})}
     />

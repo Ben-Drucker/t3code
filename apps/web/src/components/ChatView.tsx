@@ -878,11 +878,12 @@ export default function ChatView(props: ChatViewProps) {
   }
   const nowMinute = useNowMinute();
   const draftDefaultModelSelection = draftThread
-    ? resolveProjectSettings(
+    ? ((miniQq ? settings.quickQuestionModelSelection : null) ??
+      resolveProjectSettings(
         settings,
         fallbackDraftProject?.id ?? null,
         fallbackDraftProject ?? undefined,
-      ).settings.defaultModelSelection
+      ).settings.defaultModelSelection)
     : null;
   const draftModelResolution = draftThread
     ? resolveNewThreadModelSelection({

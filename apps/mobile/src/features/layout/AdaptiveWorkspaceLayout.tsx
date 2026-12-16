@@ -750,13 +750,13 @@ function AdaptiveWorkspaceLayoutContent(
         projectId: project.id,
       });
       setComposerDraftText(draftId, toggleComposerQuickQuestion(""));
-      const modelSelection =
-        preset &&
-        resolveQuickQuestionSelection(
-          appAtomRegistry.get(environmentServerConfigsAtom).get(project.environmentId)?.providers ??
-            [],
-          preset,
-        );
+      const serverConfig = appAtomRegistry
+        .get(environmentServerConfigsAtom)
+        .get(project.environmentId);
+      // A preset shortcut names its own model; plain Quick Question uses the saved QQ default.
+      const modelSelection = preset
+        ? resolveQuickQuestionSelection(serverConfig?.providers ?? [], preset)
+        : (serverConfig?.settings.quickQuestionModelSelection ?? null);
       if (modelSelection) updateComposerDraftSettings(draftId, { modelSelection });
       if (preset) requestComposerFocus(draftId);
       handleSelectThreadRoute({

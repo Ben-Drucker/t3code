@@ -31,6 +31,7 @@ import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import {
+  createModelSelection,
   describeRecentModelConfiguration,
   getProviderOptionCurrentLabel,
   materializeModelConfiguration,
@@ -1315,6 +1316,18 @@ function ThreadSettingsOptionsItem(props: {
         ) : null}
       </Animated.View>
 
+      {!session.configuresAgent &&
+      session.environmentId !== null &&
+      session.displayedModelSelection !== null ? (
+        <QuickQuestionDefaultRow
+          environmentId={session.environmentId}
+          selection={session.displayedModelSelection}
+          current={
+            configs.get(session.environmentId)?.settings.quickQuestionModelSelection ?? null
+          }
+        />
+      ) : null}
+
       <Text className="px-5 pb-2 pt-7 text-sm font-t3-medium text-foreground-muted">
         {gt("Catalog", { $context: "section heading for the model catalog" })}
       </Text>
@@ -1327,6 +1340,49 @@ function ThreadSettingsOptionsItem(props: {
         />
       </View>
     </View>
+  );
+}
+
+/** Saves the model and options shown here as the ones new Quick Question threads use. */
+function QuickQuestionDefaultRow(props: {
+  readonly environmentId: EnvironmentId;
+  readonly selection: ModelSelection;
+  readonly current: ModelSelection | null;
+}) {
+  const gt = useGT();
+  const save = useAtomCommand(serverEnvironment.updateSettings, "quick question default model");
+  const isDefault =
+    props.current !== null &&
+    JSON.stringify(
+      createModelSelection(props.current.instanceId, props.current.model, props.current.options),
+    ) ===
+      JSON.stringify(
+        createModelSelection(
+          props.selection.instanceId,
+          props.selection.model,
+          props.selection.options,
+        ),
+      );
+  return (
+    <>
+      <Text className="px-5 pb-2 pt-7 text-sm font-t3-medium text-foreground-muted">
+        <T>Quick Question</T>
+      </Text>
+      <View className="mx-4 overflow-hidden rounded-2xl bg-grouped-card">
+        <DisclosureRow
+          isLast
+          label={gt("Set as QQ default")}
+          value={isDefault ? gt("Current default") : undefined}
+          onPress={() => {
+            if (isDefault) return;
+            void save({
+              environmentId: props.environmentId,
+              input: { patch: { quickQuestionModelSelection: props.selection } },
+            });
+          }}
+        />
+      </View>
+    </>
   );
 }
 

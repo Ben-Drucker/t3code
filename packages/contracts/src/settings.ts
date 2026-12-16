@@ -1521,6 +1521,18 @@ export const ServerSettings = Schema.Struct({
   fallbackModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Model and options new Quick Question threads start with; null follows the usual default. */
+  quickQuestionModelSelection: Schema.NullOr(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Saved toolset new threads start with; null keeps the harness's own tools. */
+  defaultToolset: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Saved toolset new Quick Question threads start with; null follows `defaultToolset`. */
+  quickQuestionToolset: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   defaultRuntimeMode: RuntimeMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
   ),
@@ -1999,6 +2011,9 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   defaultRuntimeModeWithAuto: Schema.optionalKey(Schema.NullOr(RuntimeMode)),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  quickQuestionModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  defaultToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  quickQuestionToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(
