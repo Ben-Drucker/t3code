@@ -77,6 +77,24 @@ describe("fallbackTextGenerationModelSelection", () => {
       applyServerSettingsPatch(settings, { fallbackModelSelection: null }).fallbackModelSelection,
     ).toBeNull();
   });
+  it("replaces the Quick Question default without carrying model options", () => {
+    const quickQuestionModelSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "new",
+    };
+    const settings = applyServerSettingsPatch(
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        quickQuestionModelSelection: {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          model: "old",
+          options: [{ id: "effort", value: "high" }],
+        },
+      },
+      { quickQuestionModelSelection },
+    );
+    expect(settings.quickQuestionModelSelection).toEqual(quickQuestionModelSelection);
+  });
   it.each(["claude_work", "opencode"])("uses the configured driver's text model for %s", (id) => {
     const configured = ProviderInstanceId.make(id);
     const providerInstances = {

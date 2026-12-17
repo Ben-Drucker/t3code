@@ -513,6 +513,10 @@ export function applyServerSettingsPatch(
     ...(preserveAutoDefault ? { defaultRuntimeModeWithAuto: current.defaultRuntimeMode } : {}),
     favorites,
     providerModelPreferences: nextModelPreferences,
+    // A whole configuration: deepMerge would keep the previous model's options.
+    ...(patch.quickQuestionModelSelection === undefined
+      ? {}
+      : { quickQuestionModelSelection: patch.quickQuestionModelSelection }),
     ...(worktreeCleanupPatch === undefined
       ? {}
       : {
