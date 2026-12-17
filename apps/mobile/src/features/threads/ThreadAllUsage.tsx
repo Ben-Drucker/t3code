@@ -39,7 +39,7 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
   return (
     <View
       accessibilityLabel={gt("All providers' usage")}
-      className="mx-4 mb-2 flex-row flex-wrap gap-x-3 gap-y-1 px-1"
+      className="mx-4 mb-1 mt-3 flex-row flex-wrap gap-x-4 gap-y-1 px-1"
     >
       {rows.map((row) => (
         <View
