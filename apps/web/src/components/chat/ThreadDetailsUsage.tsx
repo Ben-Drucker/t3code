@@ -280,14 +280,18 @@ export function ThreadDetailsContext({
   );
 }
 
-function LimitRow({
+export function LimitRow({
   window,
   now,
   accountLabel,
+  label = window.label,
+  color,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
   readonly accountLabel?: string;
+  readonly label?: string;
+  readonly color?: string | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -298,7 +302,8 @@ function LimitRow({
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   return (
     <UsageRow
-      label={window.label}
+      label={label}
+      color={color}
       fill={left}
       tone={limitTone(left)}
       tick={timeLeft}
@@ -404,6 +409,7 @@ export function UsageRow({
   opensUsage = false,
   onClick,
   expanded,
+  color,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -418,6 +424,8 @@ export function UsageRow({
   readonly opensUsage?: boolean;
   readonly onClick?: (() => void) | undefined;
   readonly expanded?: boolean | undefined;
+  /** Fill color, as a provider's on the usage page; low limits keep their warning colors. */
+  readonly color?: string | undefined;
 }) {
   const gt = useGT();
   const rowProps = {
@@ -461,7 +469,10 @@ export function UsageRow({
                         ? "bg-muted-foreground/72"
                         : "bg-foreground/80",
                 )}
-                style={{ width: `max(${fill}%, 6px)` }}
+                style={{
+                  width: `max(${fill}%, 6px)`,
+                  ...(color !== undefined && tone === null ? { backgroundColor: color } : {}),
+                }}
               />
             ) : null}
             {tick !== null ? (

@@ -1,4 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { serverEnvironment } from "../../state/server";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
@@ -187,6 +189,16 @@ export function MiniQqView() {
       createdAt: new Date().toISOString(),
     });
     store.applyStickyState(draftId);
+    // The main window's last model is sticky; a saved Quick Question default overrides it.
+    const quickQuestionModel = appAtomRegistry.get(
+      serverEnvironment.settingsValueAtom(projectRef.environmentId),
+    )?.quickQuestionModelSelection;
+    if (quickQuestionModel) {
+      store.setModelSelection(draftId, quickQuestionModel, {
+        explicit: true,
+        replaceOptions: true,
+      });
+    }
 
     const text = startupInputRef.current?.value ?? "";
     if (text !== "") store.setPrompt(draftId, text);
