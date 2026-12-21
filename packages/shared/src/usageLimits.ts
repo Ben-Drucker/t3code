@@ -808,6 +808,43 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
+export function weeklyUsageSummary(
+  windows: readonly ServerProviderUsageWindow[],
+  driver?: ServerProvider["driver"],
+) {
+  const weekly = windows.filter((window) => window.kind === "weekly");
+  const accountWeek =
+    driver === "claudeAgent" ? weekly.find((window) => window.id === "seven_day") : undefined;
+  if (accountWeek) return [{ family: "", window: accountWeek }];
+
+  const byFamily = new Map<string, ServerProviderUsageWindow>();
+  for (const window of weekly) {
+    let family = "";
+    if (driver === "antigravity") {
+      switch (antigravityQuotaFamily(window.id)) {
+        case "argon":
+          family = "Gemini Argon";
+          break;
+        case "carbon":
+          family = "Gemini Carbon";
+          break;
+        case "gemini":
+          family = "Gemini";
+          break;
+        case "shared":
+          family = "Claude (agy)";
+          break;
+      }
+    } else if (driver === "pi") {
+      if (window.id.startsWith("glm-")) family = "GLM";
+      if (window.id.startsWith("kimi-")) family = "Kimi";
+    }
+    const current = byFamily.get(family);
+    if (!current || window.usedPercent > current.usedPercent) byFamily.set(family, window);
+  }
+  return Array.from(byFamily, ([family, window]) => ({ family, window }));
+}
+
 function resetMillis(window: ServerProviderUsageWindow): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);

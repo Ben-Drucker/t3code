@@ -26,6 +26,7 @@ import {
   paceRemainingPercent,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
+  weeklyUsageSummary,
 } from "./usageLimits.ts";
 import { collectLimitNotices } from "./usageLimitsCopy.ts";
 
@@ -39,6 +40,51 @@ const window = {
   windowDurationMins: 300,
   resetsAt: "2026-09-03T14:00:00.000Z",
 } as const;
+
+describe("weekly usage summary", () => {
+  const week = {
+    ...window,
+    id: "seven_day",
+    label: "Weekly",
+    kind: "weekly",
+    usedPercent: 30,
+  } as const;
+
+  it("uses the account-wide week even with tighter session and model-specific limits", () => {
+    expect(
+      weeklyUsageSummary(
+        [window, { ...week, id: "seven_day_fable", usedPercent: 80 }, week],
+        ProviderDriverKind.make("claudeAgent"),
+      ),
+    ).toEqual([{ family: "", window: week }]);
+    expect(weeklyUsageSummary([window])).toEqual([]);
+  });
+
+  it("keeps weekly quotas for GLM, Kimi, Gemini, and Antigravity's shared Claude pool separate", () => {
+    const glm = { ...week, id: "glm-weekly" };
+    const kimi = { ...week, id: "kimi-weekly" };
+    const gemini = { ...week, id: "gemini-weekly" };
+    const claude = { ...week, id: "3p-weekly" };
+    expect(
+      weeklyUsageSummary(
+        [{ ...window, id: "kimi-session" }, glm, kimi],
+        ProviderDriverKind.make("pi"),
+      ),
+    ).toEqual([
+      { family: "GLM", window: glm },
+      { family: "Kimi", window: kimi },
+    ]);
+    expect(
+      weeklyUsageSummary(
+        [claude, { ...window, id: "gemini-5h" }, gemini],
+        ProviderDriverKind.make("antigravity"),
+      ),
+    ).toEqual([
+      { family: "Claude (agy)", window: claude },
+      { family: "Gemini", window: gemini },
+    ]);
+  });
+});
 
 function provider(overrides: Partial<ServerProvider>): ServerProvider {
   return {

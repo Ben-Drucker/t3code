@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId, ServerProviderUsageWindow } from "@t3tools/contracts";
-import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLimits";
+import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  paceRemainingPercent,
+  remainingPercent,
+  weeklyUsageSummary,
+} from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
@@ -11,26 +15,6 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { usageProviderKind, useProviderColors } from "../usage/usageProviders";
 
-const tightest = (windows: ReadonlyArray<ServerProviderUsageWindow>) =>
-  windows.reduce((low, window) =>
-    remainingPercent(window) < remainingPercent(low) ? window : low,
-  );
-
-/** One row per model family when a provider reports several, as Pi does for GLM and Kimi. */
-function familyRows(name: string, windows: ReadonlyArray<ServerProviderUsageWindow>) {
-  const families = new Map<string, ServerProviderUsageWindow[]>();
-  for (const window of windows) {
-    const family = window.id.includes("-") ? window.id.split("-")[0]! : "";
-    families.set(family, [...(families.get(family) ?? []), window]);
-  }
-  if (families.size < 2 || families.has("")) return [{ label: name, window: tightest(windows) }];
-  return [...families].map(([family, members]) => ({
-    label: members[0]!.label.split(" ")[0] ?? family,
-    window: tightest(members),
-  }));
-}
-
-/** Every provider's tightest limit, stacked, with the pace mark, in its usage-screen color. */
 export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | null }) {
   const gt = useGT();
   const colors = useProviderColors();
@@ -41,13 +25,13 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
   const rows = providers.flatMap((provider) => {
     const limits = provider.usageLimits;
     if (!provider.enabled || !limits || limitsNotice(limits) !== null) return [];
-    if (limits.windows.length === 0) return [];
     const kind = usageProviderKind(provider.driver);
     const color =
       normalizeProviderAccentColor(provider.accentColor) ?? (kind ? colors[kind] : null);
-    return familyRows(provider.displayName ?? provider.driver, limits.windows).map((row) => ({
-      ...row,
-      key: `${provider.instanceId}:${row.label}`,
+    return weeklyUsageSummary(limits.windows, provider.driver).map(({ family, window }) => ({
+      key: `${provider.instanceId}:${family}`,
+      label: family || provider.displayName || provider.driver,
+      window,
       color,
     }));
   });

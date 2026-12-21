@@ -7,6 +7,7 @@ import {
   type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   type LimitPace,
   type LimitPoolWindow,
@@ -30,6 +31,7 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
+import { barColor } from "../usage/UsageLimits";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ContextWindowDetailsBody } from "./ContextWindowMeter";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -38,6 +40,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  resolveThreadWeeklyUsage,
 } from "./ThreadDetailsUsage.logic";
 
 const PACE_LABEL: Record<LimitPace, string> = {
@@ -67,20 +70,41 @@ function limitTone(left: number): UsageTone {
   return null;
 }
 
-/** The selected provider's limit windows. Each row reads as room left and opens the usage page. */
 export function ThreadDetailsUsage({
   environmentId,
   providerInstanceId,
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
+  showDetails,
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly showDetails: boolean;
+}) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
-  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
-  if (!resolved && quotas.length === 0) return null;
+  const resolved = showDetails
+    ? resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now)
+    : null;
+  const quotas = showDetails ? resolveThreadHttpQuotas(providerInstanceId, sources) : [];
+  const summary = providers.flatMap((provider) => {
+    const rows = resolveThreadWeeklyUsage(provider, providers, sources, now);
+    const name = provider.displayName ?? provider.driver;
+    const color = normalizeProviderAccentColor(provider.accentColor) ?? barColor(provider.driver);
+    return rows.map(({ key, label, window }) => (
+      <LimitRow
+        key={key}
+        window={window}
+        now={now}
+        label={label}
+        color={color}
+        accountLabel={label === name ? name : `${name} · ${label}`}
+      />
+    ));
+  });
+  const hasDetails = resolved !== null || quotas.length > 0;
+  if (summary.length === 0 && !hasDetails) return null;
 
   return (
     <ThreadDetailsSection
@@ -89,23 +113,30 @@ export function ThreadDetailsUsage({
       showHeading={false}
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        {resolved?.kind === "pool" ? (
-          resolved.windows.map((window) => <PoolRow key={window.id} window={window} now={now} />)
-        ) : resolved?.limits.needsUsageAccess && providerInstanceId !== null ? (
-          <UsageAccessRow
-            environmentId={environmentId}
-            instanceId={providerInstanceId}
-            providers={providers}
-          />
-        ) : (
-          resolved &&
-          (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
-            <InstanceRows limits={resolved.limits} now={now} />
-          )
-        )}
-        {quotas.map(({ key, accountLabel, window }) => (
-          <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
-        ))}
+        {summary}
+        {hasDetails ? (
+          <div className={cn("col-span-3 grid grid-cols-subgrid", summary.length > 0 && "mt-2")}>
+            {resolved?.kind === "pool" ? (
+              resolved.windows.map((window) => (
+                <PoolRow key={window.id} window={window} now={now} />
+              ))
+            ) : resolved?.limits.needsUsageAccess && providerInstanceId !== null ? (
+              <UsageAccessRow
+                environmentId={environmentId}
+                instanceId={providerInstanceId}
+                providers={providers}
+              />
+            ) : (
+              resolved &&
+              (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
+                <InstanceRows limits={resolved.limits} now={now} />
+              )
+            )}
+            {quotas.map(({ key, accountLabel, window }) => (
+              <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
+            ))}
+          </div>
+        ) : null}
       </div>
     </ThreadDetailsSection>
   );
@@ -280,11 +311,11 @@ export function ThreadDetailsContext({
   );
 }
 
-export function LimitRow({
+function LimitRow({
   window,
   now,
   accountLabel,
-  label = window.label,
+  label,
   color,
 }: {
   readonly window: ServerProviderUsageWindow;
@@ -302,7 +333,7 @@ export function LimitRow({
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   return (
     <UsageRow
-      label={label}
+      label={label ?? window.label}
       color={color}
       fill={left}
       tone={limitTone(left)}

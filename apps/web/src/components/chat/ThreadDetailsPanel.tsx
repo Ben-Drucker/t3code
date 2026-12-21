@@ -34,7 +34,6 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
-import { ThreadDetailsAllUsage } from "./ThreadDetailsAllUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -323,15 +322,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
             ) : null,
           usage: (
-            <>
-              <ThreadDetailsAllUsage
-                providers={props.usage.providers}
-                sources={props.usage.sources}
-              />
-              {visible.usage ? (
-                <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
-              ) : null}
-            </>
+            <ThreadDetailsUsage
+              {...props.usage}
+              environmentId={props.environmentId}
+              showDetails={visible.usage}
+            />
           ),
           context:
             visible.context && props.usage.contextWindow ? (

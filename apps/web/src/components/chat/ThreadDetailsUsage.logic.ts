@@ -3,6 +3,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -13,6 +14,7 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  weeklyUsageSummary,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -64,6 +66,39 @@ export function resolveThreadHttpQuotas(
         )
       : [],
   );
+}
+
+export function resolveThreadWeeklyUsage(
+  provider: ServerProvider,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  now: number,
+) {
+  if (!provider.enabled) return [];
+  const name = provider.displayName ?? provider.driver;
+  const resolved = resolveThreadDetailsLimits(provider.instanceId, null, providers, sources, now);
+  const own =
+    resolved?.kind === "instance" && limitsNotice(resolved.limits) === null
+      ? weeklyUsageSummary(resolved.limits.windows, provider.driver).map(({ family, window }) => ({
+          key: JSON.stringify([provider.instanceId, family]),
+          label: family || name,
+          window,
+        }))
+      : [];
+  const byAccount = new Map<string, ServerProviderUsageWindow[]>();
+  for (const quota of resolveThreadHttpQuotas(provider.instanceId, sources)) {
+    const windows = byAccount.get(quota.accountLabel);
+    if (windows) windows.push(quota.window);
+    else byAccount.set(quota.accountLabel, [quota.window]);
+  }
+  const accounts = Array.from(byAccount, ([label, windows]) =>
+    weeklyUsageSummary(windows).map(({ window }) => ({
+      key: JSON.stringify([provider.instanceId, "http", label]),
+      label,
+      window,
+    })),
+  ).flat();
+  return [...own, ...accounts];
 }
 
 export function nextPoolReset(window: LimitPoolWindow, now: number) {
