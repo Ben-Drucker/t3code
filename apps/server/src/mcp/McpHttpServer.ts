@@ -387,6 +387,11 @@ const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
 // Unanswered by then, the request goes on with forge tools listed, as when the lookup fails.
 const FORGE_LOOKUP_WAIT = Duration.seconds(1);
 
+// Antigravity freezes its toolbox per turn and Codex does not reload it on list_changed, so the
+// tools their pickers defer run through tool_call.
+const proxiesDeferredTools = (driver: string | undefined) =>
+  driver === AntigravityToolChoices.ANTIGRAVITY_DRIVER || driver === "codex";
+
 const makeMcpAuthMiddleware = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
@@ -517,12 +522,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
           );
     const exposureHeader = request.headers[MCP_TOOL_EXPOSURE_HEADER];
     const chosenToolDriver = AntigravityToolChoices.driverFromExposureHeader(exposureHeader);
-    // Antigravity freezes its toolbox per turn, so the tools its picker defers run through tool_call.
     const toolExposure =
       parseMcpToolExposureMode(exposureHeader) ??
-      (chosenToolDriver === AntigravityToolChoices.ANTIGRAVITY_DRIVER
-        ? "deferred-proxy"
-        : undefined);
+      (proxiesDeferredTools(chosenToolDriver) ? "deferred-proxy" : undefined);
     return {
       ...limited,
       linkedEnvironments,
@@ -1980,7 +1982,6 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
       }),
   });
 });
-
 /**
  * A provider session sending `MCP_TOOL_EXPOSURE_HEADER` (`deferred` or `deferred-proxy`)
  * lists only its core set (plus any tools dynamically loaded in `deferred` mode).
@@ -2008,8 +2009,7 @@ const layerDeferredListing = McpServer.visibility(
               Effect.orElseSucceed(() => ({})),
             )
           : undefined;
-      // Antigravity freezes its toolbox per turn, so its deferred picks run through tool_call.
-      const proxied = chosenDriver === AntigravityToolChoices.ANTIGRAVITY_DRIVER;
+      const proxied = proxiesDeferredTools(chosenDriver);
       const listed = (name: string): boolean => {
         if (providerSessionId === undefined || (mode === undefined && choices === undefined)) {
           return name !== McpToolExposure.TOOL_SEARCH && name !== McpToolExposure.TOOL_CALL;
