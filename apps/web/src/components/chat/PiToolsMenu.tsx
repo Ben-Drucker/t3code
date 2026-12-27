@@ -34,9 +34,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "~/state/server";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AgentToolSourceIcon } from "./AgentConfigChip";
-import { ComposerControl } from "./ComposerControl";
 import {
   buildPiToolTree,
   builtinToolSource,
@@ -60,26 +58,21 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
   const label = gt("Tools: on, deferred, or off");
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <ComposerControl
-                  size="xs"
-                  aria-label={label}
-                  data-testid="composer-pi-tools-button"
-                  className="px-1.5"
-                />
-              }
-            />
-          }
-        >
-          <WrenchIcon aria-hidden="true" className="size-3.5" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{label}</TooltipPopup>
-      </Tooltip>
-      <PopoverPopup side="top" align="end" width="lg" padding="none">
+      <PopoverTrigger
+        render={
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={label}
+            title={label}
+            data-testid="composer-pi-tools-button"
+          />
+        }
+      >
+        <WrenchIcon aria-hidden="true" className="size-3.5" />
+        {gt("Tools", { $context: "button, opens the thread's tool choices" })}
+      </PopoverTrigger>
+      <PopoverPopup side="top" align="start" width="lg" padding="none">
         {open ? (
           <PiToolsPanel
             environmentId={props.environmentId}
@@ -123,6 +116,9 @@ function PiToolsPanel(props: {
     query.refresh();
   };
 
+  if (!query.data && query.isPending) {
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt("Loading tools…")}</p>;
+  }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
     return (
       <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
@@ -225,6 +221,9 @@ function AgentConfigToolsPanel(props: {
     }),
   );
   const tools = query.data?.tools ?? [];
+  if (!query.data && query.isPending) {
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt("Loading tools…")}</p>;
+  }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
     return (
       <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
@@ -304,7 +303,7 @@ function ToolChoicesTree(props: {
       aria-hidden={props.locked}
       inert={props.locked}
     >
-      <div className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-xs">
         {props.header}
         <ToolStateToggle
           labeled
@@ -447,7 +446,7 @@ function ToolsetMenu(props: {
   if (naming) {
     return (
       <form
-        className="flex items-center gap-1"
+        className="flex basis-full flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -456,7 +455,7 @@ function ToolsetMenu(props: {
         <Input
           size="sm"
           autoFocus
-          className="h-6 w-36"
+          className="h-6 min-w-36 flex-1"
           placeholder={gt("Toolset name")}
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -464,7 +463,7 @@ function ToolsetMenu(props: {
             if (event.key === "Escape") setNaming(false);
           }}
         />
-        <label className="flex items-center gap-1 text-2xs text-muted-foreground">
+        <label className="flex items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
           <input
             type="checkbox"
             checked={asDefault}
@@ -472,7 +471,7 @@ function ToolsetMenu(props: {
           />
           {gt("Default")}
         </label>
-        <label className="flex items-center gap-1 text-2xs text-muted-foreground">
+        <label className="flex items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
           <input
             type="checkbox"
             checked={asQuickQuestionDefault}

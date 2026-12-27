@@ -3192,6 +3192,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
+        piToolsTarget={
+          TOOL_PICKER_DRIVERS.has(selectedProvider) && activeThreadId !== null
+            ? { environmentId, threadId: activeThreadId, driver: selectedProvider }
+            : null
+        }
       />
     </RuntimeModeLimitsTargetContext>
   );
@@ -4810,11 +4815,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         compactionCount={compactionCount}
                         contextBreakdown={contextBreakdown}
                         reserveContextWindowMeter={reserveContextWindowMeter}
-                        piToolsTarget={
-                          TOOL_PICKER_DRIVERS.has(selectedProvider) && activeThreadId !== null
-                            ? { environmentId, threadId: activeThreadId, driver: selectedProvider }
-                            : null
-                        }
                         activeThreadModelDisplayName={activeThreadModelDisplayName}
                         pendingAction={pendingPrimaryAction}
                         isRunning={

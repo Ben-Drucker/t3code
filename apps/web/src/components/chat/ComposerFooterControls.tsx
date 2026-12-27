@@ -1,11 +1,8 @@
 import type {
-  EnvironmentId,
   ModelSelection,
-  ProviderDriverKind,
   ProviderInstanceId,
   ProviderOptionSelection,
   RuntimeMode,
-  ThreadId,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
@@ -20,7 +17,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import { PiToolsMenu } from "./PiToolsMenu";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { resolveRuntimeModeOption, runtimeModeConfig } from "./runtimeModeConfig";
@@ -221,11 +217,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   contextBreakdown: ContextBreakdown | null;
   reserveContextWindowMeter: boolean;
   /** Set for a thread whose harness takes per-thread tool choices. */
-  piToolsTarget: {
-    environmentId: EnvironmentId;
-    threadId: ThreadId;
-    driver: ProviderDriverKind;
-  } | null;
   activeThreadModelDisplayName: string | null;
   compactDisabled: boolean;
   compactDisabledReason?: string | null | undefined;
@@ -301,13 +292,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         />
       ) : props.reserveContextWindowMeter ? (
         <ContextWindowMeterPlaceholder />
-      ) : null}
-      {props.piToolsTarget ? (
-        <PiToolsMenu
-          environmentId={props.piToolsTarget.environmentId}
-          threadId={props.piToolsTarget.threadId}
-          driver={props.piToolsTarget.driver}
-        />
       ) : null}
       <ComposerPrimaryActions
         compact={props.compact}

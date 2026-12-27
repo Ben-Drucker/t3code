@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -29,6 +30,7 @@ import {
   ComposerPickerFooter,
   describeComposerEffort,
 } from "./ComposerModelEffort";
+import { PiToolsMenu } from "./PiToolsMenu";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
@@ -87,6 +89,7 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  piToolsTarget: ComponentProps<typeof PiToolsMenu> | null;
 }) {
   const {
     environmentId,
@@ -232,6 +235,7 @@ export function ComposerControlsBar(props: {
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
+          tools={props.piToolsTarget ? <PiToolsMenu {...props.piToolsTarget} /> : null}
         />
       }
       terminalOpen={terminalOpen}
