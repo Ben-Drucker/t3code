@@ -1217,18 +1217,20 @@ function UserMessageIntentMarker({
   );
   const deliverNow =
     unread && threadId !== undefined && !stopping ? (
-      <InlineButton
+      <Button
+        variant="outline"
+        size="xs"
         onClick={() =>
           void interruptTurn({
             environmentId: ctx.activeThreadEnvironmentId,
             input: { threadId, deliverSteers: true },
           })
         }
-        tone="muted"
         title={gt("Stop the current response so the agent reads this steer now")}
       >
+        <Redo2Icon aria-hidden="true" />
         <T>Deliver now</T>
-      </InlineButton>
+      </Button>
     ) : null;
   return (
     <div className="flex items-center justify-end gap-2">

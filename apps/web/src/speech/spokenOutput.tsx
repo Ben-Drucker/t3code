@@ -29,7 +29,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export async function refreshSpokenOutputStatus(prepared: PreparedConnection) {
+async function refreshSpokenOutputStatus(prepared: PreparedConnection) {
   const status = await runEnvironmentSpeech(getEnvironmentSpokenOutputStatus(prepared)).catch(
     () => null,
   );

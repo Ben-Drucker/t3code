@@ -205,7 +205,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     activeEntry?.models.find((candidate) => candidate.slug === props.model) ?? null;
   const PiFamilyIcon =
     activeEntry?.driverKind === "pi" && props.selectedModels === undefined
-      ? piModelFamily(activeModelEntry?.subProvider)
+      ? piModelFamily(activeModelEntry?.subProvider, props.model)
       : null;
   const piFamilyIconProps = PiFamilyIcon
     ? {

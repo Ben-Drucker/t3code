@@ -1,5 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { CheckCircle2Icon, CircleIcon, ListTodoIcon, LoaderCircleIcon } from "lucide-react";
+import { T, useGT, Var } from "gt-react";
 import { memo } from "react";
 
 import { cn } from "~/lib/utils";
@@ -14,6 +15,7 @@ const STATUS_LABEL = {
 
 /** Fork: the agent's todo list for this thread, and nothing else. */
 export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: ScopedThreadRef }) {
+  const gt = useGT();
   const projection = useQuietThreadProjection(props.threadRef);
   const model = deriveTasksPanelModel(
     projection?.projection.plans ?? [],
@@ -27,9 +29,11 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
         data-testid="tasks-panel-empty"
       >
         <ListTodoIcon className="size-6 opacity-60" />
-        <p>No tasks yet.</p>
+        <p>
+          <T>No tasks yet.</T>
+        </p>
         <p className="text-xs opacity-80">
-          When the agent writes a todo list, its steps show up here.
+          <T>When the agent writes a todo list, its steps show up here.</T>
         </p>
       </div>
     );
@@ -41,9 +45,13 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
     <div className="flex h-full min-h-0 flex-col" data-testid="tasks-panel">
       <div className="shrink-0 border-b px-3 py-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-foreground">Tasks</span>
+          <span className="font-medium text-foreground">
+            <T>Tasks</T>
+          </span>
           <span className="text-muted-foreground" data-testid="tasks-panel-progress">
-            {model.completed}/{model.total} done
+            <T>
+              <Var>{model.completed}</Var>/<Var>{model.total}</Var> done
+            </T>
           </span>
         </div>
         <div
@@ -52,7 +60,7 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
           aria-valuemin={0}
           aria-valuemax={model.total}
           aria-valuenow={model.completed}
-          aria-label="Tasks completed"
+          aria-label={gt("Tasks completed")}
         >
           <div
             className="h-full rounded-full bg-primary transition-[width]"
@@ -64,7 +72,7 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
         ) : null}
       </div>
       <ol className="min-h-0 flex-1 overflow-y-auto p-2">
-        {model.steps.map((step) => {
+        {model.steps.map((step, index) => {
           const duration = formatStepDuration(step.durationMs);
           return (
             <li
@@ -89,7 +97,7 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
                   step.status === "running" && "font-medium text-foreground",
                 )}
               >
-                {step.text}
+                {index + 1}. {step.text}
               </span>
               {duration ? (
                 <span className="mt-0.5 shrink-0 text-muted-foreground text-xs tabular-nums">

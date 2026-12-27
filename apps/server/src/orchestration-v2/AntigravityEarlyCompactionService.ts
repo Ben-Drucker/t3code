@@ -1,7 +1,14 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  ProviderDriverKind,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -16,9 +23,12 @@ import {
   EARLY_COMPACTION_STEER_TEXT,
   earlyCompactionMessageId,
   earlyCompactionMessageIds,
+  isCompletedEarlyCompactionLoad,
   pendingEarlyCompaction,
   type EarlyCompactionStep,
 } from "./AntigravityEarlyCompaction.ts";
+import * as EventSink from "./EventSink.ts";
+import * as IdAllocator from "./IdAllocator.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -53,6 +63,8 @@ export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
+  const eventSink = yield* EventSink.EventSinkV2;
+  const ids = yield* IdAllocator.IdAllocatorV2;
   const steeredRunIds = new Set<RunId>();
 
   const loadRecords = Effect.fn("AntigravityEarlyCompactionService.loadRecords")(function* (
@@ -109,10 +121,49 @@ export const make = Effect.gen(function* () {
     });
   };
 
+  /** Antigravity reports no compaction of its own, so this is what the meters count. */
+  const recordCompaction = Effect.fn("AntigravityEarlyCompactionService.recordCompaction")(
+    function* (threadId: ThreadId, runId: RunId) {
+      const now = yield* DateTime.now;
+      yield* eventSink.write({
+        events: [
+          {
+            id: yield* ids.allocate.event({ threadId }),
+            type: "turn-item.updated",
+            threadId,
+            runId,
+            occurredAt: now,
+            payload: {
+              id: ids.derive.runSignalTurnItem({ runId, signal: "agy-early-compaction" }),
+              threadId,
+              runId,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              // EventSink allocates the real position.
+              ordinal: 0,
+              status: "completed",
+              title: null,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "compaction",
+              driver: ProviderDriverKind.make("antigravity"),
+            },
+          },
+        ],
+      });
+    },
+  );
+
   const advance = Effect.fn("AntigravityEarlyCompactionService.advance")(
     function* (threadId: ThreadId, completedRunId: RunId) {
       steeredRunIds.delete(completedRunId);
       const records = yield* loadRecords(threadId);
+      if (isCompletedEarlyCompactionLoad(records, completedRunId))
+        yield* recordCompaction(threadId, completedRunId);
       const pending = pendingEarlyCompaction(records);
       let fresh = false;
       if (pending !== null) {

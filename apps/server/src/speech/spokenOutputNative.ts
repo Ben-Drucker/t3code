@@ -2,7 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSea from "node:sea";
 
-export const SPOKEN_OUTPUT_VOICE = "am_puck";
+const SPOKEN_OUTPUT_VOICE = "am_puck";
 /** The folder name the engine looks up under the model root. */
 export const SPOKEN_OUTPUT_MODEL_FOLDER = "kokoro";
 

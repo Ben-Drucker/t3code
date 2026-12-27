@@ -1232,6 +1232,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
+      "assistant-first-entry",
       "assistant-final-entry",
     ]);
 
@@ -2610,24 +2611,37 @@ describe("deriveMessagesTimelineRows", () => {
         row.kind === "message" ? `${row.message.role}:${row.message.id}` : row.kind,
       );
 
-    expect(rows([message("new-prompt", "user", 20, "run-1")]).slice(0, 4)).toEqual([
+    expect(rows([message("new-prompt", "user", 20, "run-1")]).slice(0, 5)).toEqual([
       "user:imported-prompt",
       "turn-fold",
+      "assistant:imported-update",
       "assistant:imported-answer",
       "user:new-prompt",
     ]);
     const withoutPrompt = rows([]);
     expect(withoutPrompt).toContain("turn-fold");
-    expect(withoutPrompt).not.toContain("assistant:imported-update");
+    expect(withoutPrompt).toContain("assistant:imported-update");
 
     const timelineEntries = [
       message("imported-prompt", "user", 0),
       message("imported-update", "assistant", 4),
+      {
+        id: "imported-command",
+        kind: "work" as const,
+        createdAt: at(5),
+        entry: {
+          id: "imported-command",
+          createdAt: at(5),
+          runId: null,
+          label: "Ran git",
+          tone: "tool" as const,
+        },
+      },
       message("imported-answer", "assistant", 8),
     ];
     const foldInput = { timelineEntries, latestRun: null, isWorking: false };
     const foldRunIds = timelineTurnFoldRunIdsByEntryId(foldInput);
-    const foldRunId = foldRunIds.get("imported-update") ?? null;
+    const foldRunId = foldRunIds.get("imported-command") ?? null;
     expect(foldRunId).not.toBeNull();
     const foldRow = deriveMessagesTimelineRows({
       ...foldInput,
@@ -3134,6 +3148,7 @@ describe("v2 run and attempt history", () => {
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
+      "assistant-thought-entry",
       "thread-created-entry",
       "assistant-final-entry",
     ]);
@@ -3435,6 +3450,7 @@ describe("v2 run and attempt history", () => {
     expect(collapsedRows.map((row) => row.id)).toEqual([
       "context-handoff-entry",
       "initial-user-entry",
+      "superseded-assistant-entry",
       `attempt-fold:${supersededAttemptId}`,
       "superseded-thread-created-entry",
       "steer-user-entry",
@@ -3455,8 +3471,8 @@ describe("v2 run and attempt history", () => {
     expect(expandedRows.map((row) => row.id)).toEqual([
       "context-handoff-entry",
       "initial-user-entry",
-      `attempt-fold:${supersededAttemptId}`,
       "superseded-assistant-entry",
+      `attempt-fold:${supersededAttemptId}`,
       "superseded-work-entry",
       "superseded-thread-created-entry",
       "steer-user-entry",
@@ -3632,19 +3648,20 @@ describe("v2 run and attempt history", () => {
       [undefined, 4, true],
       [undefined, 11, false],
     ] as const)(
-      "retains phase %s ending at %s only when it is a final reply: %s",
+      "hides a %s reply ending at %s only in zen mode (retained there: %s)",
       (phase, completedSecond, retained) => {
         for (const runStatus of ["running", "completed"] as const) {
           for (const visibility of ["showAll", "zen"] as const) {
+            const all = visibility === "showAll";
             const rows = rowsFor(completedSecond, runStatus, visibility, phase);
-            expect(rows.some((row) => row.id === "old-reply-entry")).toBe(retained);
+            expect(rows.some((row) => row.id === "old-reply-entry")).toBe(all || retained);
             if (phase !== undefined && runStatus === "completed") {
               const nativeRows = rowsFor(completedSecond, runStatus, visibility, phase, true);
-              expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(retained);
-              expect(nativeRows.some((row) => row.id === "status-entry")).toBe(false);
+              expect(nativeRows.some((row) => row.id === "old-reply-entry")).toBe(all || retained);
+              expect(nativeRows.some((row) => row.id === "status-entry")).toBe(all);
             }
             if (runStatus === "completed") {
-              expect(rows.some((row) => row.id === "status-entry")).toBe(false);
+              expect(rows.some((row) => row.id === "status-entry")).toBe(all);
             }
           }
         }
@@ -4578,6 +4595,18 @@ describe("linked timeline resources", () => {
           updatedAt: "2026-09-08T10:00:00Z",
         },
       },
+      {
+        kind: "work" as const,
+        id: "tool",
+        createdAt: "2026-09-08T10:00:01Z",
+        entry: {
+          id: "tool",
+          createdAt: "2026-09-08T10:00:01Z",
+          runId,
+          label: "Read",
+          tone: "tool" as const,
+        },
+      },
       event("created", "thread_created"),
       {
         kind: "message" as const,
@@ -4597,6 +4626,7 @@ describe("linked timeline resources", () => {
     const collapsed = deriveMessagesTimelineRows({ ...common, timelineEntries });
     expect(collapsed.map((row) => row.id)).toEqual([
       "turn-fold:resource-run",
+      "intro",
       "final",
       "summary:created",
       "assistant-meta:final",
@@ -4612,6 +4642,7 @@ describe("linked timeline resources", () => {
     expect(expanded.map((row) => row.id)).toEqual([
       "turn-fold:resource-run",
       "intro",
+      "tool",
       "created",
       "final",
       "summary:created",
@@ -4639,6 +4670,18 @@ describe("linked timeline resources", () => {
       message("intro", "assistant", 0),
       message("steer", "user", 1),
       event("created", "thread_created"),
+      {
+        kind: "work" as const,
+        id: "tool",
+        createdAt: "2026-09-08T10:00:02Z",
+        entry: {
+          id: "tool",
+          createdAt: "2026-09-08T10:00:02Z",
+          runId,
+          label: "Read",
+          tone: "tool" as const,
+        },
+      },
       message("after-steer", "assistant", 3),
       message("final", "assistant", 4),
     ];
@@ -4652,9 +4695,11 @@ describe("linked timeline resources", () => {
     expect(rowIds([runId])).not.toContain("created");
     expect(rowIds([segmentKey])).toEqual([
       `turn-fold:${runId}`,
+      "intro",
       "steer",
       `turn-fold:${segmentKey}`,
       "created",
+      "tool",
       "after-steer",
       "final",
       "summary:created",
@@ -5448,6 +5493,7 @@ describe("subagent continued by a later turn", () => {
       "answer-1",
       "prompt-2",
       `turn-fold:${run2}`,
+      "answer-2",
       "closing-2",
     ]);
   });

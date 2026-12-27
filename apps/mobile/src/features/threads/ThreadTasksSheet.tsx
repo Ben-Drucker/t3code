@@ -1,4 +1,5 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useGT } from "gt-react-native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { deriveTasksPanelModel, formatStepDuration } from "@t3tools/shared/tasksPanel";
 import { ScrollView, View } from "react-native";
@@ -21,6 +22,7 @@ export function ThreadTasksSheet({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }>) {
+  const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const structure = useQuietThreadStructure(route.params);
@@ -30,7 +32,7 @@ export function ThreadTasksSheet({
   );
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title="Tasks" onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt("Tasks")} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           className="flex-1"
@@ -39,15 +41,18 @@ export function ThreadTasksSheet({
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
           {!model || model.total === 0 ? (
-            <Text className="text-sm text-foreground-muted">No tasks yet.</Text>
+            <Text className="text-sm text-foreground-muted">{gt("No tasks yet.")}</Text>
           ) : (
             <>
               <Text className="text-sm text-foreground">
-                {model.completed}/{model.total} done
+                {gt("{completed}/{total} done", {
+                  completed: model.completed,
+                  total: model.total,
+                })}
               </Text>
               <View
                 accessibilityRole="progressbar"
-                accessibilityLabel="Tasks completed"
+                accessibilityLabel={gt("Tasks completed")}
                 accessibilityValue={{ min: 0, max: model.total, now: model.completed }}
                 className="h-1 overflow-hidden rounded-full bg-subtle-strong"
               >
@@ -59,7 +64,7 @@ export function ThreadTasksSheet({
               {model.explanation ? (
                 <Text className="text-sm text-foreground-muted">{model.explanation}</Text>
               ) : null}
-              {model.steps.map((step) => (
+              {model.steps.map((step, index) => (
                 <View key={step.id} className="gap-1 border-b border-border pb-4">
                   <Text
                     className={
@@ -68,7 +73,7 @@ export function ThreadTasksSheet({
                         : "text-sm text-foreground"
                     }
                   >
-                    {step.text}
+                    {index + 1}. {step.text}
                   </Text>
                   <View className="flex-row justify-between gap-4">
                     <Text className="text-xs text-foreground-muted">

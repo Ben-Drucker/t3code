@@ -40,16 +40,18 @@ const isoFrom = (value: unknown): string | undefined => {
   return millis === undefined || !Number.isFinite(millis) ? undefined : isoFromMillis(millis);
 };
 
-/** `usages.limit_5h` and `usages.limit_7d` of Kimi Code's `/usages`, each `{ used_ratio, reset_time }`. */
+/**
+ * `usages.limit_5h` and `usages.limit_7d` of Kimi Code's `/usages`, each `{ used_ratio, reset_time }`.
+ * Plans that omit `limit_7d` report the week as the top-level `usage` `{ limit, remaining, resetTime }`.
+ */
 export function parseKimiCodeUsage(payload: unknown): ReadonlyArray<ServerProviderUsageWindow> {
   const usages = asRecord(asRecord(payload)?.usages);
-  if (usages === undefined) return [];
   const windows: Array<ServerProviderUsageWindow> = [];
   for (const [key, id, kind, label, mins] of [
     ["limit_5h", "kimi-session", "session", "Kimi 5-hour", 5 * HOUR_MINS],
     ["limit_7d", "kimi-weekly", "weekly", "Kimi weekly", WEEK_MINS],
   ] as const) {
-    const limit = asRecord(usages[key]);
+    const limit = asRecord(usages?.[key]);
     const ratio = asNumber(limit?.used_ratio);
     if (limit === undefined || ratio === undefined) continue;
     const resetsAt = isoFrom(limit.reset_time);
@@ -61,6 +63,23 @@ export function parseKimiCodeUsage(payload: unknown): ReadonlyArray<ServerProvid
       ...(resetsAt === undefined ? {} : { resetsAt }),
       windowDurationMins: mins,
     });
+  }
+  if (!windows.some((window) => window.id === "kimi-weekly")) {
+    const week = asRecord(asRecord(payload)?.usage);
+    // The counts arrive as strings.
+    const limit = Number(week?.limit);
+    const remaining = Number(week?.remaining);
+    if (limit > 0 && Number.isFinite(remaining)) {
+      const resetsAt = isoFrom(week?.resetTime);
+      windows.push({
+        id: "kimi-weekly",
+        kind: "weekly",
+        label: "Kimi weekly",
+        usedPercent: clampPercent((1 - remaining / limit) * 100),
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+        windowDurationMins: WEEK_MINS,
+      });
+    }
   }
   return windows;
 }

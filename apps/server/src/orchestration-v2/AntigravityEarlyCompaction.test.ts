@@ -5,6 +5,7 @@ import {
   antigravityEarlyCompactionSteerTarget,
   antigravityEarlyCompactionStep,
   earlyCompactionMessageId,
+  isCompletedEarlyCompactionLoad,
   pendingEarlyCompaction,
   type AntigravityEarlyCompactionRecords,
 } from "./AntigravityEarlyCompaction.ts";
@@ -156,5 +157,20 @@ describe("antigravityEarlyCompactionSteerTarget", () => {
         records({ ...over, status: "running", sent: [["steer", 5]] }),
       ),
     ).toBe(null);
+  });
+});
+
+describe("isCompletedEarlyCompactionLoad", () => {
+  it("counts only a finished load run", () => {
+    const base = records({ ...over, sent: [["load", 9]] });
+    const load = base.messages.at(-1)!.id;
+    const answering = (status: string) =>
+      ({
+        ...base,
+        runs: [{ ...base.runs[0]!, status, userMessageId: load }],
+      }) as unknown as AntigravityEarlyCompactionRecords;
+    expect(isCompletedEarlyCompactionLoad(answering("completed"), "r1")).toBe(true);
+    expect(isCompletedEarlyCompactionLoad(answering("failed"), "r1")).toBe(false);
+    expect(isCompletedEarlyCompactionLoad(base, "r1")).toBe(false);
   });
 });

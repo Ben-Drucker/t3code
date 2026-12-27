@@ -1352,6 +1352,12 @@ function deriveThreadFeedRunFolds(
         .filter(
           (entry) =>
             entry.id !== terminalAssistantId &&
+            // Text the model wrote to the user never folds away.
+            !(
+              entry.type === "message" &&
+              entry.message.role === "assistant" &&
+              entry.message.text.trim() !== ""
+            ) &&
             !(entry.type === "message" && retainedAnswerIds.has(entry.message.id)) &&
             entry.id !== visibleCompactionId &&
             !staysOutOfFold(entry),

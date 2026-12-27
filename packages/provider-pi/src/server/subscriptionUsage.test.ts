@@ -33,6 +33,17 @@ describe("Pi subscription usage", () => {
     expect(windows[1]?.resetsAt).toBe("2026-12-01T18:38:33.000Z");
   });
 
+  it("takes the week from the top-level usage when Kimi omits limit_7d", () => {
+    const windows = parseKimiCodeUsage({
+      usage: { limit: "100", remaining: "54", resetTime: "2026-12-01T18:38:33Z" },
+      usages: { limit_5h: { used_ratio: 0.1, reset_time: "2026-11-28T13:38:33Z" } },
+    });
+    expect(windows.map((window) => [window.id, window.usedPercent])).toEqual([
+      ["kimi-session", 10],
+      ["kimi-weekly", 46],
+    ]);
+  });
+
   it("reads Z.ai's token windows and monthly tool allowance", () => {
     const windows = parseZaiCodingUsage({
       code: 200,

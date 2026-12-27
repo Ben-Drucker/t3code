@@ -468,7 +468,9 @@ export const layerProduction = Layer.mergeAll(
       ),
     ),
   ),
-  StopWhen.layer.pipe(Layer.provide(layerThreadManagementProvided)),
+  StopWhen.layer.pipe(
+    Layer.provide(Layer.mergeAll(layerThreadManagementProvided, layerEventSink, IdAllocator.layer)),
+  ),
   layerProviderContinuationWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,

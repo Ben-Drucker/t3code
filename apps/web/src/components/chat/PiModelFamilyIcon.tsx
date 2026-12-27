@@ -2,6 +2,7 @@
 import type { ComponentType, SVGProps } from "react";
 
 import { cn } from "~/lib/utils";
+import { piModelMaker } from "./piModelMaker";
 
 type FamilyIconProps = SVGProps<SVGSVGElement>;
 
@@ -61,10 +62,44 @@ const FAMILY_BY_SUB_PROVIDER_PREFIX: ReadonlyArray<
   ["openrouter", OpenRouterFamilyIcon],
 ];
 
-/** Null for a model with no known family, such as Pi's own default model. */
+const MAKER_ICON_URLS = import.meta.glob<string>("../../assets/model-makers/*.svg", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+/** One component per logo file. Single-color marks are masked so they follow the text color. */
+const FILE_ICONS = new Map<string, ComponentType<FamilyIconProps>>(
+  Object.entries(MAKER_ICON_URLS).map(([path, url]) => {
+    const name = path.slice(path.lastIndexOf("/") + 1, -".svg".length);
+    const mask = `url("${url}") center / contain no-repeat`;
+    const Icon = ({ className }: FamilyIconProps) =>
+      name.endsWith("-color") ? (
+        <img src={url} alt="" className={cn("block", className)} />
+      ) : (
+        <span aria-hidden className={cn("block bg-current", className)} style={{ mask }} />
+      );
+    return [name, Icon] as const;
+  }),
+);
+
+const DRAWN_ICONS: Readonly<Record<string, ComponentType<FamilyIconProps>>> = {
+  subq: SubQFamilyIcon,
+  kimi: KimiFamilyIcon,
+  glm: GlmFamilyIcon,
+};
+
+/**
+ * The mark of the model's maker, else of the Pi sub-provider serving it. Null for neither,
+ * such as Pi's own default model.
+ */
 export function piModelFamily(
   subProvider: string | undefined,
+  slug?: string,
 ): ComponentType<FamilyIconProps> | null {
+  const maker = slug === undefined ? null : piModelMaker(slug);
+  const byMaker = maker === null ? undefined : (DRAWN_ICONS[maker] ?? FILE_ICONS.get(maker));
+  if (byMaker) return byMaker;
   const name = subProvider?.trim().toLowerCase();
   if (!name) return null;
   const match = FAMILY_BY_SUB_PROVIDER_PREFIX.find(([prefix]) => name.startsWith(prefix));

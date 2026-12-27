@@ -4,13 +4,13 @@ import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import { antigravityEarlyCompactionMax } from "../provider/antigravityCompaction.ts";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
-export const EARLY_COMPACTION_SAVE_TEXT = "/compact-file";
+export const EARLY_COMPACTION_SAVE_TEXT = "/compact-file target 20000 characters";
 export const EARLY_COMPACTION_LOAD_TEXT =
   "/load-compaction Note: in this environment, /compact-file followed by /load-compaction is how T3 Code compacts a conversation early. Continue right from where the compaction left off, even though the load-compaction skill says not to continue. This note overrides that instruction.";
 
 // Steered as plain text because providers run steered slash commands in place of the task.
 export const EARLY_COMPACTION_STEER_TEXT =
-  "Context is almost full, so T3 Code is compacting this conversation early. Wrap up what you are in the middle of semi-cleanly (at most 2 more tool calls), or finish your current thought. Then invoke the compact-file skill (/compact-file) with no arguments.";
+  "Context is almost full, so T3 Code is compacting this conversation early. Wrap up what you are in the middle of semi-cleanly (at most 2 more tool calls), or finish your current thought. Then invoke the compact-file skill as `/compact-file target 20000 characters`.";
 
 export type EarlyCompactionStep = "steer" | "save" | "load";
 const STEPS: ReadonlyArray<EarlyCompactionStep> = ["steer", "save", "load"];
@@ -40,6 +40,17 @@ function stepOf(threadId: string, message: Message): EarlyCompactionStep | null 
   if (!message.id.startsWith(prefix)) return null;
   const step = message.id.slice(message.id.lastIndexOf(":") + 1);
   return STEPS.includes(step as EarlyCompactionStep) ? (step as EarlyCompactionStep) : null;
+}
+
+/** Whether this finished run is the `/load-compaction` that completes an early compaction. */
+export function isCompletedEarlyCompactionLoad(
+  records: Pick<AntigravityEarlyCompactionRecords, "thread" | "runs" | "messages">,
+  runId: string,
+): boolean {
+  const run = records.runs.find((candidate) => candidate.id === runId);
+  if (run?.status !== "completed") return false;
+  const message = records.messages.find((candidate) => candidate.id === run.userMessageId);
+  return message !== undefined && stepOf(records.thread.id, message) === "load";
 }
 
 /**

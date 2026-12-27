@@ -24,6 +24,17 @@ describe("stop_when conditions", () => {
     expect(findUsageWindow(windows, "session")).toBeUndefined();
   });
 
+  it("reads the Antigravity quota the thread's model spends", () => {
+    const windows = ["gemini-weekly", "gemini-argon-weekly", "3p-weekly"].map((id) => ({
+      ...weekly(10),
+      id,
+    }));
+    const find = (model: string) => findUsageWindow(windows, "weekly", model)?.id;
+    expect(find("gemini-4-neon")).toBe("gemini-weekly");
+    expect(find("gemini-4-argon")).toBe("gemini-argon-weekly");
+    expect(find("claude-opus-5")).toBe("3p-weekly");
+  });
+
   it("stops at a used percent and resumes once usage falls back", () => {
     const condition = { window: "weekly", measure: "used", percent: 55 } as const;
     expect(conditionReached(condition, "stop", weekly(54), now)).toBe(false);

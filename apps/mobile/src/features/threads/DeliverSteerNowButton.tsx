@@ -31,6 +31,7 @@ export function DeliverSteerNowButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
+      className="rounded-md border border-border px-2 py-1 active:opacity-70"
       accessibilityLabel={gt("Stop the current response so the agent reads this steer now")}
       disabled={sending}
       hitSlop={8}

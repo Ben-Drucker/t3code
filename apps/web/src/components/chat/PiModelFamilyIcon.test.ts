@@ -23,4 +23,16 @@ describe("piModelFamily", () => {
     expect(piModelFamily("")).toBeNull();
     expect(piModelFamily("unknown-backend")).toBeNull();
   });
+
+  it("marks a model by its maker, whichever provider serves it", () => {
+    expect(piModelFamily("openrouter", "openrouter/moonshotai/kimi-k3")).toBe(
+      piModelFamily("kimi-coding"),
+    );
+    expect(piModelFamily("openrouter", "openrouter/anthropic/claude-opus")).not.toBe(
+      piModelFamily("openrouter"),
+    );
+    expect(piModelFamily("openrouter", "openrouter/openrouter/auto")).toBe(
+      piModelFamily("openrouter"),
+    );
+  });
 });

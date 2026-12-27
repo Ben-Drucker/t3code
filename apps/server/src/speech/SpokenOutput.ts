@@ -20,7 +20,7 @@ import {
 } from "./spokenOutputNative.ts";
 
 /** Kokoro-82M v1.0 as ONNX, Apache 2.0. Its voices ship inside the kokoro-js package. */
-export const SPOKEN_OUTPUT_MODEL = {
+const SPOKEN_OUTPUT_MODEL = {
   id: "onnx-community/Kokoro-82M-v1.0-ONNX",
   revision: "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
   filename: "kokoro-82m-v1.0.onnx",

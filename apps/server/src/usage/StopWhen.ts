@@ -28,6 +28,8 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as IdAllocator from "../orchestration-v2/IdAllocator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -138,6 +140,8 @@ const make = Effect.gen(function* () {
   const sources = yield* UsageLimitSources.UsageLimitSources;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const scheduler = yield* Scheduler.Scheduler;
+  const eventSink = yield* EventSink.EventSinkV2;
+  const ids = yield* IdAllocator.IdAllocatorV2;
   const file = path.join(config.stateDir, "stop-when.json");
 
   const loaded = yield* fileSystem.readFileString(file).pipe(
@@ -177,13 +181,63 @@ const make = Effect.gen(function* () {
     return windowsFor(providerInstanceId, providers, yield* sources.current);
   });
 
+  /** The model picks which of a provider's same-kind windows the thread is spending. */
+  const threadModel = (threadId: ThreadId) =>
+    threads.getThreadShell(threadId).pipe(
+      Effect.map((shell) => shell?.modelSelection.model),
+      Effect.orElseSucceed(() => undefined),
+    );
+
+  /** A yellow timeline row, so the user sees the watch without relying on the agent. */
+  const notice = Effect.fn("StopWhen.notice")(
+    function* (threadId: ThreadId, signal: string, title: string, message: string) {
+      const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+      const run = runs.toSorted((a, b) => b.ordinal - a.ordinal)[0];
+      if (run === undefined) return;
+      const now = yield* DateTime.now;
+      yield* eventSink.write({
+        events: [
+          {
+            id: yield* ids.allocate.event({ threadId }),
+            type: "turn-item.updated",
+            threadId,
+            runId: run.id,
+            occurredAt: now,
+            payload: {
+              id: ids.derive.runSignalTurnItem({ runId: run.id, signal }),
+              threadId,
+              runId: run.id,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              // EventSink allocates the real position.
+              ordinal: 0,
+              status: "completed",
+              title,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "system_notice",
+              level: "warning",
+              message,
+            },
+          },
+        ],
+      });
+    },
+    Effect.catchCause((cause) => Effect.logWarning("stop-when.notice-failed", { cause })),
+  );
+
   const checkCondition = (
     windows: ReadonlyArray<ServerProviderUsageWindow>,
     condition: StopWhenCondition,
     phase: StopWhenPhase,
     nowMs: number,
+    model: string | undefined,
   ) => {
-    const window = findUsageWindow(windows, condition.window);
+    const window = findUsageWindow(windows, condition.window, model);
     if (window === undefined) {
       return new StopWhenFailure({
         message: `No ${condition.window} usage window for this provider. Windows: ${
@@ -205,18 +259,30 @@ const make = Effect.gen(function* () {
     nowMs: number,
   ) {
     const detail = describeWindowNow(window, nowMs);
-    yield* threads
+    const reason = `Stopped by t3_stop_when: ${describeCondition(watch.stop, "stop")} (${detail})`;
+    const stopped = yield* threads
       .dispatch({
         type: "thread.stop",
         commandId: CommandId.make(`stop-when:${watch.threadId}:${watch.id}:${watch.armedAt}:stop`),
         threadId: watch.threadId,
-        reason: `Stopped by t3_stop_when: ${describeCondition(watch.stop, "stop")} (${detail})`,
+        reason,
       })
       .pipe(
+        Effect.as(true),
         Effect.catchCause((cause) =>
-          Effect.logWarning("stop-when.stop-failed", { threadId: watch.threadId, cause }),
+          Effect.logWarning("stop-when.stop-failed", { threadId: watch.threadId, cause }).pipe(
+            Effect.as(false),
+          ),
         ),
       );
+    // A stop that did not land stays armed for the next sweep.
+    if (!stopped) return;
+    yield* notice(
+      watch.threadId,
+      `stop-when:${watch.id}:${watch.armedAt}:fired`,
+      "Stopped",
+      reason,
+    );
     yield* update(
       watch,
       watch.resume === null
@@ -273,14 +339,15 @@ const make = Effect.gen(function* () {
     }
     for (const watch of current) {
       const windows = yield* currentWindows(watch.providerInstanceId);
+      const model = yield* threadModel(watch.threadId);
       const resume = watch.resume;
       if (watch.phase === "watching") {
-        const window = findUsageWindow(windows, watch.stop.window);
+        const window = findUsageWindow(windows, watch.stop.window, model);
         if (window !== undefined && conditionReached(watch.stop, "stop", window, nowMs) === true) {
           yield* stopThread(watch, window, nowMs);
         }
       } else if (resume !== null) {
-        const window = findUsageWindow(windows, resume.window);
+        const window = findUsageWindow(windows, resume.window, model);
         if (window !== undefined && conditionReached(resume, "resume", window, nowMs) === true) {
           yield* resumeThread(watch, resume, window, nowMs);
         }
@@ -289,49 +356,76 @@ const make = Effect.gen(function* () {
   });
   yield* scheduler.register("stop-when", sweep);
 
+  const arm = Effect.fn("StopWhen.arm")(function* (input: StopWhenArmInput) {
+    const nowMs = yield* Clock.currentTimeMillis;
+    yield* registry.refreshInstance(input.providerInstanceId).pipe(Effect.ignore);
+    lastRefresh.set(input.providerInstanceId, nowMs);
+    const windows = yield* currentWindows(input.providerInstanceId);
+    if (windows.length === 0) {
+      return yield* new StopWhenFailure({
+        message: "T3 reads no usage limits for this thread's provider, so it cannot watch them.",
+      });
+    }
+    const model = yield* threadModel(input.threadId);
+    const now: Array<string> = [];
+    const checks: ReadonlyArray<readonly [StopWhenCondition, StopWhenPhase]> = [
+      [input.stop, "stop"],
+      ...(input.resume === null ? [] : [[input.resume, "resume"] as const]),
+    ];
+    for (const [condition, phase] of checks) {
+      const checked = checkCondition(windows, condition, phase, nowMs, model);
+      if (typeof checked !== "string") return yield* checked;
+      now.push(checked);
+    }
+    const used = new Set(
+      (yield* Ref.get(watches))
+        .filter((candidate) => candidate.threadId === input.threadId)
+        .map((candidate) => candidate.id),
+    );
+    let next = 1;
+    while (used.has(String(next))) next += 1;
+    const watch: StopWhenWatch = {
+      id: String(next),
+      threadId: input.threadId,
+      providerInstanceId: input.providerInstanceId,
+      stop: input.stop,
+      resume: input.resume,
+      note: input.note,
+      phase: "watching",
+      armedAt: iso(nowMs),
+      stoppedAt: null,
+      stoppedDetail: null,
+    };
+    yield* update(watch, watch);
+    const window = findUsageWindow(windows, input.stop.window, model);
+    const met =
+      window !== undefined && conditionReached(input.stop, "stop", window, nowMs) === true;
+    yield* notice(
+      input.threadId,
+      `stop-when:${watch.id}:${watch.armedAt}:armed`,
+      "Stop armed",
+      `Stop armed: ${describeCondition(input.stop, "stop")}. ${now[0]!.split("; ")[1]}. ${
+        met ? "Already met, so this thread stops now." : "Not met yet."
+      }`,
+    );
+    if (met) yield* stopThread(watch, window, nowMs);
+    return { watch, now };
+  });
+
   return StopWhen.of({
-    arm: Effect.fn("StopWhen.arm")(function* (input) {
-      const nowMs = yield* Clock.currentTimeMillis;
-      yield* registry.refreshInstance(input.providerInstanceId).pipe(Effect.ignore);
-      lastRefresh.set(input.providerInstanceId, nowMs);
-      const windows = yield* currentWindows(input.providerInstanceId);
-      if (windows.length === 0) {
-        return yield* new StopWhenFailure({
-          message: "T3 reads no usage limits for this thread's provider, so it cannot watch them.",
-        });
-      }
-      const now: Array<string> = [];
-      const checks: ReadonlyArray<readonly [StopWhenCondition, StopWhenPhase]> = [
-        [input.stop, "stop"],
-        ...(input.resume === null ? [] : [[input.resume, "resume"] as const]),
-      ];
-      for (const [condition, phase] of checks) {
-        const checked = checkCondition(windows, condition, phase, nowMs);
-        if (typeof checked !== "string") return yield* checked;
-        now.push(checked);
-      }
-      const used = new Set(
-        (yield* Ref.get(watches))
-          .filter((candidate) => candidate.threadId === input.threadId)
-          .map((candidate) => candidate.id),
-      );
-      let next = 1;
-      while (used.has(String(next))) next += 1;
-      const watch: StopWhenWatch = {
-        id: String(next),
-        threadId: input.threadId,
-        providerInstanceId: input.providerInstanceId,
-        stop: input.stop,
-        resume: input.resume,
-        note: input.note,
-        phase: "watching",
-        armedAt: iso(nowMs),
-        stoppedAt: null,
-        stoppedDetail: null,
-      };
-      yield* update(watch, watch);
-      return { watch, now };
-    }),
+    arm: (input) =>
+      arm(input).pipe(
+        Effect.tapError((error) =>
+          Effect.flatMap(Clock.currentTimeMillis, (nowMs) =>
+            notice(
+              input.threadId,
+              `stop-when:failed:${nowMs}`,
+              "Stop not armed",
+              `Stop not armed: ${error.message}`,
+            ),
+          ),
+        ),
+      ),
     cancel: Effect.fn("StopWhen.cancel")(function* (threadId, id) {
       const removed = (yield* Ref.get(watches)).filter(
         (watch) => watch.threadId === threadId && (id === null || watch.id === id),

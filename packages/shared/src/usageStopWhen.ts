@@ -1,6 +1,6 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 
-import { elapsedShare } from "./usageLimits.ts";
+import { antigravityWindowLimitsModel, elapsedShare } from "./usageLimits.ts";
 
 /**
  * `used` and `remaining` are percent of the window's quota. `pace` is percentage points
@@ -18,14 +18,35 @@ export interface StopWhenCondition {
 
 export type StopWhenPhase = "stop" | "resume";
 
+/**
+ * Antigravity and Pi meter model families separately, so `weekly` alone names several windows.
+ * Pick the one the thread's model spends.
+ */
+function windowForModel(
+  candidates: ReadonlyArray<ServerProviderUsageWindow>,
+  model: string | undefined,
+): ServerProviderUsageWindow | undefined {
+  const name = model?.toLowerCase() ?? "";
+  const piFamily = /kimi|moonshot/.test(name) ? "kimi-" : /glm|zai/.test(name) ? "glm-" : null;
+  return (
+    candidates.find((window) => piFamily !== null && window.id.startsWith(piFamily)) ??
+    candidates.find((window) => antigravityWindowLimitsModel(window, model ?? null)) ??
+    candidates[0]
+  );
+}
+
 export function findUsageWindow(
   windows: ReadonlyArray<ServerProviderUsageWindow>,
   selector: string,
+  model?: string,
 ): ServerProviderUsageWindow | undefined {
   const wanted = selector.trim().toLowerCase();
   return (
     windows.find((window) => window.id.toLowerCase() === wanted) ??
-    windows.find((window) => window.kind === wanted) ??
+    windowForModel(
+      windows.filter((window) => window.kind === wanted),
+      model,
+    ) ??
     windows.find((window) => window.label.toLowerCase() === wanted)
   );
 }

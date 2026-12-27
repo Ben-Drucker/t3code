@@ -125,6 +125,7 @@ export function ThreadDetailsTasks({
               )}
             >
               <span className="sr-only">{m(STATUS_LABEL[step.status])}: </span>
+              <span className="tabular-nums">{plan.steps.indexOf(step) + 1}. </span>
               {step.text}
             </span>
             {step.durationMs !== undefined ? (

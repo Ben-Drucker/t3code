@@ -930,6 +930,15 @@ function retainedAssistantReplyEntryIds(
   return replyEntryIds;
 }
 
+/** Text the model wrote to the user, which never folds away. */
+function isAssistantText(entry: TimelineEntry) {
+  return (
+    entry.kind === "message" &&
+    entry.message.role === "assistant" &&
+    entry.message.text.trim() !== ""
+  );
+}
+
 function deriveSupersededAttemptFolds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
   unfoldedRunIds: ReadonlySet<RunId>,
@@ -952,6 +961,7 @@ function deriveSupersededAttemptFolds(
       entry.kind === "html-render" ||
       entry.kind === "mcp-app" ||
       entry.kind === "sent-message" ||
+      isAssistantText(entry) ||
       timelineEntryIsPersistentResourceCard(entry) ||
       liveSubagentEntryIds.has(entry.id) ||
       (entry.kind === "work" && entry.entry.itemType === "system_notice")
@@ -1287,6 +1297,7 @@ function deriveTurnFolds(input: {
       if (entry.id === group.terminalEntry?.id) {
         continue;
       }
+      if (isAssistantText(entry)) continue;
       const isCompaction = timelineEntryIsCompaction(entry);
       const isFoldableTrailingActivity =
         entry.kind === "work" &&

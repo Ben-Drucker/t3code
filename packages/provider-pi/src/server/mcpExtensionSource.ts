@@ -320,7 +320,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     label: "Todo list",
     description:
       "Track multi-step work as a todo list the user can see. Send the whole list each time, " +
-      "with one item in_progress while you work on it. Use it for tasks with three or more steps.",
+      "with one item in_progress while you work on it. Use it for tasks with three or more steps. " +
+      "T3 numbers the items in the order you send them, so send them in the order you want and " +
+      "do not start their text with numbers or letters.",
     parameters: jsonSchemaToTypebox({
       type: "object",
       properties: {

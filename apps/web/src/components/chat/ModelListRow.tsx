@@ -47,7 +47,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
     subProvider: props.subProvider,
   };
   // A Pi row names its upstream model family and keeps the Pi harness mark in the corner.
-  const PiFamilyIcon = props.driverKind === "pi" ? piModelFamily(props.subProvider) : null;
+  const PiFamilyIcon =
+    props.driverKind === "pi" ? piModelFamily(props.subProvider, props.slug) : null;
 
   const row = (
     <ComboboxItem
