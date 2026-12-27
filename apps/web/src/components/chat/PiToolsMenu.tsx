@@ -406,10 +406,22 @@ function ToolsetMenu(props: {
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "default toolsets");
   const setDefault = (key: "defaultToolset" | "quickQuestionToolset", value: string | null) =>
     void saveSettings({ environmentId: props.environmentId, input: { patch: { [key]: value } } });
+  const setHarnessDefault = (value: string | null) => {
+    const { [props.driver]: _previous, ...others } = settings?.harnessToolsets ?? {};
+    void saveSettings({
+      environmentId: props.environmentId,
+      input: {
+        patch: {
+          harnessToolsets: value === null ? others : { ...others, [props.driver]: value },
+        },
+      },
+    });
+  };
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [asDefault, setAsDefault] = useState(false);
   const [asQuickQuestionDefault, setAsQuickQuestionDefault] = useState(false);
+  const [asHarnessDefault, setAsHarnessDefault] = useState(false);
   const submit = () => {
     const trimmed = name.trim();
     if (trimmed === "") return;
@@ -419,19 +431,25 @@ function ToolsetMenu(props: {
       () => {
         if (asDefault) setDefault("defaultToolset", trimmed);
         if (asQuickQuestionDefault) setDefault("quickQuestionToolset", trimmed);
+        if (asHarnessDefault) setHarnessDefault(trimmed);
+        setAsHarnessDefault(false);
         setAsDefault(false);
         setAsQuickQuestionDefault(false);
         props.onApplied();
       },
     );
   };
-  const defaultSubmenu = (key: "defaultToolset" | "quickQuestionToolset", label: string) => (
+  const defaultSubmenu = (
+    label: string,
+    current: string | null | undefined,
+    onChange: (value: string | null) => void,
+  ) => (
     <MenuSub>
       <MenuSubTrigger>{label}</MenuSubTrigger>
       <MenuSubPopup>
         <MenuRadioGroup
-          value={settings?.[key] ?? ""}
-          onValueChange={(value: string) => setDefault(key, value === "" ? null : value)}
+          value={current ?? ""}
+          onValueChange={(value: string) => onChange(value === "" ? null : value)}
         >
           <MenuRadioItem value="">{gt("None", { $context: "no default toolset" })}</MenuRadioItem>
           {props.toolsets.map((toolset) => (
@@ -479,6 +497,14 @@ function ToolsetMenu(props: {
           />
           {gt("QQ default")}
         </label>
+        <label className="flex items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={asHarnessDefault}
+            onChange={(event) => setAsHarnessDefault(event.target.checked)}
+          />
+          {gt("This harness")}
+        </label>
         <Button size="xs" type="submit" disabled={name.trim() === ""}>
           {gt("Save")}
         </Button>
@@ -524,8 +550,19 @@ function ToolsetMenu(props: {
         <MenuSeparator />
         <MenuItem onClick={() => setNaming(true)}>{gt("Save current as toolset…")}</MenuItem>
         <MenuSeparator />
-        {defaultSubmenu("defaultToolset", gt("Default for new threads"))}
-        {defaultSubmenu("quickQuestionToolset", gt("Default for Quick Questions"))}
+        {defaultSubmenu(gt("Default for new threads"), settings?.defaultToolset, (value) =>
+          setDefault("defaultToolset", value),
+        )}
+        {defaultSubmenu(
+          gt("Default for this harness"),
+          settings?.harnessToolsets?.[props.driver],
+          setHarnessDefault,
+        )}
+        {defaultSubmenu(
+          gt("Default for Quick Questions"),
+          settings?.quickQuestionToolset,
+          (value) => setDefault("quickQuestionToolset", value),
+        )}
       </MenuPopup>
     </Menu>
   );

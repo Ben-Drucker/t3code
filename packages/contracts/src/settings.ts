@@ -1529,7 +1529,11 @@ export const ServerSettings = Schema.Struct({
   defaultToolset: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
-  /** Saved toolset new Quick Question threads start with; null follows `defaultToolset`. */
+  /** Saved toolset per provider driver for new threads; a driver without one follows `defaultToolset`. */
+  harnessToolsets: Schema.Record(Schema.String, Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  /** Saved toolset new Quick Question threads start with; null follows the harness, then overall. */
   quickQuestionToolset: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2014,6 +2018,7 @@ export const ServerSettingsPatch = Schema.Struct({
   quickQuestionModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
   quickQuestionToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  harnessToolsets: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

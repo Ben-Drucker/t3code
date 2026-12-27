@@ -1644,14 +1644,15 @@ const make = Effect.gen(function* () {
         ) {
           yield* Effect.gen(function* () {
             const settings = yield* serverSettings.getSettings;
-            const toolset =
-              (input.quickQuestion === true ? settings.quickQuestionToolset : null) ??
-              settings.defaultToolset;
-            if (toolset === null) return;
             const driver = (yield* providerRegistry.getProviders).find(
               (provider) => provider.instanceId === input.modelSelection.instanceId,
             )?.driver;
             if (driver === undefined) return;
+            const toolset =
+              (input.quickQuestion === true ? settings.quickQuestionToolset : null) ??
+              settings.harnessToolsets[driver] ??
+              settings.defaultToolset;
+            if (toolset === null) return;
             const choices = yield* PiTools.toolsetChoices({
               name: toolset,
               driver,

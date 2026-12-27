@@ -514,6 +514,8 @@ export function applyServerSettingsPatch(
     favorites,
     providerModelPreferences: nextModelPreferences,
     // A whole configuration: deepMerge would keep the previous model's options.
+    // Replaced whole, so clearing a harness's default removes its entry.
+    ...(patch.harnessToolsets === undefined ? {} : { harnessToolsets: patch.harnessToolsets }),
     ...(patch.quickQuestionModelSelection === undefined
       ? {}
       : { quickQuestionModelSelection: patch.quickQuestionModelSelection }),
