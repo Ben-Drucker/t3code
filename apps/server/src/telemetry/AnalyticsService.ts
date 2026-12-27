@@ -429,3 +429,13 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AnalyticsService, make);
+
+/** Fork: this build sends no product telemetry, whatever the saved setting or environment says. */
+export const layerOff = Layer.succeed(
+  AnalyticsService,
+  AnalyticsService.of({
+    record: () => Effect.succeed(false),
+    flush: Effect.void,
+    recordOwners: () => Effect.void,
+  }),
+);

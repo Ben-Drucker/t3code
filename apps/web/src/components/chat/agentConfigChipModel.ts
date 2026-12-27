@@ -125,11 +125,7 @@ export function modelChipView(
     kind: "model",
     entry,
     modelLabel: getTriggerDisplayModelName(model, entry.driverKind),
-    badges: [
-      ...chipBadges(model, chip.options),
-      ...(chip.toolset === null ? [] : [`Toolset: ${chip.toolset}`]),
-      ...toolChoicesBadge(chip.tools),
-    ],
+    badges: [...chipBadges(model, chip.options), ...toolSelectionBadge(chip)],
   };
 }
 
@@ -139,6 +135,17 @@ const TOOL_STATE_ORDER = [
   ["direct", "on"],
 ] as const;
 
+/** One selection: a toolset, its picks on top marked as edits to it, or the picks alone. */
+function toolSelectionBadge(chip: ParsedAgentModelChip): ReadonlyArray<string> {
+  const picks = toolChoicesBadge(chip.tools);
+  if (chip.toolset === null) return picks.map((counts) => `Tools: ${counts}`);
+  return [
+    picks.length === 0
+      ? `Toolset: ${chip.toolset}`
+      : `Toolset: ${chip.toolset}, edited (${picks[0]})`,
+  ];
+}
+
 /** How many tools the chip turns off, defers, or turns on, as one badge. */
 function toolChoicesBadge(tools: ParsedAgentModelChip["tools"]): ReadonlyArray<string> {
   const states = Object.values(tools);
@@ -146,7 +153,7 @@ function toolChoicesBadge(tools: ParsedAgentModelChip["tools"]): ReadonlyArray<s
     const count = states.filter((value) => value === state).length;
     return count === 0 ? [] : [`${count} ${label}`];
   });
-  return parts.length === 0 ? [] : [`Tools: ${parts.join(", ")}`];
+  return parts.length === 0 ? [] : [parts.join(", ")];
 }
 
 /**
