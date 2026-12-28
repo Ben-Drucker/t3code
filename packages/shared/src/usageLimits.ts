@@ -1,3 +1,4 @@
+import { providerReplacement } from "./supersededProvider.ts";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -524,8 +525,11 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   const resolveKey = limitAccountKeyResolver(presentations);
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+    const providers = presentation.serverConfig?.providers ?? [];
+    for (const provider of providersWithLimits(providers)) {
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
+      // A superseded provider reports the same account as its replacement.
+      if (providerReplacement(providers, provider.instanceId)?.usageLimits) continue;
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
