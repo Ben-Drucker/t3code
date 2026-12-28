@@ -33,6 +33,8 @@ describe("stop_when conditions", () => {
     expect(find("gemini-4-neon")).toBe("gemini-weekly");
     expect(find("gemini-4-argon")).toBe("gemini-argon-weekly");
     expect(find("claude-opus-5")).toBe("3p-weekly");
+    // No separate Carbon quota is reported, so it spends the general Gemini one.
+    expect(find("gemini-4-carbon")).toBe("gemini-weekly");
   });
 
   it("stops at a used percent and resumes once usage falls back", () => {

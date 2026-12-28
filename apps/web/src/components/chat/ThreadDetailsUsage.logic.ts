@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  antigravityWindowLimitsModel,
+  antigravityModelWindows,
   collectLimitAccounts,
   collectLimitPools,
   collectProviderUsageLimits,
@@ -131,9 +131,7 @@ function hubPool(
             ...account,
             usageLimits: {
               ...account.usageLimits,
-              windows: account.usageLimits.windows.filter((window) =>
-                antigravityWindowLimitsModel(window, model),
-              ),
+              windows: antigravityModelWindows(account.usageLimits.windows, model),
             },
           }
         : account,

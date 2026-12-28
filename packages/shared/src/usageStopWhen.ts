@@ -1,6 +1,6 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 
-import { antigravityWindowLimitsModel, elapsedShare } from "./usageLimits.ts";
+import { antigravityModelWindows, elapsedShare } from "./usageLimits.ts";
 
 /**
  * `used` and `remaining` are percent of the window's quota. `pace` is percentage points
@@ -30,7 +30,7 @@ function windowForModel(
   const piFamily = /kimi|moonshot/.test(name) ? "kimi-" : /glm|zai/.test(name) ? "glm-" : null;
   return (
     candidates.find((window) => piFamily !== null && window.id.startsWith(piFamily)) ??
-    candidates.find((window) => antigravityWindowLimitsModel(window, model ?? null)) ??
+    antigravityModelWindows(candidates, model ?? null)[0] ??
     candidates[0]
   );
 }

@@ -1246,7 +1246,7 @@ function antigravityQuotaFamily(id: string) {
 }
 
 /** Each Antigravity quota blocks only the models it meters. */
-export function antigravityWindowLimitsModel(
+function antigravityWindowLimitsModel(
   window: Pick<ServerProviderUsageWindow, "id">,
   model: string | null,
 ): boolean {
@@ -1255,6 +1255,19 @@ export function antigravityWindowLimitsModel(
   // An alias such as "fast" may route to either quota, so both hold it back.
   if (base === undefined || !/^(gemini|claude|gpt)/.test(base)) return true;
   return antigravityQuotaFamily(window.id) === antigravityQuotaFamily(base);
+}
+
+/**
+ * The windows a model spends. A model whose name matches a separate quota the account does not
+ * report, such as Gemini Carbon, spends the general Gemini quota.
+ */
+export function antigravityModelWindows<Window extends Pick<ServerProviderUsageWindow, "id">>(
+  windows: ReadonlyArray<Window>,
+  model: string | null,
+): ReadonlyArray<Window> {
+  const own = windows.filter((window) => antigravityWindowLimitsModel(window, model));
+  if (own.length > 0 || !model?.includes("gemini")) return own;
+  return windows.filter((window) => antigravityWindowLimitsModel(window, "gemini"));
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */
