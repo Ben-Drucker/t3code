@@ -24,6 +24,19 @@ const MAKERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/xiaomi|mimo/, "xiaomimimo"],
   [/ibm|granite/, "ibm"],
   [/subq|subquadratic/, "subq"],
+  [/aion/, "aionlabs-color"],
+  [/inclusionai|^ling-|^ring-/, "ling-color"],
+  [/liquid|lfm/, "liquid"],
+  [/upstage|solar/, "upstage-color"],
+  [/^morph/, "morph-color"],
+  [/sakana/, "sakana-color"],
+  [/perceptron/, "perceptron"],
+  [/reka/, "reka"],
+  [/relace/, "relace"],
+  [/reflection/, "reflection-color"],
+  [/typesafe/, "typesafeai"],
+  [/fireworks/, "fireworks-color"],
+  [/dolphin|cognitivecomputations/, "dolphin"],
 ];
 
 /**
