@@ -1,8 +1,5 @@
 import {
   autoUpdateTargets,
-  idleCompactionOptions,
-  idleCompactionShortLabel,
-  idleCompactionTargets,
   statusCheckLabel,
   statusCheckOptions,
   statusCheckPatch,
@@ -10,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/provider-advanced";
 import type { ProvidersEnvironment } from "@t3tools/client-runtime/providers-matrix";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { idleCompactionPatch, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { useGT, useMessages } from "gt-react-native";
 
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -42,11 +39,7 @@ export function ProvidersAdvancedSection({
   const checks = statusCheckTargets(online);
   if (checks.length === 0) return null;
   return (
-    <SettingsSection
-      title={gt({ context: "settings section" })`Advanced`}
-      separated
-      footer={gt`For Claude threads over 200,000 tokens. “Before cache expires” is in beta.`}
-    >
+    <SettingsSection title={gt({ context: "settings section" })`Advanced`} separated>
       <ScopedSettingSwitch
         label={gt`Automatic updates`}
         description={gt`While no agent is working`}
@@ -60,15 +53,6 @@ export function ProvidersAdvancedSection({
         text={(seconds) => statusCheckLabel(seconds, m)}
         write={(environment, seconds) =>
           update(environment, statusCheckPatch(current(environment), seconds))
-        }
-      />
-      <ScopedSettingChoice
-        label={gt`Compact idle threads`}
-        targets={idleCompactionTargets(online)}
-        options={idleCompactionOptions(online)}
-        text={(mode) => idleCompactionShortLabel(mode, m)}
-        write={(environment, mode) =>
-          update(environment, idleCompactionPatch(current(environment), mode))
         }
       />
     </SettingsSection>

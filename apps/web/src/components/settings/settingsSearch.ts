@@ -869,13 +869,6 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
-    id: "compact-idle-threads",
-    title: msg("Compact idle threads"),
-    to: "/settings/providers",
-    scope: "environment-defaults",
-    searchTerms: [msg("claude context compaction idle cache tokens usage summary resume")],
-  },
-  {
     id: "auto-settle-merged-threads",
     title: msg("Auto-settle merged threads"),
     to: "/settings/threads",

@@ -144,18 +144,14 @@ describe("custom model settings", () => {
 });
 
 describe("resolveIdleCompaction", () => {
-  it("lets a Claude instance override the global default", () => {
+  it("stays off whatever older settings saved", () => {
     const settings = decodeServerSettings({
-      idleCompaction: "off",
+      idleCompaction: "beforeCacheExpires",
       providerInstances: {
         claude_work: { driver: "claudeAgent", config: { idleCompaction: "onReturn" } },
-        claude_personal: { driver: "claudeAgent" },
       },
     });
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe(
-      "onReturn",
-    );
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_personal"))).toBe("off");
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe("off");
     expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"))).toBe("off");
   });
 

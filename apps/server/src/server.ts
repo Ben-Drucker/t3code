@@ -278,8 +278,6 @@ import * as TerminalCommandService from "./terminal/TerminalCommandService.ts";
 import * as TurnStartNotes from "./orchestration-v2/TurnStartNotes.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
-import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
-import { OrchestratorV2 } from "./orchestration-v2/Orchestrator.ts";
 import * as AntigravityEarlyCompactionService from "./orchestration-v2/AntigravityEarlyCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
@@ -744,10 +742,6 @@ const layerThreadSettlementWorker = Layer.effectDiscard(
   ThreadSettlementService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(layerPullRequestService), Layer.provide(ProjectionStoreV2.layer));
 
-const layerIdleCompactionWorker = Layer.effectDiscard(
-  IdleCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(Layer.provide(ProjectionStoreV2.layer));
-
 const layerAntigravityEarlyCompactionWorker = Layer.effectDiscard(
   AntigravityEarlyCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(
@@ -814,7 +808,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HeldHooksWaker.layer,
   HostTimeZone.layer,
   layerThreadSettlementWorker,
-  layerIdleCompactionWorker,
   layerAntigravityEarlyCompactionWorker,
   StorageCleanup.layer.pipe(
     Layer.provide(
@@ -1009,11 +1002,7 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
       EventLoopMonitor.layer,
       // The receiver is the one the other layers share: a layer is built once per reference.
       HealthTelemetry.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
-    ).pipe(
-      Layer.provideMerge(
-        AnalyticsService.layerOff,
-      ),
-    ),
+    ).pipe(Layer.provideMerge(AnalyticsService.layerOff)),
   ),
   Layer.provideMerge(layerExternalLauncher),
   Layer.provideMerge(RemoteOpenTargets.layer.pipe(Layer.provide(ProcessRunner.layer))),

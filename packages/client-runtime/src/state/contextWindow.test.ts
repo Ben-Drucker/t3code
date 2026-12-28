@@ -184,24 +184,12 @@ function sendInput(
 }
 
 describe("compactBeforeSendTokens", () => {
-  it.each([
-    { name: "a stale Claude thread over 200K", expected: true },
-    { name: "within the fallback TTL", now: "2026-10-30T15:23:02.000Z", expected: false },
-    { name: "under 200K", usedTokens: 150_000, expected: false },
-    { name: "with idle compaction off", settings: { idleCompaction: "off" }, expected: false },
-    { name: "on a Codex thread", source: codex, selected: codex, expected: false },
-    {
-      name: "after Claude's resume dialog was answered Don't ask again",
-      dismissed: true,
-      expected: false,
+  it.each(["onReturn", "beforeCacheExpires"] as const)(
+    "never offers to compact, even with %s saved",
+    (idleCompaction) => {
+      expect(compactBeforeSendTokens(sendInput({ settings: { idleCompaction } }))).toBeNull();
     },
-    { name: "while the thread is working", threadIdle: false, expected: false },
-    { name: "after the turn that filled it was rewound", rewound: true, expected: false },
-  ] as const)("$name", ({ name: _name, expected, ...overrides }) => {
-    expect(compactBeforeSendTokens(sendInput(overrides as Parameters<typeof sendInput>[0]))).toBe(
-      expected ? 293_611 : null,
-    );
-  });
+  );
 });
 
 it("keeps newer child usage out of the active parent meter", () => {
