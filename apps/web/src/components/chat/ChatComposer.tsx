@@ -2839,13 +2839,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (!canOpenAgentConfigTrigger(snapshot.value, snapshot.expandedCursor)) {
       return false;
     }
-    setAgentConfigPickState(null);
-    setComposerHighlightedItemId(null);
-    setAgentConfigMenuState({
-      targetKey: composerDraftTargetKey,
-      rangeStart: snapshot.expandedCursor,
-      collapsedCursor: snapshot.cursor,
-      query: "",
+    // The editor calls this from a native key handler. Render now so the menu's search box has
+    // focus before the next keystroke arrives.
+    flushSync(() => {
+      setAgentConfigPickState(null);
+      setComposerHighlightedItemId(null);
+      setAgentConfigMenuState({
+        targetKey: composerDraftTargetKey,
+        rangeStart: snapshot.expandedCursor,
+        collapsedCursor: snapshot.cursor,
+        query: "",
+      });
     });
     return true;
   };
