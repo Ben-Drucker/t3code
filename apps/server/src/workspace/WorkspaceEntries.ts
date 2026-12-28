@@ -399,7 +399,8 @@ export const make = Effect.gen(function* () {
       return {
         parentPath,
         entries: entries.toSorted(
-          (left, right) => kindRank(left.kind) - kindRank(right.kind) || compare(left.name, right.name),
+          (left, right) =>
+            kindRank(left.kind) - kindRank(right.kind) || compare(left.name, right.name),
         ),
       };
     },

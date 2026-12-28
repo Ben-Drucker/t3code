@@ -42,7 +42,7 @@ describe("splitPromptIntoComposerSegments", () => {
     ]);
   });
 
-    it("splits generated markdown file links into mention segments", () => {
+  it("splits generated markdown file links into mention segments", () => {
     expect(
       splitPromptIntoComposerSegments(
         "Inspect [package.json](path/to/package.json) before continuing",

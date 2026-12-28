@@ -1155,8 +1155,7 @@ export const LINUX_CAPTURE_EXTRA_RESOURCES = [
     filter: gnomeCaptureBundle.files,
   },
 ] as const;
-export const MAC_WINDOW_DOCK_EXTRA_RESOURCES = [
-] as const;
+export const MAC_WINDOW_DOCK_EXTRA_RESOURCES = [] as const;
 export const LINUX_BROWSER_SECRET_EXTRA_RESOURCES = [
   { from: "apps/desktop/prod-resources/browser-secret", to: "browser-secret" },
 ] as const;

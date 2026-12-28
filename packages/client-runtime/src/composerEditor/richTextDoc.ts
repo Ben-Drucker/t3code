@@ -855,7 +855,9 @@ function atomJsonForSegment(
   if (segment.type === "skill") {
     const meta =
       chips.skill(segment.name) ??
-      (segment.source === "/qq" ? { label: "qq", description: mSource(msg`Quick question`) } : null);
+      (segment.source === "/qq"
+        ? { label: "qq", description: mSource(msg`Quick question`) }
+        : null);
     if (!meta) return null;
     return {
       type: "composer-skill",

@@ -1,13 +1,28 @@
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { beginAttachmentAddition, endAttachmentAddition } from "@t3tools/client-runtime/state/attachments";
+import {
+  beginAttachmentAddition,
+  endAttachmentAddition,
+} from "@t3tools/client-runtime/state/attachments";
 import { createEnvironmentThreadShellAtoms } from "@t3tools/client-runtime/state/threads";
-import { applyShellStreamEvent, createEnvironmentSnapshotAtom, EMPTY_SHELL_STATE, type EnvironmentShellState, type EnvironmentShellStatus, type EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  applyShellStreamEvent,
+  createEnvironmentSnapshotAtom,
+  EMPTY_SHELL_STATE,
+  type EnvironmentShellState,
+  type EnvironmentShellStatus,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import { makeThreadProjectionFixture } from "./test-fixtures";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { scopedProjectKey, scopedThreadKey, scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedProjectKey,
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
@@ -15,19 +30,58 @@ import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { type PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import { DEFAULT_MODEL_BY_PROVIDER, type ProviderOptionSelection } from "@t3tools/contracts/model";
 import { type ModelSelection } from "@t3tools/contracts/modelSelection";
-import { type OrchestrationV2ThreadShell, type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
-import { defaultInstanceIdForDriver, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2ShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import { type ServerProvider } from "@t3tools/contracts/server";
 import { createModelSelection } from "@t3tools/shared/model";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { clearAllComposerDraftHistory, getOrCreateComposerDraftPayloads } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
+import {
+  clearAllComposerDraftHistory,
+  getOrCreateComposerDraftPayloads,
+} from "@t3tools/client-runtime/composer-editor/draft-history-cache";
 import { createMemoryStorage, createDeferredStorage } from "./lib/storage";
-import { COMPOSER_DRAFT_STORAGE_KEY, subscribeComposerDraftModelReconciliation, deriveEffectiveComposerModelState, checkoutPullRequestUrlToLink, clearComposerDraftsEnvironment, composerTargetKey, beginBackgroundDraftSubmissionByRef, clearBackgroundDraftSubmissionByRef, markPromotedDraftThreadByRef, resolveDraftPromotionNavigationTarget, restoreFailedDraftThread, subscribeDraftThreadPromotion, subscribeMovedComposerDrafts, type ComposerFileAttachment, type ComposerImageAttachment, composerFileNeedsReattach, hydrateImagesFromPersisted, partializeComposerDraftStoreState, queuedRunEditDraftId, useComposerDraftStore, DraftId, withStickyModelOptions } from "./composerDraftStore";
+import {
+  COMPOSER_DRAFT_STORAGE_KEY,
+  subscribeComposerDraftModelReconciliation,
+  deriveEffectiveComposerModelState,
+  checkoutPullRequestUrlToLink,
+  clearComposerDraftsEnvironment,
+  composerTargetKey,
+  beginBackgroundDraftSubmissionByRef,
+  clearBackgroundDraftSubmissionByRef,
+  markPromotedDraftThreadByRef,
+  resolveDraftPromotionNavigationTarget,
+  restoreFailedDraftThread,
+  subscribeDraftThreadPromotion,
+  subscribeMovedComposerDrafts,
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  composerFileNeedsReattach,
+  hydrateImagesFromPersisted,
+  partializeComposerDraftStoreState,
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+  DraftId,
+  withStickyModelOptions,
+} from "./composerDraftStore";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
-import { addPreparingComposerImages, getPreparingComposerImages } from "./components/chat/preparingComposerImages";
+import {
+  addPreparingComposerImages,
+  getPreparingComposerImages,
+} from "./components/chat/preparingComposerImages";
 import { insertInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { buildMessageContext, terminalContextReference } from "./lib/composerContextRecords";
-import { environmentContextRecord, threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import {
+  environmentContextRecord,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
 import { formatTerminalContextReference, type TerminalContextDraft } from "./lib/terminalContext";
 import { questionAttachmentDraftId } from "./questionAttachments";
 

@@ -1226,7 +1226,8 @@ function useChatMarkdownState(
             stackedThreadToast({
               type: "error",
               title: messages(msg("Unable to open file in browser")),
-              description: error instanceof Error ? error.message : messages(msg("An error occurred.")),
+              description:
+                error instanceof Error ? error.message : messages(msg("An error occurred.")),
             }),
           );
         });

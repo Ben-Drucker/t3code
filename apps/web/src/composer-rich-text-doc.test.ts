@@ -5,9 +5,7 @@ import { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import {
-  insertInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { insertInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { collapseExpandedComposerCursor, pastedPathQueryLength } from "./composer-logic";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {

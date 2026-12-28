@@ -797,22 +797,22 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         isTodoList
           ? openTasksPanel
           : canExpandProjectedItem
-          ? (event) => {
-              const selection = selectableLabel
-                ? event.currentTarget.ownerDocument.defaultView?.getSelection()
-                : null;
-              if (
-                selection &&
-                !selection.isCollapsed &&
-                labelRef.current?.contains(selection.anchorNode) &&
-                selection.containsNode(event.target as Node, true)
-              ) {
-                event.stopPropagation();
-                return;
+            ? (event) => {
+                const selection = selectableLabel
+                  ? event.currentTarget.ownerDocument.defaultView?.getSelection()
+                  : null;
+                if (
+                  selection &&
+                  !selection.isCollapsed &&
+                  labelRef.current?.contains(selection.anchorNode) &&
+                  selection.containsNode(event.target as Node, true)
+                ) {
+                  event.stopPropagation();
+                  return;
+                }
+                toggleExpanded();
               }
-              toggleExpanded();
-            }
-          : undefined
+            : undefined
       }
       toggle={rowToggleProps}
       icon={
@@ -839,10 +839,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                 wrapsInRow
                   ? "whitespace-normal break-words"
                   : wrapLabel
-                  ? "whitespace-pre-wrap wrap-anywhere"
-                  : commandNotice
-                    ? "flex"
-                    : "truncate",
+                    ? "whitespace-pre-wrap wrap-anywhere"
+                    : commandNotice
+                      ? "flex"
+                      : "truncate",
                 selectableLabel && "select-text!",
                 headingClass,
               )}

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { createThreadNotificationGate, isSnoozedForNotification, RELEASED_COMPLETION_GRACE_MS, type ThreadNotificationObservation } from "./ThreadNotificationCoordinator.logic";
+import {
+  createThreadNotificationGate,
+  isSnoozedForNotification,
+  RELEASED_COMPLETION_GRACE_MS,
+  type ThreadNotificationObservation,
+} from "./ThreadNotificationCoordinator.logic";
 
 const working: ThreadNotificationObservation = {
   attention: null,

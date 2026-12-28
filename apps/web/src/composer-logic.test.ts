@@ -1,9 +1,30 @@
 import { type AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { serializeAssistantCitation, collectAssistantCitations, expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { DEFAULT_RESOLVED_KEYBINDINGS, compileResolvedKeybindingsConfig, mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+import {
+  serializeAssistantCitation,
+  collectAssistantCitations,
+  expandAssistantCitationsForProvider,
+} from "@t3tools/shared/assistantCitations";
+import {
+  DEFAULT_RESOLVED_KEYBINDINGS,
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
 import { describe, expect, it } from "vite-plus/test";
-import { clampCollapsedComposerCursor, collapseExpandedComposerCursor, composerSubmissionIntentForKey, sendAndNextChordMeanings, composerStateAtPromptEnd, detectComposerTrigger, expandCollapsedComposerCursor, canOpenAgentConfigTrigger, formatAssistantCitationForComposer, insertAssistantCitationIntoPrompt, removeAssistantCitationRange, resolveComposerCitationEdges } from "./composer-logic";
+import {
+  clampCollapsedComposerCursor,
+  collapseExpandedComposerCursor,
+  composerSubmissionIntentForKey,
+  sendAndNextChordMeanings,
+  composerStateAtPromptEnd,
+  detectComposerTrigger,
+  expandCollapsedComposerCursor,
+  canOpenAgentConfigTrigger,
+  formatAssistantCitationForComposer,
+  insertAssistantCitationIntoPrompt,
+  removeAssistantCitationRange,
+  resolveComposerCitationEdges,
+} from "./composer-logic";
 import { carryDisplacedCustomAnswerIntoPrompt } from "./pendingUserInput";
 import { formatTerminalContextReference } from "./lib/terminalContext";
 

@@ -848,5 +848,4 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       baseEnv: {},
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   });
-
 });

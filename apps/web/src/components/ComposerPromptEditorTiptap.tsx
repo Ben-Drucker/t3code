@@ -170,9 +170,7 @@ import {
   restoreComposerDraftEditorState,
   saveComposerDraftEditorState,
 } from "@t3tools/client-runtime/composer-editor/draft-history";
-import type {
-  ComposerEditorMode,
-} from "@t3tools/client-runtime/composer-editor/draft-history-cache";
+import type { ComposerEditorMode } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
 import { AgentConfigChip } from "./chat/AgentConfigChip";
 import { ModelMentionChip, modelMentionKey, modelMentionKeysAtom } from "./chat/ModelMentionChip";
 import {

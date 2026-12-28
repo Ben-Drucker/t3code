@@ -14518,7 +14518,6 @@ function makeClaudeTestAppThread(input: {
   };
 }
 
-
 function makeClaudeTestTurnInput(input: {
   readonly threadId: ThreadId;
   readonly providerThread: OrchestrationV2ProviderThread;
@@ -14558,7 +14557,6 @@ function makeClaudeTestTurnInput(input: {
   };
 }
 
-
 const entry = (uuid: string, type: string, content: unknown) => ({
   uuid,
   type,
@@ -14583,7 +14581,6 @@ const mcpSessionFor = (
   authorizationHeader,
   browserToolsAvailable: true,
 });
-
 
 const options = (input: {
   readonly mcp: boolean;
@@ -14685,7 +14682,6 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
   return { executablePaths, taskToolEnvironment };
 });
 
-
 const WAKE_NATIVE_SESSION = "native-thread-claude-wake";
 
 function claudeSdkFrame(frame: unknown): SDKMessage {
@@ -14698,7 +14694,6 @@ function claudeSdkFrame(frame: unknown): SDKMessage {
   }
   return frame as SDKMessage;
 }
-
 
 const makeResultFrame = (input: {
   readonly uuid: string;
@@ -14761,7 +14756,6 @@ const makeChangeSignal = Effect.gen(function* () {
     );
   return { notify: PubSub.publish(changes, undefined), until };
 });
-
 
 const makeWakeHarnessWithOptions = (options?: {
   readonly close?: (sdkMessages: Queue.Queue<SDKMessage>) => Effect.Effect<void>;
@@ -14916,9 +14910,7 @@ const makeWakeHarnessWithOptions = (options?: {
                 setPermissionMode: (mode) =>
                   Effect.sync(() => {
                     permissionModeChanges.push(mode);
-                  }).pipe(
-                    Effect.andThen(() => options?.setPermissionMode?.(mode) ?? Effect.void),
-                  ),
+                  }).pipe(Effect.andThen(() => options?.setPermissionMode?.(mode) ?? Effect.void)),
                 renameSession: (title) =>
                   Effect.sync(() => {
                     renameCalls.push(title);
@@ -14970,8 +14962,7 @@ const makeWakeHarnessWithOptions = (options?: {
               backgroundTasks: options?.backgroundTasks ?? (() => Effect.succeed(false)),
               mcpServerStatus: options?.mcp?.mcpServerStatus ?? Effect.succeed([]),
               readMcpResource:
-                options?.mcp?.readMcpResource ??
-                (() => Effect.die("unexpected MCP resource read")),
+                options?.mcp?.readMcpResource ?? (() => Effect.die("unexpected MCP resource read")),
               callMcpTool:
                 options?.mcp?.callMcpTool ?? (() => Effect.die("unexpected MCP tool call")),
               mcpAuthenticate: () => Effect.die("unexpected MCP sign-in"),
@@ -15080,7 +15071,6 @@ const makeWakeHarnessWithOptions = (options?: {
 
 const makeWakeHarness = makeWakeHarnessWithOptions();
 
-
 const usageStreamFrame = (event: unknown, parentToolUseId: string | null = null) =>
   claudeSdkFrame({
     type: "stream_event",
@@ -15114,4 +15104,3 @@ const reportedContextTokens = (events: ReadonlyArray<ProviderAdapter.ProviderAda
       ? [event.providerTurn.tokenUsage.usedTokens]
       : [],
   );
-

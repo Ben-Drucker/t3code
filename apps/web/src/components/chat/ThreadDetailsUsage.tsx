@@ -7,9 +7,7 @@ import type {
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import {
-  normalizeProviderAccentColor,
-} from "@t3tools/client-runtime/state/provider-instance-display";
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   type LimitPace,
   type LimitPoolMember,
@@ -175,16 +173,18 @@ export function ThreadDetailsUsage({
   const weeklyRows = providers.flatMap((entry) => {
     const name = entry.displayName ?? entry.driver;
     const color = normalizeProviderAccentColor(entry.accentColor) ?? barColor(entry.driver);
-    return resolveThreadWeeklyUsage(entry, providers, sources, now).map(({ key, label, window }) => (
-      <WeeklyRow
-        key={`weekly:${key}`}
-        label={label}
-        accountLabel={label === name ? name : `${name} · ${label}`}
-        color={color}
-        reading={limitReading(window, now, showUsed)}
-        showUsed={showUsed}
-      />
-    ));
+    return resolveThreadWeeklyUsage(entry, providers, sources, now).map(
+      ({ key, label, window }) => (
+        <WeeklyRow
+          key={`weekly:${key}`}
+          label={label}
+          accountLabel={label === name ? name : `${name} · ${label}`}
+          color={color}
+          reading={limitReading(window, now, showUsed)}
+          showUsed={showUsed}
+        />
+      ),
+    );
   });
   if (weeklyRows.length === 0 && !resolved && quotas.length === 0) return null;
 

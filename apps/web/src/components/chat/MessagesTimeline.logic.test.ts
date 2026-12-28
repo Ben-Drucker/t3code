@@ -1,14 +1,46 @@
 import { mSource } from "gt-react";
-import { ThreadId, CheckpointRef, NodeId, ProviderTurnId, RunAttemptId, TurnItemId, RuntimeRequestId, MessageId, RunId } from "@t3tools/contracts/baseSchemas";
-import { type OrchestrationV2ProjectedTurnItem, type OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import {
+  ThreadId,
+  CheckpointRef,
+  NodeId,
+  ProviderTurnId,
+  RunAttemptId,
+  TurnItemId,
+  RuntimeRequestId,
+  MessageId,
+  RunId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import * as DateTime from "effect/DateTime";
-import { deriveTimelineEntriesFromVisibleTurnItems, deriveTimelineEntriesFromVisibleTurnItemsWithState, workEntryDisplayIndicatesToolFailure, type TimelineEntry, type WorkLogEntry } from "../../session-logic";
-import { makeStreamingTimelineFixture, makeStreamingWorkTimelineFixture, withStreamedText } from "../../test-fixtures";
+import {
+  deriveTimelineEntriesFromVisibleTurnItems,
+  deriveTimelineEntriesFromVisibleTurnItemsWithState,
+  workEntryDisplayIndicatesToolFailure,
+  type TimelineEntry,
+  type WorkLogEntry,
+} from "../../session-logic";
+import {
+  makeStreamingTimelineFixture,
+  makeStreamingWorkTimelineFixture,
+  withStreamedText,
+} from "../../test-fixtures";
 import { type TurnDiffSummary } from "../../types";
 import { describe, expect, it } from "vite-plus/test";
-import { computeStableMessagesTimelineRows, deriveMessagesTimelineRows, liveAnswerPreview, deriveMessagesTimelineRowsWithState, type MessagesTimelineRow, workEntryDisplayLabel, workEntryIsVisibleInGroup, timelineTurnFoldRunIdsByEntryId } from "./MessagesTimeline.logic";
+import {
+  computeStableMessagesTimelineRows,
+  deriveMessagesTimelineRows,
+  liveAnswerPreview,
+  deriveMessagesTimelineRowsWithState,
+  type MessagesTimelineRow,
+  workEntryDisplayLabel,
+  workEntryIsVisibleInGroup,
+  timelineTurnFoldRunIdsByEntryId,
+} from "./MessagesTimeline.logic";
 
 describe("deriveMessagesTimelineRows", () => {
   it.each(["waiting"] as const)(
@@ -2327,7 +2359,7 @@ describe("v2 run and attempt history", () => {
         }
       },
     );
-});
+  });
 
   it.each([
     [false, "interrupted", 5, "You stopped after 5s"],

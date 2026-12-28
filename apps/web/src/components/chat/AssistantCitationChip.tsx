@@ -128,9 +128,7 @@ function ResponseCard({
     <>
       <QuoteIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <span className="min-w-0 flex-1">
-        {title ? (
-          <CitationCardTitle>{title}</CitationCardTitle>
-        ) : null}
+        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
         <span
           className={cn(
             "block border-s-2 border-border ps-2 italic",

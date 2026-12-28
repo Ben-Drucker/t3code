@@ -3921,19 +3921,21 @@ export const layerWithOptions = (
             if (nativeEvent.type === "command_output.delta") {
               const target = { threadId: nativeEvent.threadId, itemId: nativeEvent.itemId };
               return refreshPinnedIdle(entry).pipe(
-                Effect.andThen(commandOutput
-                .append({
-                  ...target,
-                  chunk: nativeEvent.chunk,
-                  ...(nativeEvent.background ? { background: true as const } : {}),
-                })
-                .pipe(
-                  Effect.andThen(
-                    nativeEvent.final
-                      ? commandOutput.finish({ ...target, background: true })
-                      : Effect.void,
-                  ),
-                )),
+                Effect.andThen(
+                  commandOutput
+                    .append({
+                      ...target,
+                      chunk: nativeEvent.chunk,
+                      ...(nativeEvent.background ? { background: true as const } : {}),
+                    })
+                    .pipe(
+                      Effect.andThen(
+                        nativeEvent.final
+                          ? commandOutput.finish({ ...target, background: true })
+                          : Effect.void,
+                      ),
+                    ),
+                ),
               );
             }
             // A query process can exit under a live session, after the run's last event.

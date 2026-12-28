@@ -900,7 +900,6 @@ describe("pending mobile thread moves", () => {
     }).items.map((item) => item.thread.id);
   }
 
-
   it("moves a pinned group member up past the visible row above it", () => {
     const group = { id: "g", name: "Group" };
     const modelSelection = makeRawThreadShell({}).modelSelection;
@@ -934,8 +933,6 @@ describe("pending mobile thread moves", () => {
     expect(layout(rows, pending)).toEqual(["B", "A", "C"]);
     expect(layout(saved, null)).toEqual(["B", "A", "C"]);
   });
-
-
 });
 
 describe("thread drag destinations", () => {

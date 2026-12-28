@@ -8597,7 +8597,6 @@ describe("CodexAdapter file-change approval paths", () => {
 // Helpers for the fork's tests above.
 const CODEX_TEST_THREAD_TITLE = "Codex continuation test";
 
-
 function makeCodexTestAppThread(input: {
   readonly threadId: ThreadId;
   readonly providerThread: OrchestrationV2ProviderThread;
@@ -8632,7 +8631,6 @@ function makeCodexTestAppThread(input: {
   };
 }
 
-
 function makeCodexTestTurnInput(input: {
   readonly threadId: ThreadId;
   readonly providerThread: OrchestrationV2ProviderThread;
@@ -8661,7 +8659,6 @@ function makeCodexTestTurnInput(input: {
   };
 }
 
-
 function makeCodexReplayTurn(input: {
   readonly id: string;
   readonly status: "inProgress" | "completed" | "interrupted" | "failed";
@@ -8679,7 +8676,6 @@ function makeCodexReplayTurn(input: {
     durationMs: null,
   };
 }
-
 
 function codexReplayPreamble(input: {
   readonly nativeThreadId: string;
@@ -8824,7 +8820,6 @@ function codexReplayPreamble(input: {
   ];
 }
 
-
 /**
  * Every turn/start follows a config/read, and a thread's first turn on a connection names it
  * unless the transcript names it itself. A thread start, resume or fork follows a config/read
@@ -8919,14 +8914,12 @@ function withConfigReadBeforeTurnStart(
   return result;
 }
 
-
 function withConfigReads(
   transcript: CodexReplay.CodexAppServerReplayTranscript,
   threadName?: string,
 ): CodexReplay.CodexAppServerReplayTranscript {
   return { ...transcript, entries: withConfigReadBeforeTurnStart(transcript.entries, threadName) };
 }
-
 
 function makeCodexReplayTranscript(input: {
   readonly scenario: string;
@@ -8941,7 +8934,6 @@ function makeCodexReplayTranscript(input: {
   };
 }
 
-
 function withReplayRequestId(
   entry: CodexReplay.CodexAppServerReplayEntry,
   id: number,
@@ -8950,7 +8942,6 @@ function withReplayRequestId(
     ? { ...entry, frame: { ...entry.frame, id } }
     : entry;
 }
-
 
 // The harness notifies after every recorded event or continuation, so a wait
 // re-checks exactly when the state it reads changes. Subscribing before the
@@ -8966,7 +8957,6 @@ const makeChangeSignal = Effect.gen(function* () {
     );
   return { notify: PubSub.publish(changes, undefined), until };
 });
-
 
 const makeCodexReplayHarness = (
   transcript: CodexReplay.CodexAppServerReplayTranscript,
@@ -9108,10 +9098,8 @@ const makeCodexReplayHarness = (
       events.filter(
         (
           event,
-        ): event is Extract<
-          ProviderAdapter.ProviderAdapterEvent,
-          { type: "subagent.updated" }
-        > => event.type === "subagent.updated",
+        ): event is Extract<ProviderAdapter.ProviderAdapterEvent, { type: "subagent.updated" }> =>
+          event.type === "subagent.updated",
       );
     return {
       runtime,
@@ -9129,4 +9117,3 @@ const makeCodexReplayHarness = (
       awaitTerminal: (count: number) => changes.until(() => terminalEvents().length >= count),
     };
   });
-

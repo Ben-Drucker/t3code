@@ -2114,21 +2114,21 @@ export function summarizeT3ToolCalls(
       label = done
         ? resolve(
             msg`${plural(
-{ count },
-{
-one: part`Listed usage providers ${{ count }} time`,
-other: part`Listed usage providers ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Listed usage providers ${{ count }} time`,
+                other: part`Listed usage providers ${{ count }} times`,
+              },
+            )}`,
           )
         : resolve(
             msg`${plural(
-{ count },
-{
-one: part`Tried to list usage providers ${{ count }} time`,
-other: part`Tried to list usage providers ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Tried to list usage providers ${{ count }} time`,
+                other: part`Tried to list usage providers ${{ count }} times`,
+              },
+            )}`,
           );
       break;
     }
@@ -2137,21 +2137,21 @@ other: part`Tried to list usage providers ${{ count }} times`,
       label = done
         ? resolve(
             msg`${plural(
-{ count },
-{
-one: part`Checked provider usage ${{ count }} time`,
-other: part`Checked provider usage ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Checked provider usage ${{ count }} time`,
+                other: part`Checked provider usage ${{ count }} times`,
+              },
+            )}`,
           )
         : resolve(
             msg`${plural(
-{ count },
-{
-one: part`Tried to check provider usage ${{ count }} time`,
-other: part`Tried to check provider usage ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Tried to check provider usage ${{ count }} time`,
+                other: part`Tried to check provider usage ${{ count }} times`,
+              },
+            )}`,
           );
       break;
     }
@@ -2160,21 +2160,21 @@ other: part`Tried to check provider usage ${{ count }} times`,
       label = done
         ? resolve(
             msg`${plural(
-{ count },
-{
-one: part`Checked context window ${{ count }} time`,
-other: part`Checked context window ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Checked context window ${{ count }} time`,
+                other: part`Checked context window ${{ count }} times`,
+              },
+            )}`,
           )
         : resolve(
             msg`${plural(
-{ count },
-{
-one: part`Tried to check context window ${{ count }} time`,
-other: part`Tried to check context window ${{ count }} times`,
-},
-)}`,
+              { count },
+              {
+                one: part`Tried to check context window ${{ count }} time`,
+                other: part`Tried to check context window ${{ count }} times`,
+              },
+            )}`,
           );
       break;
     }

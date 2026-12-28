@@ -11,7 +11,10 @@ import {
   makeAcpReplayRuntime,
   makeTurnInput,
 } from "./AcpAdapter.testkit.ts";
-import { makeProviderReplayGate, type ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
+import {
+  makeProviderReplayGate,
+  type ProviderReplayGate,
+} from "@t3tools/provider-testing/replayGate";
 import { assert, describe, it } from "@effect/vitest";
 import { EnvironmentId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -3049,7 +3052,12 @@ describe("AcpRegistryAdapter", () => {
               type: "text" as const,
               text: t3AcpPromptWithInstructions({
                 prompt: request,
-                state: { interactionMode: "default", hasT3Mcp: false, hasDeviceTools: false, hasBrowserTools: false },
+                state: {
+                  interactionMode: "default",
+                  hasT3Mcp: false,
+                  hasDeviceTools: false,
+                  hasBrowserTools: false,
+                },
               }),
             },
             {
@@ -3351,18 +3359,13 @@ describe("AcpRegistryAdapter", () => {
 });
 
 // Helpers for the fork's tests above.
-const decodeAcpRegistryAdapterSettings = Schema.decodeUnknownEffect(
-  AcpRegistrySettings,
-);
-
+const decodeAcpRegistryAdapterSettings = Schema.decodeUnknownEffect(AcpRegistrySettings);
 
 const layerInjectedRuntimeCatalog = Layer.mock(AcpRegistrySupport.AcpRegistryCatalog)({
   resolve: () => Effect.die("the runtime is injected"),
 });
 
-
 const CLAUDE_ROOT_SESSION = "claude-session";
-
 
 /** Replay frames of Claude Agent (claude-agent-acp 0.90.0) on ACP v2. */
 const claudeFrames = {
@@ -3445,7 +3448,6 @@ const claudeFrames = {
     frame: { kind: "response", method: "session/close", result: {} },
   },
 };
-
 
 const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   entries: ReadonlyArray<unknown>,
@@ -3670,7 +3672,6 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
   };
 });
 
-
 type Frame = Record<string, unknown>;
 const outbound = (method: string, params: unknown = "<any>"): Frame => ({
   type: "expect_outbound",
@@ -3711,9 +3712,7 @@ const openWithStoredPicks = Effect.fn("openWithStoredPicks")(function* (input: {
     spawner
       .spawn(command)
       .pipe(
-        Effect.tap((handle) =>
-          Effect.sync(() => agentExits.push(Effect.ignore(handle.exitCode))),
-        ),
+        Effect.tap((handle) => Effect.sync(() => agentExits.push(Effect.ignore(handle.exitCode)))),
       ),
   );
   const fileSystem = yield* FileSystem.FileSystem;

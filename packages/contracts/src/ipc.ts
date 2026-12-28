@@ -1039,7 +1039,6 @@ export const DesktopPreviewSetShownInputSchema = Schema.Struct({
   shown: Schema.Boolean,
 });
 
-
 export const DesktopPreviewSetCaptureDrawnInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
   drawn: Schema.Boolean,

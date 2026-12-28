@@ -1,13 +1,23 @@
 import "~/index.css";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { serializeAssistantCitation, withAssistantCitationComment, collectAssistantCitations } from "@t3tools/shared/assistantCitations";
+import {
+  serializeAssistantCitation,
+  withAssistantCitationComment,
+  collectAssistantCitations,
+} from "@t3tools/shared/assistantCitations";
 import { createRef, useState, useRef, type ReactNode } from "react";
 import { expect, it, describe, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { act, render } from "../../test/render";
-import { ComposerPromptEditorTiptap as ComposerPromptEditor, type ComposerPromptEditorHandle } from "./ComposerPromptEditorTiptap";
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import {
+  ComposerPromptEditorTiptap as ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "./ComposerPromptEditorTiptap";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type AssistantCitation,
+} from "@t3tools/contracts/assistantCitations";
 import { insertAssistantCitationIntoPrompt } from "../composer-logic";
 import ChatMarkdown from "./ChatMarkdown";
 

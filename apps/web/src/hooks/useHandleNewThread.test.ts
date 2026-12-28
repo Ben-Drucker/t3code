@@ -373,20 +373,20 @@ describe("useNewThreadHandler", () => {
   });
 });
 
-  it("creates a fresh draft even when an empty draft for the same project is open", async () => {
-    testState.reset(null);
-    testState.openEmptyDraft("draft-open");
-    const opened = await useNewThreadHandler()(
-      { environmentId: "environment-ssh", projectId: "project-remote" } as never,
-      { fresh: true, envMode: "local", prompt: "Quick Question" },
-    );
+it("creates a fresh draft even when an empty draft for the same project is open", async () => {
+  testState.reset(null);
+  testState.openEmptyDraft("draft-open");
+  const opened = await useNewThreadHandler()(
+    { environmentId: "environment-ssh", projectId: "project-remote" } as never,
+    { fresh: true, envMode: "local", prompt: "Quick Question" },
+  );
 
-    expect(opened?.draftId).toBe("draft-delayed");
-    expect(testState.draftStore.setPrompt).toHaveBeenCalledExactlyOnceWith(
-      "draft-delayed",
-      "Quick Question",
-    );
-  });
+  expect(opened?.draftId).toBe("draft-delayed");
+  expect(testState.draftStore.setPrompt).toHaveBeenCalledExactlyOnceWith(
+    "draft-delayed",
+    "Quick Question",
+  );
+});
 
 describe("useNewThreadHandler with a thread group", () => {
   const projectRef = { environmentId: "environment-ssh", projectId: "project-remote" } as never;

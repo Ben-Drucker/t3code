@@ -210,8 +210,8 @@ function StopGenerationButton({
             : stopPhase === "landed"
               ? gt`Stopped`
               : stopShortcutLabel
-              ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`
-              : gt({ context: "verb, stops the running agent" })`Interrupt`
+                ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`
+                : gt({ context: "verb, stops the running agent" })`Interrupt`
         }
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">

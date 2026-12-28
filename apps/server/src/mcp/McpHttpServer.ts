@@ -2109,9 +2109,9 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
               .callTool({
                 name,
                 arguments: withoutUndeclaredToolSummary(
-              (rawArgs as Record<string, unknown> | undefined) ?? {},
-              server.tools.find((candidate) => candidate.tool.name === name)?.tool.inputSchema,
-            ),
+                  (rawArgs as Record<string, unknown> | undefined) ?? {},
+                  server.tools.find((candidate) => candidate.tool.name === name)?.tool.inputSchema,
+                ),
               })
               .pipe(
                 Effect.provideService(McpSchema.McpServerClient, client),

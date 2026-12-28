@@ -62,7 +62,7 @@ export function backgroundActivityOverrideSettings(
  * environments are compared by the mode each resolves to, and "Never" is offered
  * only when every one of them can store it.
  */
-export function scopedIdleCompaction(
+function scopedIdleCompaction(
   targets: ReadonlyArray<{ readonly settings: ServerSettings }>,
 ) {
   const modes = targets.map((candidate) => globalIdleCompaction(candidate.settings));

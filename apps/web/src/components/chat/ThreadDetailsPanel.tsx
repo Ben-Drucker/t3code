@@ -337,9 +337,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               />
             ) : null,
           spokenOutput:
-            density !== "essential" && visible.spokenOutput ? (
-              <ThreadSpokenOutputPanel />
-            ) : null,
+            density !== "essential" && visible.spokenOutput ? <ThreadSpokenOutputPanel /> : null,
           relationships:
             density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
               <ThreadRelationshipsPanel

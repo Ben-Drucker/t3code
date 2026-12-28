@@ -16,9 +16,19 @@ import { markdownTree } from "../markdown/wordsHast";
 import ChatMarkdown from "./ChatMarkdown";
 import { ChunkedMarkdown } from "./files/ChunkedMarkdown";
 import { markdownPieces } from "./files/markdownPieces";
-import { chatMarkdownClipboardPayload, serializeRenderedMarkdownFragment, serializeTableElementForChat, serializeTableElementToCsv, serializeTableElementToHtml } from "@t3tools/shared/markdownClipboard";
+import {
+  chatMarkdownClipboardPayload,
+  serializeRenderedMarkdownFragment,
+  serializeTableElementForChat,
+  serializeTableElementToCsv,
+  serializeTableElementToHtml,
+} from "@t3tools/shared/markdownClipboard";
 import { readAloudController } from "../speech/readAloud";
-import { jumpReadAloudOnClick, readAloudHighlightRoot, readAloudSourceAt } from "../speech/readAloudHighlight";
+import {
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+  readAloudSourceAt,
+} from "../speech/readAloudHighlight";
 
 const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
   workspaceSearch: vi.fn(),

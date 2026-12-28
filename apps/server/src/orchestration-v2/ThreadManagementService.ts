@@ -2474,7 +2474,9 @@ const make = Effect.gen(function* () {
     const read = Effect.fnUntraced(function* () {
       const {
         thread: { activeProviderThreadId },
-      } = yield* orchestrator.getThreadRecords(input.threadId, []).pipe(Effect.mapError(unavailable));
+      } = yield* orchestrator
+        .getThreadRecords(input.threadId, [])
+        .pipe(Effect.mapError(unavailable));
       // Without the filter this also reads the provider thread of every subagent the thread ever had.
       const records = yield* orchestrator
         .getThreadRecords(input.threadId, ["providerThreads"], {

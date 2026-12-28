@@ -326,7 +326,7 @@ it("notifies for a request added while a cursor-only snapshot keeps the thread l
   const initial = shell();
   app.setEnvironmentIds(["one"]);
   state.shells.set("one", initial);
-    await delivered();
+  await delivered();
   app.start();
 
   state.shells.set("one", {
@@ -334,7 +334,7 @@ it("notifies for a request added while a cursor-only snapshot keeps the thread l
     snapshot: Option.map(initial.snapshot, (value) => ({ ...value, snapshotSequence: 1 })),
   });
   registry.set(noRequestsAtom, new Map([["thread", "approval"]]));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent[0]?.title).toBe("Needs you");
 });
@@ -362,7 +362,7 @@ it("presents Done completion notifications in blue, and lets orange win badge to
   await using app = setup();
   state.mode = "notifications-and-sound";
   state.shells.set("one", shell({}, { id: "other" }));
-    await delivered();
+  await delivered();
   app.start();
   state.shells.set(
     "one",
@@ -373,7 +373,7 @@ it("presents Done completion notifications in blue, and lets orange win badge to
       { id: "other" },
     ),
   );
-    await delivered();
+  await delivered();
   expect(TestNotification.sent.map((sent) => sent.title)).toEqual(["Done"]);
   expect(TestNotification.sent[0]?.options.icon).toContain("3b82f6");
   expect(state.badge).toHaveBeenLastCalledWith(1, "blue");
@@ -388,7 +388,7 @@ it("presents Done completion notifications in blue, and lets orange win badge to
       { id: "other", hasPendingUserInput: true },
     ),
   );
-    await delivered();
+  await delivered();
   expect(state.badge).toHaveBeenLastCalledWith(2, "orange");
 });
 
@@ -446,7 +446,7 @@ it.each([false, true])(
         ...watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, []),
         status: "cached",
       });
-    await delivered();
+      await delivered();
       vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
       expect(titles()).toEqual(["Done"]);
     }
@@ -549,14 +549,14 @@ it("closes a completion notification once the thread is read on another client",
     }),
   });
   state.shells.set("one", completed(null));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   const notification = TestNotification.sent[0]!;
   expect(notification.title).toBe("Done");
   expect(state.badge).toHaveBeenLastCalledWith(1, "blue");
 
   state.shells.set("one", completed("2026-09-13T07:06:00.000Z"));
-    await delivered();
+  await delivered();
   expect(notification.close).toHaveBeenCalled();
   expect(state.badge).toHaveBeenLastCalledWith(0, "blue");
 });
@@ -573,7 +573,7 @@ it("stays quiet for finished turns but still alerts approvals when only notifyin
     }),
   );
   state.shells.set("two", shell({ hasPendingApprovals: true }));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent[0]?.title).toBe("Needs you");
   expect(state.sound).toHaveBeenCalledTimes(1);
@@ -590,7 +590,7 @@ it("clears the macOS badge on focus without withdrawing the clickable banner", a
   });
   app.start();
   state.shells.set("one", shell({ hasPendingApprovals: true }));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   const first = TestNotification.sent[0]!;
   onNotificationBadgeClear.mock.calls[0]![0]();
@@ -599,7 +599,7 @@ it("clears the macOS badge on focus without withdrawing the clickable banner", a
   expect(first.close).not.toHaveBeenCalled();
 
   state.shells.set("two", shell({ hasPendingApprovals: true }));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
   expect(state.badge).toHaveBeenLastCalledWith(1, "orange");
   window.dispatchEvent(new Event("focus"));
@@ -613,7 +613,7 @@ it("clears the macOS badge on focus without withdrawing the clickable banner", a
   const second = TestNotification.sent[1]!;
   expect(second.close).not.toHaveBeenCalled();
   state.shells.set("two", shell({ hasPendingApprovals: true, pendingRequestId: "request-2" }));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(3));
   const replacement = TestNotification.sent[2]!;
   expect(replacement.tag).not.toBe(second.tag);
@@ -632,7 +632,7 @@ it("gives each Windows notification for a thread its own tag and closes the prev
     shell({ hasPendingApprovals: true, pendingRequestId });
   state.shells.set("one", waiting("request-1"));
   state.shells.set("one", waiting("request-2"));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
   const [first, second] = TestNotification.sent;
   expect(second!.tag).not.toBe(first!.tag);
@@ -654,7 +654,7 @@ it("follows this tab's project filter without replaying suppressed alerts", asyn
 
   useUiStateStore.setState({ sidebarProjectScopeKeys: ["one:/repo/other"] });
   state.shells.set("one", completed("turn", "2026-09-13T07:00:01.000Z"));
-    await delivered();
+  await delivered();
   expect(titles()).toEqual([]);
   expect(state.sound).not.toHaveBeenCalled();
 
@@ -666,7 +666,7 @@ it("follows this tab's project filter without replaying suppressed alerts", asyn
     shell({ latestTurn: { turnId: "next", state: "running", completedAt: null } }),
   );
   state.shells.set("one", completed("next", "2026-09-13T07:00:05.000Z"));
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(titles()).toEqual(["Done"]);
 
@@ -685,7 +685,7 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
       latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" },
     }),
   );
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Done"]);
 });
@@ -717,7 +717,7 @@ const sideChat = (latestTurn: (typeof thread)["latestTurn"], hasPendingApprovals
 it("notifies when a side chat finishes", async () => {
   await using app = setup();
   state.shells.set("one", sideChat(thread.latestTurn));
-    await delivered();
+  await delivered();
   app.start();
   // Its requests notify through the parent, so only the result is its own.
   state.shells.set("one", sideChat(thread.latestTurn, true));
@@ -725,7 +725,7 @@ it("notifies when a side chat finishes", async () => {
     "one",
     sideChat({ turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" }),
   );
-    await delivered();
+  await delivered();
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent[0]?.title).toBe("Done");
   expect(TestNotification.sent[0]?.options.body).toBe("Side question");

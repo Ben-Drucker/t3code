@@ -1164,8 +1164,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     unread: attentionDot === "blue",
   });
   const { isWoke } = presentation;
-  const connecting =
-    status === "connecting" || status === "reconnecting" || status === "offline";
+  const connecting = status === "connecting" || status === "reconnecting" || status === "offline";
   const topStatus =
     !connecting && attentionDot === "orange"
       ? {
@@ -1475,7 +1474,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
                 shouldRecede
                   ? "text-secondary-label"
-                  : props.isActive || isWoke || attentionDot !== null || status === "action" || status === "request"
+                  : props.isActive ||
+                      isWoke ||
+                      attentionDot !== null ||
+                      status === "action" ||
+                      status === "request"
                     ? "text-foreground"
                     : "text-secondary-label/70",
               ),

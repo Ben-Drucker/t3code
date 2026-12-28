@@ -149,10 +149,7 @@ export function TimelineMinimap({
       ? 0
       : Math.max(
           0,
-          Math.min(
-            railHeight,
-            resolveTimelineMinimapItemOffset(resolvedActiveIndex) - scrollTop,
-          ),
+          Math.min(railHeight, resolveTimelineMinimapItemOffset(resolvedActiveIndex) - scrollTop),
         );
   const resolvedCurrentIndex =
     currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
@@ -387,49 +384,46 @@ export function TimelineMinimap({
             className="absolute inset-y-0 left-0 w-8 overflow-hidden"
             style={maskImage ? { maskImage } : undefined}
           >
-          {items.map((item, index) => {
-            const top = resolveTimelineMinimapItemOffset(index) - scrollTop;
-            const activeDistance =
-              resolvedActiveIndex === null ? null : Math.abs(index - resolvedActiveIndex);
-            return (
-              // Compositor-friendly on purpose: in-view state and the hover
-              // fisheye animate constantly (every scroll tick and streaming
-              // update flips a band of strips), so the strip animates only
-              // transform and opacity.
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
-                  activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
-                  activeDistance === 0
-                    ? "scale-x-100"
-                    : activeDistance === 1
-                      ? "scale-x-[0.667]"
-                      : activeDistance === 2
-                        ? "scale-x-[0.417]"
-                        : "scale-x-[0.333]",
-                )}
-                data-in-view="false"
-                data-minimap-strip
-                key={item.id}
-                ref={(node) => {
-                  if (!node) return;
-                  stripMap.set(item.id, node);
-                  return () => {
-                    if (stripMap.get(item.id) === node) stripMap.delete(item.id);
-                  };
-                }}
-                style={{ top }}
-              />
-            );
-          })}
+            {items.map((item, index) => {
+              const top = resolveTimelineMinimapItemOffset(index) - scrollTop;
+              const activeDistance =
+                resolvedActiveIndex === null ? null : Math.abs(index - resolvedActiveIndex);
+              return (
+                // Compositor-friendly on purpose: in-view state and the hover
+                // fisheye animate constantly (every scroll tick and streaming
+                // update flips a band of strips), so the strip animates only
+                // transform and opacity.
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+                    activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
+                    activeDistance === 0
+                      ? "scale-x-100"
+                      : activeDistance === 1
+                        ? "scale-x-[0.667]"
+                        : activeDistance === 2
+                          ? "scale-x-[0.417]"
+                          : "scale-x-[0.333]",
+                  )}
+                  data-in-view="false"
+                  data-minimap-strip
+                  key={item.id}
+                  ref={(node) => {
+                    if (!node) return;
+                    stripMap.set(item.id, node);
+                    return () => {
+                      if (stripMap.get(item.id) === node) stripMap.delete(item.id);
+                    };
+                  }}
+                  style={{ top }}
+                />
+              );
+            })}
           </div>
           {activeItem ? (
             // Display-only: it overlaps the message column, and the strip keeps tracking beneath it.
-            <span
-              className="absolute left-8 w-80 -translate-y-1/2"
-              style={{ top: activeTopPx }}
-            >
+            <span className="absolute left-8 w-80 -translate-y-1/2" style={{ top: activeTopPx }}>
               <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
                 <span
                   dir="auto"

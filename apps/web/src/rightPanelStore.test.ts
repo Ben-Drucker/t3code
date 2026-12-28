@@ -3,7 +3,22 @@ import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useClosedViewStore } from "./closedViewStore";
 import { createMemoryStorage } from "./lib/storage";
-import { hostRightPanel, isPreviewFileSurface, migratePersistedRightPanelState, openPanelInPlace, pullRequestSurface, pullRequestSurfaceId, withPullRequestUrlHost, selectActiveRightPanel, selectActiveRightPanelSurface, selectThreadPanelOpen, selectThreadRightPanelState, showPanelOnPage, startPanelOpen, useRightPanelStore } from "./rightPanelStore";
+import {
+  hostRightPanel,
+  isPreviewFileSurface,
+  migratePersistedRightPanelState,
+  openPanelInPlace,
+  pullRequestSurface,
+  pullRequestSurfaceId,
+  withPullRequestUrlHost,
+  selectActiveRightPanel,
+  selectActiveRightPanelSurface,
+  selectThreadPanelOpen,
+  selectThreadRightPanelState,
+  showPanelOnPage,
+  startPanelOpen,
+  useRightPanelStore,
+} from "./rightPanelStore";
 import { reopenClosedView } from "./reopenClosedView";
 
 const refA = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-A"));

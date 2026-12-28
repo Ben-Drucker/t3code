@@ -62,6 +62,7 @@
     "environmentName": { "value": "", "locked": true },
     "fallbackModelSelection": { "value": null, "locked": true },
     "deleteOldToolCalls": { "value": false, "locked": true },
+    "harnessModelSelections": { "value": {}, "locked": false },
     "fastWorktreeCheckout": { "value": false, "locked": true },
     "favorites": { "value": null, "locked": true },
     "ghqCloneLayout": { "value": false, "locked": true },

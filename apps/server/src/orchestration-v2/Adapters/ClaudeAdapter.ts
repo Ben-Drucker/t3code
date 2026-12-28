@@ -9781,7 +9781,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                       ...itemBase,
                       type: "file_change" as const,
                       fileName,
-                      operation: claudeFileOperation(input.classification.normalizedName, input.output),
+                      operation: claudeFileOperation(
+                        input.classification.normalizedName,
+                        input.output,
+                      ),
                       ...(fallback.oldStr === undefined ? {} : { oldStr: fallback.oldStr }),
                       ...(fallback.newStr === undefined ? {} : { newStr: fallback.newStr }),
                       ...(resolvedDiffStr === undefined ? {} : { diffStr: resolvedDiffStr }),

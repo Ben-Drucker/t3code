@@ -31,8 +31,8 @@ export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
 export const ANTIGRAVITY_AUTH_BROWSER_MARKER = "__T3_ANTIGRAVITY_AUTH_URL__";
 export const ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE =
   "Sign in to Antigravity in Settings before you continue.";
-export const T3_ANTIGRAVITY_TERMINAL_ENV = "T3_ANTIGRAVITY_TERMINAL_TOOL";
-export const T3_ANTIGRAVITY_TERMINAL_TOOL = "t3_terminal_run";
+const T3_ANTIGRAVITY_TERMINAL_ENV = "T3_ANTIGRAVITY_TERMINAL_TOOL";
+const T3_ANTIGRAVITY_TERMINAL_TOOL = "t3_terminal_run";
 
 const maxAuthorizationUrlLength = 16_384;
 const maxBrowserHelperLineLength =

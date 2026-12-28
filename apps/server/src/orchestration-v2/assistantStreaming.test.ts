@@ -20,7 +20,6 @@ const textOf = (event: ProviderAdapter.ProviderAdapterEvent | null) =>
     ? event.turnItem.text
     : null;
 
-
 describe("V2 live streaming filter", () => {
   it("delivers partial text mid-paragraph in live mode, unlike paragraph mode", () => {
     const partial = reasoningUpdate("Thinking about the first");

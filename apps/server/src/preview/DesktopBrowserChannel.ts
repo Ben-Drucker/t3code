@@ -303,7 +303,7 @@ const make = Effect.gen(function* () {
           return Effect.void;
         },
       ),
-    viewerSize: Effect.fn("DesktopBrowserChannel.viewerSize")(function () {
+      viewerSize: Effect.fn("DesktopBrowserChannel.viewerSize")(function () {
         return Effect.void;
       }),
       isShown: () => false,

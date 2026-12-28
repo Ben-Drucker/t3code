@@ -523,8 +523,8 @@ function OptionMenuRow(props: {
                 <span className="flex items-center gap-3">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span dir="auto" className="truncate">
-                        {choice.label}
-                      </span>
+                      {choice.label}
+                    </span>
                     {choice.description ? (
                       <span dir="auto" className="line-clamp-2 text-muted-foreground text-xs">
                         {choice.description}
@@ -560,9 +560,7 @@ function OptionSwitchRow(props: {
     <label className={cn(OPTION_ROW, "has-focus-visible:bg-foreground/[0.09]")}>
       <OptionRowText
         label={descriptor.label}
-        value={
-          checked ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`
-        }
+        value={checked ? gt({ context: "option state" })`On` : gt({ context: "option state" })`Off`}
         description={descriptor.disabledReason}
       />
       <Switch

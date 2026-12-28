@@ -49,7 +49,7 @@ function Host({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function composerMainSurfaceClassName(className?: string) {
+function composerMainSurfaceClassName(className?: string) {
   return cn(
     "group relative z-10 rounded-2xl p-px",
     outlineClasses,

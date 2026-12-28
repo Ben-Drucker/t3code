@@ -238,7 +238,7 @@ function tokenStartForCursor(text: string, cursor: number): number {
 }
 
 // URLSearchParams encodes spaces as + and counts astral characters as one UTF-8 sequence.
-export function citationCommentOffsets(source: string, comment: string): number[] {
+function citationCommentOffsets(source: string, comment: string): number[] {
   const start = source.lastIndexOf("&comment=");
   const offsets = [start < 0 ? source.length : start + "&comment=".length];
   for (const character of comment) {

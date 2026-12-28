@@ -4520,4 +4520,3 @@ const flavor = makeAntigravityAcpAdapterFlavor({
   withProcess: (_stop, task) => task,
   defaultModel: Effect.undefined,
 });
-
