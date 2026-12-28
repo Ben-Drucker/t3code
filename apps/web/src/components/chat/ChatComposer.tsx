@@ -184,6 +184,7 @@ import {
   readComposerDraftPrompt,
   resolveLiveComposerDraftTarget,
   useComposerDraftStore,
+  withStickyModelOptions,
   useComposerThreadDraft,
 } from "../../composerDraftStore";
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
@@ -2979,7 +2980,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         collapsedCursor: activeAgentConfigMenu?.collapsedCursor ?? snapshot.cursor,
         instanceId: selectedInstanceId,
         model: selectedModel,
-        options: composerModelOptions?.[selectedInstanceId] ?? [],
+        // The thread's effective options, so a saved "Compact at" shows instead of Default.
+        options: selectedModelSelection.options ?? [],
         searchQuery: matchesAgentModelRow(trigger.query) ? "" : trigger.query,
       });
       setAgentConfigMenuState(null);
@@ -5743,7 +5745,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       collapsedCursor: agentConfigDraft.collapsedCursor,
                       instanceId,
                       model,
-                      options: options ?? [],
+                      options:
+                        options ??
+                        withStickyModelOptions(createModelSelection(instanceId, model)).options ??
+                        [],
                       ...(agentConfigDraft.toolset === undefined
                         ? {}
                         : { toolset: agentConfigDraft.toolset }),
