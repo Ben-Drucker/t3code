@@ -44,7 +44,8 @@ export function assertOpenCode2SimpleOutput(
     models: ["opencode/space-bunny-free"],
   });
   assert.deepInclude(providerTurn?.tokenUsage, {
-    usedTokens: 8701 + 489 + 113,
+    // This build counts reasoning tokens toward context, against the "Compact at" limit.
+    usedTokens: 8701 + 489 + 113 + 147,
     maxTokens: 524288,
   });
 }

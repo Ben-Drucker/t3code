@@ -1,7 +1,4 @@
-import {
-  backgroundCompactionDescription,
-  managedCapabilityDenial,
-} from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
@@ -59,7 +56,6 @@ export function LabsSettingsPanel() {
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
-        <BackgroundCompactionRow />
         <FastWorktreeCheckoutRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
         <DeleteOldToolCallsRow />
@@ -437,32 +433,6 @@ function WorkflowSkippedRunsRow() {
             </NumberFieldGroup>
           </NumberField>
         </div>
-      }
-    />
-  );
-}
-
-function BackgroundCompactionRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  const m = useMessages();
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("background-compaction-beta")}
-      settingKeys={["backgroundCompactionEnabled"]}
-      description={m(backgroundCompactionDescription)}
-      control={
-        <ScopedSwitch
-          settingKeys={["backgroundCompactionEnabled"]}
-          checked={settings.backgroundCompactionEnabled}
-          onCheckedChange={(checked) =>
-            updateSettings({ backgroundCompactionEnabled: Boolean(checked) })
-          }
-          aria-label={gt`Background compaction`}
-        />
       }
     />
   );

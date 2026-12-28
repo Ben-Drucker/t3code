@@ -2,7 +2,10 @@ import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { contextMenuSourceOf } from "../../contextMenuSource";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  assistantCitationsToPlainText,
+  collectAssistantCitations,
+} from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { T, useGT, useMessages, plural, part } from "gt-react";
@@ -40,6 +43,14 @@ import {
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayout";
+
+/** A quote is followed by a line break, which would cut a one-line preview before the typed text. */
+function joinCitationsToTypedText(prompt: string): string {
+  return collectAssistantCitations(prompt).reduceRight(
+    (text, { end }) => (text[end] === "\n" ? `${text.slice(0, end)} ${text.slice(end + 1)}` : text),
+    prompt,
+  );
+}
 
 /**
  * As tall as a thread card with something for every item on the layout, but never shorter than the
@@ -152,7 +163,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     assistantCitationsToPlainText(
       composerFileLinksToPlainText(
         replaceComposerContextReferences(
-          composer.prompt,
+          joinCitationsToTypedText(composer.prompt),
           (occurrence) =>
             (occurrence.kind === "terminal"
               ? terminalLabels.get(occurrence.contextId)

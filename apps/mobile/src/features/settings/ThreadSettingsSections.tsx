@@ -1,4 +1,3 @@
-import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
@@ -121,12 +120,6 @@ export function SettingsLabsRouteScreen() {
           capability="deleteOldToolCalls"
           setting="deleteOldToolCalls"
           description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
-        />
-        <MachineBetaSection
-          title={gt`Background compaction`}
-          icon="arrow.down.right.and.arrow.up.left"
-          setting="backgroundCompactionEnabled"
-          description={m(backgroundCompactionDescription)}
         />
       </ScrollView>
     </SettingsScreen>
@@ -350,8 +343,7 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "deleteOldToolCalls"
-  | "threadGroupsEnabled"
-  | "backgroundCompactionEnabled";
+  | "threadGroupsEnabled";
 
 /** One switch per connected machine that offers the beta, since each machine's own setting decides. */
 function MachineBetaSection({
