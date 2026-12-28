@@ -5,6 +5,8 @@ import { useDisplayScale } from "../../hooks/useDisplayScale";
 type AttachmentImageProps = ComponentProps<"img"> & {
   name: string;
   mimeType?: string | undefined;
+  allowLargeFile?: boolean;
+  onDecodeError?: (cause: unknown) => void;
   nativeDensity?: boolean;
   inlineMaxHeight?: string;
   intrinsicSize?: { width: number; height: number } | undefined;
@@ -16,6 +18,8 @@ const loadImageDecoder = () => import("../files/decodeImagePreview");
 export function AttachmentImage({
   name,
   mimeType,
+  allowLargeFile = false,
+  onDecodeError,
   nativeDensity = false,
   inlineMaxHeight = "30rem",
   intrinsicSize,
@@ -64,7 +68,14 @@ export function AttachmentImage({
     /\.tiff?$/i.test(name) ||
     /^image\/tiff$/i.test(mimeType ?? "");
   return fallback ? (
-    <DecodedImage key={props.src} {...imageProps} name={name} mimeType={mimeType} />
+    <DecodedImage
+      key={JSON.stringify([props.src, allowLargeFile])}
+      {...imageProps}
+      name={name}
+      mimeType={mimeType}
+      allowLargeFile={allowLargeFile}
+      {...(onDecodeError ? { onDecodeError } : {})}
+    />
   ) : (
     <img {...imageProps} />
   );
@@ -72,7 +83,15 @@ export function AttachmentImage({
 
 type DecodeAttempt = { readonly controller: AbortController; objectUrl?: string };
 
-function DecodedImage({ name, mimeType, src, onError, ...props }: AttachmentImageProps) {
+function DecodedImage({
+  name,
+  mimeType,
+  src,
+  onError,
+  allowLargeFile,
+  onDecodeError,
+  ...props
+}: AttachmentImageProps) {
   const [previewUrl, setPreviewUrl] = useState<string>();
   // One decode per mount; the parent keys this component by src.
   const decodeRef = useRef<DecodeAttempt | null>(null);
@@ -90,13 +109,16 @@ function DecodedImage({ name, mimeType, src, onError, ...props }: AttachmentImag
           src,
           /\.hei[cf]$/i.test(name) || /^image\/hei[cf]$/i.test(mimeType ?? ""),
           signal,
+          allowLargeFile,
         );
         if (signal.aborted) return;
         attempt.objectUrl = URL.createObjectURL(blob);
         setPreviewUrl(attempt.objectUrl);
       })
-      .catch(() => {
-        if (!signal.aborted) onError?.(event);
+      .catch((cause: unknown) => {
+        if (signal.aborted) return;
+        if (onDecodeError) onDecodeError(cause);
+        else onError?.(event);
       });
   };
 

@@ -1,13 +1,8 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import {
-  CommandId,
-  MessageId,
-  ProviderDriverKind,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

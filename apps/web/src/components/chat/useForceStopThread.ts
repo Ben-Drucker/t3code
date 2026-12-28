@@ -1,8 +1,9 @@
-import { msg } from "gt-react";
+import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, RunId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useState } from "react";
 
@@ -17,6 +18,7 @@ import { toastManager } from "../ui/toast";
 
 /** Force stop for an agent that no longer answers Stop; shared by every place that offers it. */
 export function useForceStopThread(environmentId: EnvironmentId) {
+  const m = useMessages();
   const forceStop = useAtomCommand(orchestrationEnvironment.forceStopThread);
   const permitted = useAtomValue(
     orchestrationEnvironment.forceStopThread.permissionAtom(environmentId),
@@ -56,10 +58,14 @@ export function useForceStopThread(environmentId: EnvironmentId) {
         type: "info",
         title: m(msg("Turn stopped; the agent process kept running")),
         description: m(
-          msg(
-            "{others, plural, =0 {It is shared with other working threads. Stop those to free it.} one {It is shared with {others} working thread. Stop that thread to free it.} other {It is shared with {others} working threads. Stop those to free it.}}",
+          msg`${plural(
             { others },
-          ),
+            {
+              "=0": "It is shared with other working threads. Stop those to free it.",
+              one: part`It is shared with ${{ others }} working thread. Stop that thread to free it.`,
+              other: part`It is shared with ${{ others }} working threads. Stop those to free it.`,
+            },
+          )}`,
         ),
       });
     }
@@ -72,6 +78,7 @@ export function useForceStopThread(environmentId: EnvironmentId) {
  * MCP servers, and settings. Works for any environment, so one instance serves the whole sidebar.
  */
 export function useRestartThreadHarness() {
+  const m = useMessages();
   const forceStop = useAtomCommand(orchestrationEnvironment.forceStopThread);
   const serverConfigs = useServerConfigs();
   const canRestartHarness = (environmentId: EnvironmentId) =>

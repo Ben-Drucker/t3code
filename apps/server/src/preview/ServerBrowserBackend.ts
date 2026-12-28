@@ -1,4 +1,4 @@
-import type { PreviewAutomationRequest } from "@t3tools/contracts";
+import type { PreviewAutomationRequest } from "@t3tools/contracts/previewAutomation";
 
 export interface ServerBrowserHistoryInput {
   readonly threadId: string;

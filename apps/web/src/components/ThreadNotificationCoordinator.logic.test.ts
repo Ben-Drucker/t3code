@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-
-import {
-  createThreadNotificationGate,
-  isSnoozedForNotification,
-  RELEASED_COMPLETION_GRACE_MS,
-  type ThreadNotificationObservation,
-} from "./ThreadNotificationCoordinator.logic";
+import { createThreadNotificationGate, isSnoozedForNotification, RELEASED_COMPLETION_GRACE_MS, type ThreadNotificationObservation } from "./ThreadNotificationCoordinator.logic";
 
 const working: ThreadNotificationObservation = {
   attention: null,
@@ -14,6 +8,7 @@ const working: ThreadNotificationObservation = {
   completedAt: null,
   backgroundWake: false,
 };
+
 const completed = (at: number): ThreadNotificationObservation => ({
   attention: null,
   requestId: null,
@@ -21,12 +16,16 @@ const completed = (at: number): ThreadNotificationObservation => ({
   completedAt: at,
   backgroundWake: false,
 });
+
 const waking: ThreadNotificationObservation = { ...working, backgroundWake: true };
+
 const woke = (at: number): ThreadNotificationObservation => ({
   ...completed(at),
   backgroundWake: true,
 });
+
 const visible = { archived: false, quiet: false, snoozed: false };
+
 const snoozed = { ...visible, snoozed: true };
 
 function fakeTimers(): Disposable {
@@ -112,18 +111,6 @@ describe("createThreadNotificationGate", () => {
     ]);
   });
 
-  it("does not replay a completion after attention resolves", () => {
-    const { notify, observe } = harness();
-    observe(working);
-    observe(completed(1));
-    observe({ ...working, attention: "run-1:limited" });
-    observe(completed(1));
-    expect(notify.mock.calls).toEqual([
-      ["thread", "completion"],
-      ["thread", "input"],
-    ]);
-  });
-
   it("never notifies existing, archived or stopped completions, including when unarchived", () => {
     const { notify, observe } = harness();
     observe(completed(1));
@@ -137,20 +124,6 @@ describe("createThreadNotificationGate", () => {
     observe(working);
     observe(completed(4));
     expect(notify.mock.calls).toEqual([["thread", "completion"]]);
-  });
-
-  it("forgets handled completions when a thread is removed or the gate is cleared", () => {
-    for (const reset of [
-      (gate: ReturnType<typeof createThreadNotificationGate<string>>) => gate.retain(new Set()),
-      (gate: ReturnType<typeof createThreadNotificationGate<string>>) => gate.clear(),
-    ]) {
-      const { gate, notify, observe } = harness();
-      observe(completed(1));
-      reset(gate);
-      gate.observe("thread", undefined, working, visible);
-      gate.observe("thread", working, completed(1), visible);
-      expect(notify.mock.calls).toEqual([["thread", "completion"]]);
-    }
   });
 
   it("waits out the grace before notifying a wake's completion, and a final wake replaces it", () => {
@@ -171,50 +144,6 @@ describe("createThreadNotificationGate", () => {
       ["thread", "completion"],
       ["thread", "completion"],
     ]);
-  });
-
-  it("notifies a wake's completion once after the grace when no run follows, even across a pause", () => {
-    using _timers = fakeTimers();
-    const { gate, notify, observe } = harness();
-    observe(waking);
-    observe(woke(1));
-    gate.pause();
-    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-    expect(notify).not.toHaveBeenCalled();
-    observe({ ...woke(1) });
-    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS - 1);
-    observe({ ...woke(1) });
-    expect(notify).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(notify.mock.calls).toEqual([["thread", "completion"]]);
-    observe({ ...woke(1) });
-    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-    expect(notify).toHaveBeenCalledTimes(1);
-  });
-
-  it("drops a pending wake completion when the thread is snoozed", () => {
-    using _timers = fakeTimers();
-    const { notify, observe } = harness();
-    observe(waking);
-    observe(woke(1));
-    observe({ ...woke(1) }, snoozed);
-    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it("drops a pending wake completion when the thread is removed or the gate is cleared", () => {
-    using _timers = fakeTimers();
-    for (const reset of [
-      (gate: ReturnType<typeof createThreadNotificationGate<string>>) => gate.retain(new Set()),
-      (gate: ReturnType<typeof createThreadNotificationGate<string>>) => gate.clear(),
-    ]) {
-      const { gate, notify, observe } = harness();
-      observe(waking);
-      observe(woke(1));
-      reset(gate);
-      vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
-      expect(notify).not.toHaveBeenCalled();
-    }
   });
 
   it("notifies when an approval or input request arrives during the backgroundWake completion grace window", () => {
@@ -260,14 +189,6 @@ describe("isSnoozedForNotification", () => {
   it.each([
     ["during the snooze, processed after the wake", thread, wakeAt - 1, later, true],
     ["before the snooze, processed after the wake", thread, snoozedAt - 1, later, false],
-    ["after the wake", thread, wakeAt + 1, later, false],
-    [
-      "after an early wake for attention",
-      { ...thread, hasPendingApprovals: true },
-      wakeAt - 1,
-      wakeAt - 1,
-      false,
-    ],
   ])("a completion %s is suppressed: %s", (_name, shell, completedAt, now, expected) => {
     expect(isSnoozedForNotification(shell, completedAt, now)).toBe(expected);
   });

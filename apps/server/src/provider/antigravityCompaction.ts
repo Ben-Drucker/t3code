@@ -1,4 +1,4 @@
-import type { ModelCapabilities } from "@t3tools/contracts";
+import type { ModelCapabilities } from "@t3tools/contracts/model";
 import { contextLimitDescriptor } from "@t3tools/shared/contextWindow";
 
 export function antigravityContextWindow(model: string): number {

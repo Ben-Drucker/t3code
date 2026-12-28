@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   paceRemainingPercent,
   remainingPercent,
@@ -37,7 +37,7 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
   });
   if (rows.length === 0) return null;
   return (
-    <View accessibilityLabel={gt("All providers' usage")} className="mx-4 mb-1 mt-3 gap-1.5 px-1">
+    <View accessibilityLabel={gt`All providers' usage`} className="mx-4 mb-1 mt-3 gap-1.5 px-1">
       {rows.map((row) => {
         const left = remainingPercent(row.window);
         const tick = paceRemainingPercent(row.window, now);
@@ -46,7 +46,7 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
           <View
             key={row.key}
             accessible
-            accessibilityLabel={gt("{name}: {left}% left", { name: row.label, left })}
+            accessibilityLabel={gt`${{ name: row.label }}: ${{ left }}% left`}
             className="h-5 flex-row items-center gap-3"
           >
             <Text numberOfLines={1} className="w-24 text-xs text-foreground-muted">

@@ -75,6 +75,7 @@ function buildItems(query: string): ComposerCommandItem[] {
 
 function Harness() {
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
+  const composerFormRef = useRef<HTMLFormElement>(null);
   const [prompt, setPrompt] = useState({ value: "", cursor: 0 });
   const [menu, setMenu] = useState<{
     readonly insertAt: number;
@@ -131,6 +132,8 @@ function Harness() {
       {menu ? (
         <ComposerCommandMenu
           listId="test-agent-config-list"
+          composerFormRef={composerFormRef}
+          onDismiss={() => dismiss({ restoreFocus: false })}
           items={items}
           resolvedTheme="dark"
           isLoading={false}

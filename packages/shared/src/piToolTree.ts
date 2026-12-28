@@ -1,4 +1,4 @@
-import type { PiTool, PiToolChoice, PiToolChoices } from "@t3tools/contracts";
+import type { PiTool, PiToolChoice, PiToolChoices } from "@t3tools/contracts/composerTools";
 import { piToolPath } from "./piToolExposure.ts";
 
 /** Harnesses whose threads can choose which tools load up front, wait, or are removed. */

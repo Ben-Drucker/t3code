@@ -1,4 +1,5 @@
-import { ProviderDriverKind, type ServerProviderModel } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ServerProviderModel } from "@t3tools/contracts/server";
 import { parseAgentConfigChip, parseAgentToolChip } from "@t3tools/shared/composerInlineTokens";
 import { getProviderOptionCurrentLabel, getProviderOptionDescriptors } from "@t3tools/shared/model";
 

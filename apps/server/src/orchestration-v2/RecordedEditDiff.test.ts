@@ -1,4 +1,4 @@
-import { NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { DateTime } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { recordedEditDiff } from "./RecordedEditDiff.ts";

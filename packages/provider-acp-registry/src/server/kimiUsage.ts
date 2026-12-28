@@ -2,7 +2,10 @@
  * Fork: Kimi Code quota from the CLI's own sign-in; never refreshes the token. Endpoint, credential
  * files and response shape verified against a real account on Kimi Code 2.3.3.
  */
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type {
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts/providerUsageLimits";
 import {
   makeUnavailableUsageLimits,
   makeUsageLimits,

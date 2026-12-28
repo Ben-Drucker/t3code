@@ -1,4 +1,5 @@
-import type { EnvironmentId, ModelSelection, RecentModelConfiguration } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection, RecentModelConfiguration } from "@t3tools/contracts/modelSelection";
 import {
   readRecentModelConfigurations,
   rememberRecentModelConfiguration,

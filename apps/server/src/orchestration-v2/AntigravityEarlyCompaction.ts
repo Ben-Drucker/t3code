@@ -1,4 +1,4 @@
-import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import { antigravityEarlyCompactionMax } from "../provider/antigravityCompaction.ts";

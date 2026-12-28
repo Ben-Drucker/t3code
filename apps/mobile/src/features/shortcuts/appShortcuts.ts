@@ -1,9 +1,9 @@
 import type { Action } from "expo-quick-actions";
-import { msg } from "gt-react-native";
+import { type M, msg } from "gt-react-native";
 import type { NavigationState } from "@react-navigation/native";
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
-import { m } from "../../i18n/messages";
 import type { RecentThreadShortcut } from "../../persistence/imperative";
 import { isQuickQuestionPreset, type QuickQuestionPreset } from "./quickQuestionPresets";
 
@@ -58,11 +58,11 @@ export function activeThreadRef(state: NavigationState): ScopedThreadRef | null 
   }
 }
 
-function threadShortcutLabel(thread: RecentThreadShortcut): string {
+function threadShortcutLabel(thread: RecentThreadShortcut, m: M): string {
   const title = thread.title.trim();
   return title.length > 0
     ? title
-    : m(msg("Thread", { $context: "fallback name for an untitled thread" }));
+    : m(msg({ context: "fallback name for an untitled thread" })`Thread`);
 }
 
 /** Launcher shortcuts survive updates; allowlist destinations so malformed or stale paths cannot navigate. */
@@ -104,7 +104,7 @@ export function withRecentThreadShortcut(
   ].slice(0, MAX_RECENT_THREAD_SHORTCUTS);
 }
 
-export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut>): Action[] {
+export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut>, m: M): Action[] {
   return [
     {
       id: NEW_TASK_SHORTCUT_ID,
@@ -115,7 +115,7 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
     ...recents.slice(0, MAX_RECENT_THREAD_SHORTCUTS).map((thread): Action => ({
       // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
       id: `thread:${threadShortcutHref(thread)}`,
-      title: threadShortcutLabel(thread),
+      title: threadShortcutLabel(thread, m),
       icon: SHORTCUT_ICON,
       params: { href: threadShortcutHref(thread) },
     })),
@@ -123,7 +123,7 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
 }
 
 /** iOS home screen actions: a quick question with each preset model, then New task (iOS shows four). */
-export function buildQuickQuestionActions(): Action[] {
+export function buildQuickQuestionActions(m: M): Action[] {
   const quickQuestion = (preset: QuickQuestionPreset, title: string, icon: string): Action => ({
     id: `qq:${preset}`,
     title,

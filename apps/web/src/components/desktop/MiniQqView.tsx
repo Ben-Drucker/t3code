@@ -5,12 +5,8 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type {
-  EnvironmentId,
-  ScopedProjectRef,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpIcon, ArrowUpRightIcon, PlusIcon, XIcon } from "lucide-react";

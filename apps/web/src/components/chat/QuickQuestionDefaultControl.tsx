@@ -1,13 +1,10 @@
-import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ProviderOptionSelection,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import { T } from "gt-react";
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { msg, useMessages } from "gt-react";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -20,6 +17,7 @@ export function QuickQuestionDefaultControl(props: {
   readonly model: string;
   readonly options: ReadonlyArray<ProviderOptionSelection> | undefined;
 }) {
+  const m = useMessages();
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const save = useAtomCommand(serverEnvironment.updateSettings, "quick question default model");
   if (!settings || props.model === "") return null;

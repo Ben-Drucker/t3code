@@ -1,9 +1,12 @@
+import { getMessages } from "gt-react-native";
 import * as QuickActions from "expo-quick-actions";
 import { Platform } from "react-native";
 import type { NavigationState } from "@react-navigation/native";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
+import { whenRootNavigationReady } from "../../lib/rootNavigation";
+import { consumeAndroidLaunchIntent } from "../../native/androidLaunchIntent";
 import { environmentCatalog } from "../../connection/catalog";
 import {
   loadRecentThreadShortcuts,
@@ -114,9 +117,11 @@ export function republishAppShortcuts(): void {
 }
 
 function publishQuickQuestionActions(): void {
-  void QuickActions.setItems(buildQuickQuestionActions()).catch((error: unknown) => {
-    console.warn("[app-shortcuts] failed to update home screen actions", error);
-  });
+  void getMessages()
+    .then((m) => QuickActions.setItems(buildQuickQuestionActions(m)))
+    .catch((error: unknown) => {
+      console.warn("[app-shortcuts] failed to update home screen actions", error);
+    });
 }
 
 const activeThreadRefAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
@@ -159,21 +164,49 @@ export function recordAppShortcutNavigationState(state: NavigationState): void {
  * initial Home route makes back return home instead of exiting the app.
  */
 export function installAppShortcuts(navigate: (href: string) => void): () => void {
-  const open = (href: string | null) => {
-    if (href === null) return;
+  const open = (href: string) => {
     const preset = quickQuestionShortcutPreset(href);
     if (preset !== null) requestQuickQuestion(preset);
     else navigate(href);
   };
-  open(QuickActions.initial ? shortcutHref(QuickActions.initial) : null);
-  const subscription = QuickActions.addListener((action) => open(shortcutHref(action)));
+  let disposed = false;
+  let initialNavigationSuperseded = false;
+  const initialHref = QuickActions.initial ? shortcutHref(QuickActions.initial) : null;
+  if (initialHref !== null) {
+    // Wait for root navigation readiness so Android's ReactContext has an attached currentActivity.
+    whenRootNavigationReady(() => {
+      if (disposed) return;
+      void consumeAndroidLaunchIntent("shortcut")
+        .then((shouldNavigate) => {
+          if (!disposed && !initialNavigationSuperseded && shouldNavigate) {
+            open(initialHref);
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn("[app-shortcuts] failed to consume launch shortcut intent", error);
+          if (!disposed && !initialNavigationSuperseded) open(initialHref);
+        });
+    });
+  }
+  const subscription = QuickActions.addListener((action) => {
+    const href = shortcutHref(action);
+    if (href !== null) {
+      initialNavigationSuperseded = true;
+      open(href);
+    }
+  });
   if (Platform.OS === "ios") publishQuickQuestionActions();
-  if (Platform.OS !== "android") return () => subscription.remove();
+  if (Platform.OS !== "android") {
+    return () => {
+      disposed = true;
+      subscription.remove();
+    };
+  }
 
   const recents = createRecentThreadShortcuts({
     load: loadRecentThreadShortcuts,
     save: saveRecentThreadShortcuts,
-    publish: (list) => QuickActions.setItems(buildShortcutActions(list)),
+    publish: async (list) => QuickActions.setItems(buildShortcutActions(list, await getMessages())),
   });
   installedRecents = recents;
   const unsubscribe = appAtomRegistry.subscribe(
@@ -189,6 +222,7 @@ export function installAppShortcuts(navigate: (href: string) => void): () => voi
     { immediate: true },
   );
   return () => {
+    disposed = true;
     if (installedRecents === recents) installedRecents = null;
     subscription.remove();
     unsubscribe();

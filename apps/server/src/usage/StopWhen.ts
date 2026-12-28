@@ -1,12 +1,7 @@
-import {
-  CommandId,
-  MessageId,
-  ProviderInstanceId,
-  ThreadId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-  type UsageLimitSourceSnapshot,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { type ServerProviderUsageWindow, type UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   conditionReached,

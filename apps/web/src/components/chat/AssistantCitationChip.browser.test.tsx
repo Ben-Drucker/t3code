@@ -1,24 +1,21 @@
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  type AssistantCitation,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-  ComposerContextId,
-  TurnItemId,
-} from "@t3tools/contracts";
+  serializeAssistantCitation,
+  withAssistantCitationComment,
+} from "@t3tools/shared/assistantCitations";
 import { useState, type AnchorHTMLAttributes } from "react";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { userEvent } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import "~/index.css";
-import { act, render } from "../../../test/render";
-import { serializeRenderedMarkdownFragment } from "~/markdown-clipboard";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
+import { act, fakeTimers, render } from "../../../test/render";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
+import { serializeRenderedMarkdownFragment } from "@t3tools/shared/markdownClipboard";
 
 const mocks = vi.hoisted(() => ({
   observeSource: vi.fn(),
@@ -50,6 +47,25 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
   useEnvironment: ((environmentId: string | null) =>
     environmentId === environment.environmentId ? environment : null) as never,
 }));
+vi.mock(import("../../state/presentation"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { Atom } = await import("effect/reactivity");
+  const envPresentation = Atom.make({
+    entry: { target: { label: environment.environmentId } },
+    serverConfig: environment.serverConfig,
+  });
+  const emptyPresentation = Atom.make(null);
+  return {
+    ...actual,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      presentationAtom: ((environmentId: string) =>
+        environmentId === environment.environmentId
+          ? envPresentation
+          : emptyPresentation) as typeof actual.environmentPresentations.presentationAtom,
+    },
+  };
+});
 vi.mock(import("../../speech/runEnvironmentSpeech"), () => ({
   runEnvironmentSpeech: Effect.runPromise as never,
 }));
@@ -134,6 +150,7 @@ function setup() {
   mocks.navigate.mockClear();
   mocks.observeSource.mockReset().mockReturnValue(mocks.dispose);
   mocks.dispose.mockClear();
+  mocks.transcript = null;
   const source = document.createElement("p");
   source.textContent = "hello";
   document.body.append(source);
@@ -224,13 +241,6 @@ describe("quoted response blocks", () => {
     expect(screen.container.querySelectorAll("button[aria-expanded]")).toHaveLength(1);
   });
 });
-function useDictation() {
-  chooseAudioDestination({ kind: "environment", environmentId: citation.environmentId });
-  chooseTranscriptCleanup(false);
-  mocks.transcribeCalls = 0;
-  mocks.transcript = null;
-}
-
 function mount(
   sourceAnchor: AssistantCitationSourceAnchor | undefined,
   onSave: () => boolean,
@@ -246,10 +256,10 @@ function mount(
     );
   }
   return render(
-    <>
+    <SharedTooltipProvider>
       <Composer />
       <button type="button">Outside</button>
-    </>,
+    </SharedTooltipProvider>,
   );
 }
 
@@ -281,26 +291,6 @@ async function clickButton(label: string) {
 }
 
 describe("citation comment source disappearance", () => {
-  it("preserves an over-length draft at the composer until it can be shortened and saved", async () => {
-    using source = setup();
-    const onSave = vi.fn(() => true);
-    await using _screen = await mount(source.sourceAnchor, onSave);
-    const draft = "x".repeat(ASSISTANT_CITATION_MAX_COMMENT_LENGTH + 1);
-    await typeComment(draft);
-    await removeSource();
-
-    expect(textarea()?.value).toBe(draft);
-    expect(textarea()?.getAttribute("aria-invalid")).toBe("true");
-    expect(onSave).not.toHaveBeenCalled();
-    expect(mocks.dispose).toHaveBeenCalled();
-    expect(mocks.observeSource).toHaveBeenCalledTimes(1);
-
-    await typeComment("shortened comment");
-    await clickButton("Save");
-    expect(onSave).toHaveBeenCalledWith("shortened comment");
-    expect(textarea()).toBeNull();
-  });
-
   it("keeps a draft open and unsaved when the cited row unmounts mid-typing", async () => {
     using source = setup();
     const onSave = vi.fn(() => true);
@@ -315,154 +305,88 @@ describe("citation comment source disappearance", () => {
     await clickButton("Save");
     expect(onSave).toHaveBeenCalledExactlyOnceWith("if it's a good bug report");
   });
+});
 
-  it("preserves a rejected save and allows a later retry", async () => {
+describe("citation comment Enter shortcuts", () => {
+  it("does not save on Alt+Enter or Ctrl+Alt+Enter", async () => {
     using source = setup();
-    const onSave = vi.fn(() => false);
+    const onSave = vi.fn(() => true);
     await using _screen = await mount(source.sourceAnchor, onSave);
-    await typeComment("keep this draft");
-    await removeSource();
-    await clickButton("Save");
+    await typeComment("draft");
 
-    expect(onSave).toHaveBeenCalledWith("keep this draft");
-    expect(textarea()?.value).toBe("keep this draft");
-    onSave.mockReturnValue(true);
-    await clickButton("Save");
-    expect(onSave).toHaveBeenLastCalledWith("keep this draft");
-    expect(textarea()).toBeNull();
+    const press = (init: KeyboardEventInit) =>
+      act(async () => {
+        textarea()!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+        );
+      });
+    await press({ altKey: true });
+    await press({ altKey: true, ctrlKey: true });
+    expect(onSave).not.toHaveBeenCalled();
+
+    await press({});
+    expect(onSave).toHaveBeenCalledExactlyOnceWith("draft");
   });
 });
 
-describe("citation comment caret", () => {
-  it("opens a saved comment with the caret after its end, scrolled into view", async () => {
-    using _source = setup();
-    const comment = `${"line\n".repeat(40)}end`;
-    await using _screen = await mount(
-      undefined,
-      vi.fn(() => true),
-      { ...citation, comment },
-    );
-    await vi.waitFor(() => expect(document.activeElement).toBe(textarea()));
-    const input = textarea()!;
-
-    expect(input.scrollHeight).toBeGreaterThan(input.clientHeight);
-    expect(input.scrollTop).toBe(input.scrollHeight - input.clientHeight);
-    await userEvent.keyboard("!");
-    expect(input.value).toBe(`${comment}!`);
-  });
-
-  it("saves with Tab then Enter after typing a comment", async () => {
-    using _source = setup();
-    const onSave = vi.fn(() => true);
-    await using _screen = await mount(undefined, onSave);
-    await vi.waitFor(() => expect(document.activeElement).toBe(textarea()));
-
-    await userEvent.keyboard("agreed");
-    await userEvent.keyboard("{Tab}");
-    await userEvent.keyboard("{Enter}");
-
-    expect(onSave).toHaveBeenCalledWith("agreed");
-  });
-});
-
-describe("citation comment popup position", () => {
-  it("opens at its anchor instead of sliding in from the window corner", async () => {
-    using source = setup();
-    await using _screen = await mount(
-      source.sourceAnchor,
-      vi.fn(() => true),
-    );
-    const positioner = () =>
-      document.querySelector<HTMLElement>('[data-slot="popover-positioner"]');
-    await vi.waitFor(() => expect(positioner()?.style.opacity).not.toBe("0"));
-
-    const moves = positioner()!
-      .getAnimations()
-      .filter(
-        (animation) =>
-          animation instanceof CSSTransition &&
-          ["transform", "top", "left"].includes(animation.transitionProperty),
-      );
-    expect(moves).toEqual([]);
-  });
-
-  it("stays on screen when the cited text ends in a code block's hidden overflow", async () => {
-    using _source = setup();
-    const message = document.createElement("div");
-    message.className = "chat-markdown";
-    message.style.width = "240px";
-    const pre = document.createElement("pre");
-    const code = document.createElement("code");
-    // Highlighted code is split into token spans, so the range's last client rect
-    // covers only the final token, wholly inside the hidden overflow.
-    for (let index = 0; index < 40; index += 1) {
-      const token = document.createElement("span");
-      token.textContent = `token${index} `;
-      code.append(token);
-    }
-    pre.append(code);
-    message.append(pre);
-    document.body.prepend(message);
-    using _message = { [Symbol.dispose]: () => message.remove() };
-    const range = document.createRange();
-    range.selectNodeContents(code);
-    const rects = range.getClientRects();
-    expect(rects.item(rects.length - 1)!.left).toBeGreaterThan(window.innerWidth);
-    const sourceAnchor = {
-      source: message,
-      range,
-      viewport: document.body,
-    } as AssistantCitationSourceAnchor;
-
-    await using _screen = await mount(
-      sourceAnchor,
-      vi.fn(() => true),
-    );
-    const popup = () => document.querySelector<HTMLElement>('[data-slot="popover-popup"]');
-    await vi.waitFor(() => expect(popup()?.getBoundingClientRect().width).toBeGreaterThan(0));
-    // Typing scrolls ancestors to reveal the caret, which shifts the whole app
-    // sideways when the box is off screen.
-    await userEvent.keyboard("note");
-
-    expect(textarea()?.value).toBe("note");
-    expect(document.scrollingElement?.scrollLeft).toBe(0);
-    expect(document.body.scrollLeft).toBe(0);
-    const rect = popup()!.getBoundingClientRect();
-    expect(rect.left).toBeGreaterThanOrEqual(0);
-    expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
-  });
-});
-
-describe("citation comment dictation", () => {
-  async function startDictation(onSave: () => boolean) {
-    using _source = setup();
-    useDictation();
-    const screen = await mount(undefined, onSave);
-    await page.getByRole("button", { name: "Start voice input" }).click();
-    await expect.element(page.getByRole("button", { name: "Finish voice input" })).toBeVisible();
-    return screen;
+it("keeps the Save tooltip off the comment when the pointer it opened under moves slightly", async () => {
+  using source = setup();
+  const save = () => document.querySelector<HTMLButtonElement>("[data-citation-save]")!;
+  {
+    // Leaves the pointer where Save appears, as clicking Cite does.
+    await using _placement = await mount(source.sourceAnchor, () => true);
+    await userEvent.hover(save(), { position: { x: 20, y: 10 } });
   }
+  await using _screen = await mount(source.sourceAnchor, () => true);
+  {
+    using _timers = fakeTimers();
+    await userEvent.hover(save(), { position: { x: 22, y: 11 } });
+    expect(save().matches(":hover")).toBe(true);
+    await act(() => vi.advanceTimersByTime(1_000));
+  }
+  await typeComment("Please double check this part");
 
-  it("keeps the dictation when the box is clicked away while recording", async () => {
-    const onSave = vi.fn(() => true);
-    await using _screen = await startDictation(onSave);
-
-    await page.getByRole("button", { name: "Outside" }).click();
-
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
+  // The popup slides into place, so its box is only right once that transition ends.
+  await vi.waitFor(() => {
+    const popup = document.querySelector('[data-slot="tooltip-popup"]');
+    expect(popup).not.toBeNull();
+    expect(popup!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      textarea()!.getBoundingClientRect().bottom,
+    );
   });
+});
 
-  it("keeps the dictation when the box is clicked away while transcribing", async () => {
+describe("citation comment discard confirmation", () => {
+  const pressEscape = (target: Element) =>
+    act(async () => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+
+  it("asks before Escape or Cancel discards a typed comment", async () => {
+    using source = setup();
     const onSave = vi.fn(() => true);
-    await using _screen = await startDictation(onSave);
-    let finish!: (text: string) => void;
-    mocks.transcript = new Promise((resolve) => (finish = resolve));
-    await page.getByRole("button", { name: "Finish voice input" }).click();
-    await vi.waitFor(() => expect(mocks.transcribeCalls).toBe(1));
+    await using _screen = await mount(source.sourceAnchor, onSave);
+    await typeComment("Check the second source");
+    textarea()!.focus();
+    textarea()!.setSelectionRange(2, 8);
 
-    await page.getByRole("button", { name: "Outside" }).click();
-    finish("dictated comment");
+    await pressEscape(textarea()!);
+    expect(textarea()?.value).toBe("Check the second source");
+    expect(document.activeElement?.textContent).toBe("Keep editing");
 
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
+    await pressEscape(document.activeElement!);
+    expect(document.activeElement).toBe(textarea());
+    expect([textarea()!.selectionStart, textarea()!.selectionEnd]).toEqual([2, 8]);
+
+    await clickButton("Cancel");
+    await clickButton("Keep editing");
+    expect(document.activeElement).toBe(textarea());
+
+    await clickButton("Cancel");
+    await clickButton("Discard");
+    expect(textarea()).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -38,19 +38,16 @@ it.each(["file", "directory"] as const)(
       isSoftwareKeyboardOpen: false,
       isLiteralPendingAnswer: false,
       composerRichTextEnabled: false,
-      pendingUserInputs: [],
-      promptHistoryEntries: [],
+      hasSoftwareKeyboard: false,
+      readPromptHistory: () => ({ entries: [], mentions: {} }) as never,
+      canRecallPromptHistory: () => false,
+      pendingPromptHistoryRef: { current: null },
       promptHistoryPositionRef: { current: null },
       composerDraftTarget: {
         threadId: ThreadId.make("thread"),
         environmentId: EnvironmentId.make("local"),
       },
       promptRef: { current: "@ex" },
-      composerImagesRef: { current: [] },
-      composerFilesRef: { current: [] },
-      composerTerminalContextsRef: { current: [] },
-      composerPreviewAnnotations: [],
-      composerReviewComments: [],
       composerEditorRef: { current: null },
       composerMenuItemsRef: { current: [{ ...item, id: "first" }, item] },
       activeComposerMenuItemRef: { current: item },

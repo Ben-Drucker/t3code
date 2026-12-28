@@ -1,8 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This macOS platform boundary spawns the native modifier-key poller with Node.
+// oxlint-disable effecttsgo/node-builtin-import -- This macOS platform boundary spawns the native modifier-key poller with Node.
 
 import * as NodeChildProcess from "node:child_process";
 
-import type { SnapShotModifier } from "@t3tools/contracts";
+import type { SnapShotModifier } from "@t3tools/contracts/settings";
+
+import { JXA_STDIN_ARGS, sendJxaScript } from "../electron/MacJxa.ts";
+import pollerScript from "./modifierPair.jxa.js?raw";
 
 const MAC_MODIFIER_PAIR_DEVICE_MASKS: Record<SnapShotModifier, readonly [number, number]> = {
   shift: [0x2, 0x4],
@@ -10,62 +13,6 @@ const MAC_MODIFIER_PAIR_DEVICE_MASKS: Record<SnapShotModifier, readonly [number,
   alt: [0x20, 0x40],
   meta: [0x8, 0x10],
 };
-
-// CoreGraphics registers osascript as a foreground app; go background-only first to avoid a Dock tile.
-// A key typed since the pair was last fully up means the overlap came from typing (rolled Shifts
-// for consecutive capitals, or a lost key-up), not a deliberate press, so it does not trigger.
-const POLLER_SCRIPT = `
-ObjC.import("AppKit");
-$.NSApplication.sharedApplication.setActivationPolicy($.NSApplicationActivationPolicyProhibited);
-ObjC.import("CoreGraphics");
-ObjC.import("unistd");
-function run(argv) {
-  const left = Number(argv[0]);
-  const right = Number(argv[1]);
-  const both = left | right;
-  const doubleTap = argv[2] === "double-tap";
-  let pressedAt = 0;
-  let lastTap = 0;
-  const keyDowns = () => $.CGEventSourceCounterForEventType(0, $.kCGEventKeyDown);
-  let previousKeyDowns = Number(keyDowns());
-  let active = false;
-  let idleKeyDowns = keyDowns();
-  console.log("ready");
-  while ($.getppid() !== 1) {
-    const flags = $.CGEventSourceFlagsState(0);
-    if (!doubleTap) {
-      const pressed = (flags & both) === both;
-      if (pressed && !active && keyDowns() === idleKeyDowns) console.log("trigger");
-      active = pressed;
-      if ((flags & both) === 0) idleKeyDowns = keyDowns();
-    } else {
-      const now = Date.now();
-      const currentKeyDowns = Number(keyDowns());
-      const modifierFlags = flags & 0x1e0000;
-      const optionOnly = modifierFlags === 0x80000 && (flags & both) !== both;
-      if (currentKeyDowns !== previousKeyDowns || (modifierFlags !== 0 && !optionOnly)) {
-        lastTap = 0;
-        pressedAt = 0;
-      } else if (optionOnly && !active) {
-        pressedAt = now;
-      } else if (!optionOnly && active) {
-        if (pressedAt === 0 || now - pressedAt > 225) {
-          lastTap = 0;
-        } else if (lastTap !== 0 && now - lastTap <= 400) {
-          console.log("trigger");
-          lastTap = 0;
-        } else {
-          lastTap = now;
-        }
-        pressedAt = 0;
-      }
-      previousKeyDowns = currentKeyDowns;
-      active = optionOnly;
-    }
-    delay(doubleTap ? 0.025 : 0.05);
-  }
-  return "orphaned";
-}`;
 
 export function startMacModifierPairShortcutProcess(
   modifier: SnapShotModifier,
@@ -76,9 +23,10 @@ export function startMacModifierPairShortcutProcess(
   const [left, right] = MAC_MODIFIER_PAIR_DEVICE_MASKS[modifier];
   const poller = NodeChildProcess.spawn(
     "/usr/bin/osascript",
-    ["-l", "JavaScript", "-e", POLLER_SCRIPT, String(left), String(right), mode],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    [...JXA_STDIN_ARGS, String(left), String(right), mode],
+    { stdio: ["pipe", "ignore", "pipe"] },
   );
+  sendJxaScript(poller.stdin, pollerScript);
 
   return new Promise((resolve, reject) => {
     let settled = false;

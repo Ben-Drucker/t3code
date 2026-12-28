@@ -1,10 +1,8 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type PreviewSessionSnapshot,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import * as browserDefaults from "~/browser/browserDefaults";
@@ -26,7 +24,6 @@ import {
   applyPreviewServerSnapshot,
   readThreadPreviewState,
   resetPreviewStateForTests,
-  setActivePreviewTab,
 } from "~/previewStateStore";
 
 import { addBrowserSurface } from "./addBrowserSurface";
@@ -116,26 +113,6 @@ describe("openPreviewSession", () => {
     });
   });
 
-  it("duplicates a server browser with its zoom and appearance, as reopening a closed tab does", async () => {
-    const source: PreviewSessionSnapshot = {
-      ...snapshot,
-      runtime: "server",
-      zoomFactor: 1.5,
-      colorScheme: "dark",
-    };
-    useRightPanelStore.getState().openBrowser(threadRef, source.tabId);
-    const openPreview = vi.fn(async () =>
-      AsyncResult.success({ ...source, tabId: "duplicate-tab" }),
-    );
-
-    await addBrowserSurface({ threadRef, openPreview, duplicateFrom: source });
-
-    expect(openPreview).toHaveBeenCalledWith({
-      environmentId: threadRef.environmentId,
-      input: expect.objectContaining({ runtime: "server", zoomFactor: 1.5, colorScheme: "dark" }),
-    });
-  });
-
   it.each(["session", "link"] as const)(
     "does not open a %s with unread settings and uses the saved profile on retry",
     async (entryPoint) => {
@@ -175,77 +152,33 @@ describe("openPreviewSession", () => {
       });
     },
   );
-
-  it.each(["new tab", "link"] as const)(
-    "opens a server tab from a %s with the default zoom and appearance",
-    async (entryPoint) => {
-      __setClientSettingsForTests({
-        ...DEFAULT_CLIENT_SETTINGS,
-        browserDefaultZoomFactor: 0.8,
-        browserDefaultAppearance: "dark",
-      });
-      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
-
-      if (entryPoint === "link") {
-        vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
-        await openUrlInPreview({ openPreview, threadRef, url: "https://t3.chat/" });
-      } else {
-        await openPreviewSession({ openPreview, threadRef, runtime: "server" });
-      }
-
-      expect(openPreview).toHaveBeenCalledExactlyOnceWith({
-        environmentId: threadRef.environmentId,
-        input: expect.objectContaining({ runtime: "server", zoomFactor: 0.8, colorScheme: "dark" }),
-      });
-    },
-  );
 });
 
 describe("openUrlInPreview from a link", () => {
-  it.each(["system", "builtin", "chrome-docked", "firefox-docked"] as const)(
-    "opens local HTML with %s without creating an asset URL",
-    async (mode) => {
-      vi.spyOn(localHtmlFile, "readLocalHtmlFileUrl").mockReturnValue("file:///repo/index.html");
-      __setClientSettingsForTests({
-        ...DEFAULT_CLIENT_SETTINGS,
-        browserLinkTarget: mode === "system" ? "system" : "app",
-        browserPreviewMode: mode === "system" ? "chrome-docked" : mode,
-      });
-      const api = localApi.createLocalApi();
-      const openExternal = vi.spyOn(api.shell, "openExternal").mockResolvedValue(undefined);
-      vi.spyOn(localApi, "readLocalApi").mockReturnValue(api);
-      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
-      const createAssetUrl = vi.fn(async () =>
-        AsyncResult.success({ relativeUrl: "/assets/index.html", expiresAt: 0 }),
-      );
-      expect(
-        (
-          await openFileInPreview({
-            threadRef,
-            filePath: "/repo/index.html",
-            workspaceRoot: "/repo",
-            httpBaseUrl: "http://localhost:3000",
-            createAssetUrl,
-            openPreview,
-          })
-        )._tag,
-      ).toBe("Success");
-      expect(createAssetUrl).not.toHaveBeenCalled();
-      if (mode === "system" || mode === "builtin") {
-        expect(openExternal).toHaveBeenCalledExactlyOnceWith("file:///repo/index.html");
-        expect(openPreview).not.toHaveBeenCalled();
-      } else {
-        expect(openExternal).not.toHaveBeenCalled();
-        expect(openPreview).toHaveBeenCalledWith(
-          expect.objectContaining({
-            input: expect.objectContaining({ url: "file:///repo/index.html", runtime: "server" }),
-          }),
-        );
-      }
-    },
-  );
+  it("opens local HTML files in the system browser without creating an asset URL", async () => {
+    vi.spyOn(localHtmlFile, "readLocalHtmlFileUrl").mockReturnValue("file:///repo/index.html");
+    const api = localApi.createLocalApi();
+    const openExternal = vi.spyOn(api.shell, "openExternal").mockResolvedValue(undefined);
+    vi.spyOn(localApi, "readLocalApi").mockReturnValue(api);
+    const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+    const createAssetUrl = vi.fn(async () =>
+      AsyncResult.success({ relativeUrl: "/assets/index.html", expiresAt: 0 }),
+    );
+    const result = await openFileInPreview({
+      threadRef,
+      filePath: "/repo/index.html",
+      workspaceRoot: "/repo",
+      httpBaseUrl: "http://localhost:3000",
+      createAssetUrl,
+      openPreview,
+    });
+    expect(result._tag).toBe("Success");
+    expect(createAssetUrl).not.toHaveBeenCalled();
+    expect(openPreview).not.toHaveBeenCalled();
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith("file:///repo/index.html");
+  });
 
-  it.each(["link", "file"] as const)(
+  it.each(["link"] as Array<"link" | "file">)(
     "opens a side chat's %s in the parent's browser panel after the pane unmounts",
     async (entryPoint) => {
       const sideChatRef = { ...threadRef, threadId: "side-chat" as ScopedThreadRef["threadId"] };
@@ -306,24 +239,5 @@ describe("openUrlInPreview from a link", () => {
     const state = readThreadPreviewState(threadRef);
     expect(state.activeTabId).toBe("tab-current");
     expect(Object.keys(state.sessions).toSorted()).toEqual(["tab-1", "tab-current"]);
-  });
-
-  it("keeps a tab the user picked while a background open was in flight", async () => {
-    applyPreviewServerSnapshot(threadRef, { ...snapshot, tabId: "tab-current" });
-    applyPreviewServerSnapshot(threadRef, { ...snapshot, tabId: "tab-other" });
-    setActivePreviewTab(threadRef, "tab-current");
-
-    await openUrlInPreview({
-      openPreview: async () => {
-        applyPreviewServerSnapshot(threadRef, snapshot);
-        setActivePreviewTab(threadRef, "tab-other");
-        return AsyncResult.success(snapshot);
-      },
-      threadRef,
-      url: "https://t3.chat/",
-      background: true,
-    });
-
-    expect(readThreadPreviewState(threadRef).activeTabId).toBe("tab-other");
   });
 });

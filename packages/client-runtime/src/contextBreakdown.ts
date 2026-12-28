@@ -1,5 +1,5 @@
 import type { ThreadStructureTurnItem } from "./state/models.ts";
-import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts/providerRuntime";
 
 const CONTEXT_BREAKDOWN_CATEGORIES = ["reasoning", "messages", "skills", "system"] as const;
 export type ContextBreakdownCategory = (typeof CONTEXT_BREAKDOWN_CATEGORIES)[number];

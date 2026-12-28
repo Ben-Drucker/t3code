@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BROWSER_PROFILE_MAX_COUNT, BrowserProfile, BrowserProfileId } from "./browserProfile.ts";
 
@@ -163,13 +163,15 @@ export type PreviewNavStatus = typeof PreviewNavStatus.Type;
 export const PreviewRuntime = Schema.Literals(["desktop", "server"]);
 export type PreviewRuntime = typeof PreviewRuntime.Type;
 
-/** JSON reason for preview stream close code 4503; must fit the 123-byte close-reason limit. */
+/** Sent as a `hostSetup` message, then as the JSON reason for close code 4503 (shortened to fit 123 bytes). */
 export const PreviewStreamHostSetup = Schema.Struct({
   need: Schema.Literals(["sandbox", "libraries"]),
   command: Schema.String,
 });
 export type PreviewStreamHostSetup = typeof PreviewStreamHostSetup.Type;
 export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
+/** The server's browser cannot start (not installed, still installing, unsupported). Preceded by an `unavailable` message with its reason. */
+export const PREVIEW_STREAM_UNAVAILABLE_CLOSE_CODE = 4500;
 
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
@@ -188,6 +190,8 @@ export const PreviewSessionSnapshot = Schema.Struct({
   automationOwner: Schema.optional(Schema.String),
   reveal: Schema.optional(Schema.Boolean),
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
+  /** The tab whose page opened this one as a popup; clients return to it when the popup closes. */
+  openerTabId: Schema.optional(PreviewTabId),
   updatedAt: Schema.String,
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;
@@ -242,18 +246,12 @@ export const BrowserRecordingFrameRate = Schema.Literals(BROWSER_RECORDING_FRAME
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
 export const DEFAULT_BROWSER_RECORDING_FRAME_RATE: BrowserRecordingFrameRate = 30;
 
-const PREVIEW_BROWSER_MODES = ["builtin", "chrome-docked", "firefox-docked"] as const;
-export const PreviewBrowserMode = Schema.Literals(PREVIEW_BROWSER_MODES);
-export type PreviewBrowserMode = typeof PreviewBrowserMode.Type;
-export const DEFAULT_PREVIEW_BROWSER_MODE: PreviewBrowserMode = "builtin";
-
 export const PreviewReportProfilesInput = Schema.Struct({
   profiles: Schema.Array(BrowserProfile).check(Schema.isMaxLength(BROWSER_PROFILE_MAX_COUNT)),
   defaultProfileId: BrowserProfileId,
   /** Optional so older clients keep reporting; omitting it keeps the last reported rate. */
   recordingFrameRate: Schema.optional(BrowserRecordingFrameRate),
   /** Optional like `recordingFrameRate`; omitting it keeps the last reported mode. */
-  previewBrowserMode: Schema.optional(PreviewBrowserMode),
 });
 export type PreviewReportProfilesInput = typeof PreviewReportProfilesInput.Type;
 
@@ -316,6 +314,9 @@ const PreviewFailedEvent = Schema.Struct({
   code: Schema.Int,
   description: Schema.String,
   download: Schema.optional(PreviewFileDownload),
+  // Optional so clients still accept failures from servers that predate them.
+  canGoBack: Schema.optional(Schema.Boolean),
+  canGoForward: Schema.optional(Schema.Boolean),
 });
 
 const PreviewClosedEvent = Schema.Struct({

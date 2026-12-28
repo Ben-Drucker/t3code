@@ -1,4 +1,4 @@
-import type { SelectProviderOptionDescriptor } from "@t3tools/contracts";
+import type { SelectProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { contextLimitAcrossGap, formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import { useGT } from "gt-react";
 import { type CSSProperties, type KeyboardEvent, useState } from "react";
@@ -101,13 +101,13 @@ export function ContextLimitSlider(props: {
             if (value !== "default") onChange("default");
           }}
         >
-          {gt("Default", { $context: "marks the default option" })}
+          {gt({ context: "marks the default option" })`Default`}
         </button>
         <input
           type="text"
           inputMode="numeric"
           disabled={disabled}
-          aria-label={gt("{label} in tokens", { label: descriptor.label })}
+          aria-label={gt`${{ label: descriptor.label }} in tokens`}
           className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 text-right font-mono text-xs tabular-nums"
           value={typed ?? (chosen === null && dragged === null ? "" : String(shown))}
           placeholder={String(shown)}

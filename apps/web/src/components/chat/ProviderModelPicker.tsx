@@ -1,16 +1,12 @@
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  type ProviderInstanceId,
-  type EnvironmentId,
-  type ProviderDriverKind,
-  type ResolvedKeybindingsConfig,
-  type ModelSelection,
-  type ProviderOptionSelection,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { ANTIGRAVITY_DEFAULT_MODEL, type ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 import { createModelSelection, materializeModelConfiguration } from "@t3tools/shared/model";
 import { recordModelRecent } from "../../modelRecents";
 import { RegistryContext } from "@effect/atom-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, plural, part } from "gt-react";
 import {
   createContext,
   memo,
@@ -23,6 +19,7 @@ import {
 } from "react";
 import { Badge } from "../ui/badge";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
@@ -33,7 +30,11 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { PiMark } from "../Icons";
 import { piModelFamily } from "./PiModelFamilyIcon";
 import { ModelEsque, getDisplayModelName, getTriggerDisplayModelName } from "./providerIconUtils";
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import {
+  resolveProviderInstanceInitials,
+  shouldShowInstanceBadge,
+  type ProviderInstanceEntry,
+} from "../../providerInstances";
 import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -44,11 +45,13 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
 function lockBackgroundScroll(popup: HTMLElement | null) {
   if (!popup) return;
-  const { documentElement, body } = document;
+  const ownerDocument = popup.ownerDocument;
+  const ownerWindow = ownerDocument.defaultView ?? window;
+  const { documentElement, body } = ownerDocument;
   const previousDocumentOverscrollBehavior = documentElement.style.overscrollBehavior;
   const previousBodyOverflow = body.style.overflow;
   const previousBodyPaddingRight = body.style.paddingRight;
-  const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
+  const scrollbarWidth = ownerWindow.innerWidth - documentElement.clientWidth;
 
   documentElement.style.overscrollBehavior = "contain";
   body.style.overflow = "hidden";
@@ -58,7 +61,7 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
 
   const shouldAllowOverlayScroll = (target: EventTarget | null) => {
     return (
-      target instanceof Element &&
+      isElementOfAnyWindow(target) &&
       target.closest(
         "[data-model-picker-content], [data-model-picker-effort], [data-model-picker-option-menu]",
       )
@@ -77,15 +80,18 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
     event.preventDefault();
   };
 
-  document.addEventListener("wheel", preventBackgroundWheel, { capture: true, passive: false });
-  document.addEventListener("touchmove", preventBackgroundTouchMove, {
+  ownerDocument.addEventListener("wheel", preventBackgroundWheel, {
+    capture: true,
+    passive: false,
+  });
+  ownerDocument.addEventListener("touchmove", preventBackgroundTouchMove, {
     capture: true,
     passive: false,
   });
 
   return () => {
-    document.removeEventListener("wheel", preventBackgroundWheel, { capture: true });
-    document.removeEventListener("touchmove", preventBackgroundTouchMove, { capture: true });
+    ownerDocument.removeEventListener("wheel", preventBackgroundWheel, { capture: true });
+    ownerDocument.removeEventListener("touchmove", preventBackgroundTouchMove, { capture: true });
     documentElement.style.overscrollBehavior = previousDocumentOverscrollBehavior;
     body.style.overflow = previousBodyOverflow;
     body.style.paddingRight = previousBodyPaddingRight;
@@ -122,6 +128,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   triggerAriaLabel?: string;
   onOpenChange?: (open: boolean) => void;
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
+  /** Shows a + under the provider rail; the picker closes before this runs. */
+  onAddProvider?: () => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
   activeModelOptions?: ReadonlyArray<ProviderOptionSelection> | undefined;
   lockStartedOptions?: boolean | undefined;
@@ -189,10 +197,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const triggerTitle = selectedModel
     ? getTriggerDisplayModelName(selectedModel, activeEntry?.driverKind)
     : props.model === ANTIGRAVITY_DEFAULT_MODEL
-      ? gt("Choose model")
-      : props.model || gt("Choose model");
+      ? gt`Choose model`
+      : props.model || gt`Choose model`;
   const withUnavailable = (model: string, isUnavailable: boolean | undefined) =>
-    isUnavailable ? gt("{model} (Unavailable)", { model }) : model;
+    isUnavailable ? gt`${{ model }} (Unavailable)` : model;
   const triggerLabel = selectedModel
     ? withUnavailable(getDisplayModelName(selectedModel), selectedModel.isUnavailable)
     : triggerTitle;
@@ -214,6 +222,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         showBadge: true,
       }
     : { showBadge: showInstanceBadge };
+  const instanceBadgeText =
+    activeEntry !== null && showInstanceBadge
+      ? resolveProviderInstanceInitials(activeEntry, props.instanceEntries)
+      : undefined;
 
   const setIsMenuOpen = (open: boolean) => {
     props.onOpenChange?.(open);
@@ -308,19 +320,29 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   });
   const multipleLabel = selectedEntries
     ? selectedEntries.length === 0
-      ? gt("Choose models")
+      ? gt`Choose models`
       : selectedEntries.length > 2
-        ? gt("{count, plural, one {{models}, {count} more} other {{models}, {count} more}}", {
-            models: selectedEntries
-              .slice(0, 2)
-              .map((selection) => selection.label)
-              .join(", "),
-            count: selectedEntries.length - 2,
-          })
+        ? gt`${plural(
+            { count: selectedEntries.length - 2 },
+            {
+              one: part`${{
+                models: selectedEntries
+                  .slice(0, 2)
+                  .map((selection) => selection.label)
+                  .join(", "),
+              }}, ${{ count: selectedEntries.length - 2 }} more`,
+              other: part`${{
+                models: selectedEntries
+                  .slice(0, 2)
+                  .map((selection) => selection.label)
+                  .join(", "),
+              }}, ${{ count: selectedEntries.length - 2 }} more`,
+            },
+          )}`
         : selectedEntries.map((selection) => selection.label).join(", ")
     : undefined;
   const allModelNames = selectedEntries
-    ? selectedEntries.map((selection) => selection.fullLabel).join(", ") || gt("Choose models")
+    ? selectedEntries.map((selection) => selection.fullLabel).join(", ") || gt`Choose models`
     : undefined;
   const triggerTooltipContent = [
     props.triggerLabel ?? allModelNames ?? triggerLabel,
@@ -364,9 +386,17 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       terminalOpen={props.terminalOpen ?? false}
       onRequestClose={() => setIsMenuOpen(false)}
       {...(props.onOpenProviderSetup ? { onOpenProviderSetup: props.onOpenProviderSetup } : {})}
+      {...(props.onAddProvider
+        ? {
+            onAddProvider: () => {
+              setIsMenuOpen(false);
+              props.onAddProvider?.();
+            },
+          }
+        : {})}
       getModelDisabledReason={(instanceId, model) =>
         props.disabled
-          ? gt("Model picker is disabled")
+          ? gt`Model picker is disabled`
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       activeModelOptions={props.activeModelOptions}
@@ -491,13 +521,12 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 customIconUrl={activeEntry.customIconUrl}
                 {...piFamilyIconProps}
-                className="size-4"
-                iconClassName={cn("size-4", props.activeProviderIconClassName)}
+                badgeText={instanceBadgeText}
+                className="h-4"
+                size="compact"
+                // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
+                iconClassName={cn("size-4 mx-0!", props.activeProviderIconClassName)}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
-                badgeClassName={cn(
-                  "right-[-0.125rem] bottom-[-0.125rem] h-3 min-w-3 px-0.5 text-5xs",
-                  size === "xs" && "shadow-none",
-                )}
               />
             </span>
           ) : null}
@@ -521,6 +550,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       </PopoverTrigger>
       <PopoverPopup
         {...(props.isComposerOwned ? composerFloatingLayerProps : {})}
+        aria-label={gt`Choose model`}
         ref={(popup) => {
           popupRef.current = popup;
           const unlock = lockBackgroundScroll(popup);
@@ -542,7 +572,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       >
         {props.effortColumn ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
-            <div className="flex max-h-(--available-height) flex-col">
+            <div className="flex max-h-(--available-height) max-w-(--available-width) flex-col">
               {/* One fixed height, so a model with more options never resizes the popup. Short
                   windows shrink it and keep the footer. */}
               <div className="flex h-86.5 min-h-0 max-sm:h-auto max-sm:flex-col">

@@ -1,9 +1,9 @@
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
-  ModelSelection,
   ProviderOptionDescriptor,
   ProviderOptionSelection,
   SelectProviderOptionDescriptor,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
 
 import { getModelSelectionStringOptionValue } from "./model.ts";
 

@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { CheckCircle2Icon, CircleIcon, ListTodoIcon, LoaderCircleIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { memo } from "react";
@@ -60,7 +60,7 @@ export const TasksPanel = memo(function TasksPanel(props: { readonly threadRef: 
           aria-valuemin={0}
           aria-valuemax={model.total}
           aria-valuenow={model.completed}
-          aria-label={gt("Tasks completed")}
+          aria-label={gt`Tasks completed`}
         >
           <div
             className="h-full rounded-full bg-primary transition-[width]"

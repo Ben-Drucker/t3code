@@ -1,4 +1,4 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { structuredPatch, formatPatch, parsePatch, FILE_HEADERS_ONLY } from "diff";
 
 const cache = new WeakMap<OrchestrationV2TurnItem, OrchestrationV2TurnItem>();

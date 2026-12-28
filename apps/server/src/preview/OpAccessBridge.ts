@@ -1,12 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off -- Executes local op-access IPC and Playwright field fills outside the Effect runtime.
-import {
-  type PreviewAutomationOpAccessCredentialFillInput,
-  type PreviewAutomationOpAccessCredentialFillResult,
-  type PreviewAutomationOpAccessImessageOtpInput,
-  type PreviewAutomationOpAccessImessageOtpResult,
-  type PreviewAutomationOpAccessPasskeyFillInput,
-  type PreviewAutomationOpAccessPasskeyFillResult,
-} from "@t3tools/contracts";
+import { type PreviewAutomationOpAccessCredentialFillInput, type PreviewAutomationOpAccessCredentialFillResult, type PreviewAutomationOpAccessImessageOtpInput, type PreviewAutomationOpAccessImessageOtpResult, type PreviewAutomationOpAccessPasskeyFillInput, type PreviewAutomationOpAccessPasskeyFillResult } from "@t3tools/contracts/previewAutomation";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -424,7 +417,9 @@ export async function opAccessCredentialFillInPlaywright(input: {
       }
       if (target.opField === "password") {
         const inputType = await located.locator
-          .evaluate((el) => (el instanceof HTMLInputElement ? el.type.toLowerCase() : ""))
+          .evaluate((el) =>
+            el.tagName === "INPUT" ? (el.getAttribute("type")?.toLowerCase() ?? "") : "",
+          )
           .catch(() => "");
         if (inputType !== "password") {
           throw new Error(

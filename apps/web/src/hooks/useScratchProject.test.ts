@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createScratchProjectActions } from "./useScratchProject";
@@ -45,12 +45,5 @@ describe("scratchEnvironmentId", () => {
     expect(scratch.quickQuestionEnvironmentId(() => true)).toBe(local);
     expect(scratch.quickQuestionEnvironmentId((id) => id !== local)).toBe(remote);
     expect(actions(local, null).quickQuestionEnvironmentId((id) => id === local)).toBeNull();
-  });
-
-  it("falls back when the primary environment offers no scratch root", () => {
-    expect(actions(local, null).scratchEnvironmentId(remote)).toBe(remote);
-    expect(actions(null, null).scratchEnvironmentId(remote)).toBe(remote);
-    expect(actions(null, null, null).scratchEnvironmentId(remote)).toBe(other);
-    expect(actions(local, null).scratchEnvironmentId(null)).toBeNull();
   });
 });

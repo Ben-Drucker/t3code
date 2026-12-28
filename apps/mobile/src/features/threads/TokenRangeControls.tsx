@@ -1,4 +1,4 @@
-import type { SelectProviderOptionDescriptor } from "@t3tools/contracts";
+import type { SelectProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -43,7 +43,7 @@ export function TokenRangeControls(props: {
         label={props.descriptor.label}
         valueLabel={
           chosen === null
-            ? gt("Default", { $context: "marks the default option" })
+            ? gt({ context: "marks the default option" })`Default`
             : formatContextWindowTokens(chosen)
         }
         disabled={props.descriptor.disabledReason !== undefined}
@@ -64,11 +64,8 @@ export function TokenRangeControls(props: {
           className="rounded-xl bg-sheet px-3 py-2 text-base text-foreground"
           keyboardType="number-pad"
           returnKeyType="done"
-          accessibilityLabel={gt("{label} in tokens", { label: props.descriptor.label })}
-          placeholder={gt("Exact count, {min} to {max}", {
-            min: formatContextWindowTokens(min),
-            max: formatContextWindowTokens(max),
-          })}
+          accessibilityLabel={gt`${{ label: props.descriptor.label }} in tokens`}
+          placeholder={gt`Exact count, ${{ min: formatContextWindowTokens(min) }} to ${{ max: formatContextWindowTokens(max) }}`}
           value={typed ?? (chosen === null ? "" : String(chosen))}
           onChangeText={setTyped}
           onEndEditing={() => {

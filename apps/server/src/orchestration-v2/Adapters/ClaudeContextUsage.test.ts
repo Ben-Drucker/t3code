@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { claudeContextUsageReport } from "./ClaudeAdapterV2.ts";
+import { claudeContextUsageReport } from "./ClaudeAdapterSupport.ts";
 
 describe("claudeContextUsageReport", () => {
   it("folds Claude's rows into messages, skills, and tools/system and skips free space", () => {

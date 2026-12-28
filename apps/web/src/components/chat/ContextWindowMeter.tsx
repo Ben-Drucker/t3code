@@ -69,10 +69,8 @@ export function ContextWindowMeter(props: {
             className="size-7"
             aria-label={
               usage.maxTokens !== null && usedPercentage
-                ? gt("Context window {percent} used", { percent: usedPercentage })
-                : gt("Context window {tokens} tokens used", {
-                    tokens: formatContextWindowTokens(usage.usedTokens),
-                  })
+                ? gt`Context window ${{ percent: usedPercentage }} used`
+                : gt`Context window ${{ tokens: formatContextWindowTokens(usage.usedTokens) }} tokens used`
             }
           >
             <span className="relative flex size-5 items-center justify-center">
@@ -144,8 +142,8 @@ export function ContextWindowMeter(props: {
           <div className="flex items-center justify-between gap-3">
             <div className="font-medium text-muted-foreground text-xs">
               {compactionCount > 0
-                ? gt("Context window · compacted {count}×", { count: compactionCount })
-                : gt("Context window")}
+                ? gt`Context window · compacted ${{ count: compactionCount }}×`
+                : gt`Context window`}
             </div>
             {usage.maxTokens !== null && usedPercentage ? (
               <div className="text-secondary-label text-2xs tabular-nums">
@@ -215,7 +213,7 @@ export function ContextWindowDetailsBody(props: {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(normalizedPercentage)}
-          aria-label={gt("Context window usage")}
+          aria-label={gt`Context window usage`}
         >
           <div
             className="h-full rounded-full transition-[width,background-color] duration-500 ease-out motion-reduce:transition-none"
@@ -316,7 +314,7 @@ function ContextBreakdownView(props: {
       ? [
           {
             key: "buffer",
-            label: gt("Autocompact buffer"),
+            label: gt`Autocompact buffer`,
             tokens: bufferTokens,
             color: SEGMENT_COLORS.buffer as string,
             approximate: false,
@@ -327,7 +325,7 @@ function ContextBreakdownView(props: {
       ? [
           {
             key: "free",
-            label: gt("Free space"),
+            label: gt`Free space`,
             tokens: freeTokens,
             color: SEGMENT_COLORS.free as string,
             approximate: false,
@@ -341,7 +339,7 @@ function ContextBreakdownView(props: {
       <div
         className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted/40"
         role="img"
-        aria-label={gt("Context window breakdown")}
+        aria-label={gt`Context window breakdown`}
       >
         {rows.map((row) =>
           row.tokens > 0 ? (

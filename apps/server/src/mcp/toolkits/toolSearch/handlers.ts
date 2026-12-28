@@ -19,13 +19,14 @@ export const layer = McpToolAccess.toLayer(ToolSearchToolkit, {
         mode: scope.toolExposure,
       });
       const driver = scope.chosenToolDriver;
-      if (driver === undefined) return { tools: found };
+      if (driver === undefined) return found;
       // Tools the thread's picker turned off stay out of reach.
       const choices = yield* AntigravityToolChoices.choicesFor(scope.thread.threadId, driver).pipe(
         Effect.orElseSucceed(() => ({})),
       );
       return {
-        tools: found.filter(
+        ...found,
+        tools: found.tools.filter(
           (tool) => AntigravityToolChoices.t3ToolState(choices, tool.name, driver) !== "off",
         ),
       };

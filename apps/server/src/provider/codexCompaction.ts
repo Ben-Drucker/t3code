@@ -1,4 +1,4 @@
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 
 /** Codex caps `model_auto_compact_token_limit` at 90% of `model_context_window`. */

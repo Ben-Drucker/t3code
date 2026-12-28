@@ -1,15 +1,4 @@
-import {
-  PiToolChoices,
-  PiToolsSnapshot,
-  type PiTool,
-  type PiToolChoice,
-  type PiToolsInput,
-  type PiToolsSetChoicesInput,
-  type ToolsetApplyInput,
-  type ToolsetDeleteInput,
-  type ToolsetSaveInput,
-  type ToolsetSummary,
-} from "@t3tools/contracts";
+import { PiToolChoices, PiToolsSnapshot, type PiTool, type PiToolChoice, type PiToolsInput, type PiToolsSetChoicesInput, type ToolsetApplyInput, type ToolsetDeleteInput, type ToolsetSaveInput, type ToolsetSummary } from "@t3tools/contracts/composerTools";
 import { piToolsFiles } from "@t3tools/provider-pi/server";
 import { agentConfigToolsetName } from "@t3tools/shared/composerInlineTokens";
 import * as Effect from "effect/Effect";
@@ -23,7 +12,7 @@ import * as ServerConfig from "../config.ts";
 import type { ComposerTools } from "./ComposerTools.ts";
 import { DIRECT_TOOLS, TOOL_SEARCH } from "../mcp/McpToolExposure.ts";
 import * as ToolChoices from "./AntigravityToolChoices.ts";
-import { CODEX_REMOVABLE_BUILTINS } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CODEX_REMOVABLE_BUILTINS } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 
 const ToolsFile = Schema.fromJsonString(Schema.Struct({ tools: PiToolsSnapshot.fields.tools }));
 const ToolsetsFile = Schema.fromJsonString(Schema.Record(Schema.String, PiToolChoices));

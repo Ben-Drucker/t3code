@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/context-breakdown";
 import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Line } from "react-native-svg";
@@ -65,10 +65,8 @@ export function ThreadContextIndicator(props: {
   const buttonSize = props.size === "large" ? 36 : 30;
   const label =
     context.maxTokens !== null && context.usedPercentage !== null
-      ? gt("Context window {percent}% used", { percent: Math.round(normalizedPercentage) })
-      : gt("Context window {tokens} tokens used", {
-          tokens: formatContextWindowTokens(context.usedTokens),
-        });
+      ? gt`Context window ${{ percent: Math.round(normalizedPercentage) }}% used`
+      : gt`Context window ${{ tokens: formatContextWindowTokens(context.usedTokens) }} tokens used`;
   const compactionCount = countCompletedCompactions(entries, projection?.compactionTally);
 
   return (
@@ -77,10 +75,10 @@ export function ThreadContextIndicator(props: {
       accessibilityRole="button"
       accessibilityLabel={
         compactionCount > 0
-          ? gt("{label}, compacted {count} times", { label, count: compactionCount })
+          ? gt`${{ label }}, compacted ${{ count: compactionCount }} times`
           : label
       }
-      accessibilityHint={gt("Opens thread details and context usage")}
+      accessibilityHint={gt`Opens thread details and context usage`}
       hitSlop={4}
       style={{
         width: buttonSize,
@@ -168,14 +166,14 @@ export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef 
         });
   const used = formatContextWindowTokens(context.usedTokens);
   const limit =
-    context.maxTokens == null ? gt("Unknown") : formatContextWindowTokens(context.maxTokens);
+    context.maxTokens == null ? gt`Unknown` : formatContextWindowTokens(context.maxTokens);
   return (
     <View className="mx-4 mb-4 gap-3 rounded-2xl bg-grouped-card p-4">
       <View className="flex-row justify-between gap-4">
         <Text className="text-sm text-foreground">
           {compactionCount > 0
-            ? gt("Context · compacted {count}×", { count: compactionCount })
-            : gt("Context")}
+            ? gt`Context · compacted ${{ count: compactionCount }}×`
+            : gt`Context`}
         </Text>
         <Text className="text-sm text-foreground-secondary">
           {used} / {limit}
@@ -184,12 +182,12 @@ export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef 
       {context.usedPercentage !== null ? (
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel={gt("Context used")}
+          accessibilityLabel={gt`Context used`}
           accessibilityValue={{
             min: 0,
             max: 100,
             now: context.usedPercentage,
-            text: gt("{used} of {limit} tokens", { used, limit }),
+            text: gt`${{ used }} of ${{ limit }} tokens`,
           }}
           className="h-1 overflow-hidden rounded-full bg-subtle-strong"
         >
@@ -198,7 +196,7 @@ export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef 
       ) : null}
       {breakdown ? (
         <Text className="text-xs text-foreground-muted">
-          {breakdown.estimated ? gt("Estimated breakdown") : gt("Breakdown")}
+          {breakdown.estimated ? gt`Estimated breakdown` : gt`Breakdown`}
         </Text>
       ) : null}
       {breakdown?.categories.map((row) => (

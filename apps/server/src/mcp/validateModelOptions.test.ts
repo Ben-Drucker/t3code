@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { contextLimitDescriptor } from "@t3tools/shared/contextWindow";
 import * as Effect from "effect/Effect";
 

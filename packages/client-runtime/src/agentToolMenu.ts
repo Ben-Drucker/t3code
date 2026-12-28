@@ -1,4 +1,4 @@
-import type { ComposerToolEntry, ComposerToolGroup } from "@t3tools/contracts";
+import type { ComposerToolEntry, ComposerToolGroup } from "@t3tools/contracts/composerTools";
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
 
 export type AgentToolSection = {

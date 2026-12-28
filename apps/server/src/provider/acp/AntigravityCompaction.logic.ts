@@ -1,4 +1,4 @@
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 

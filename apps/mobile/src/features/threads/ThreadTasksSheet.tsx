@@ -1,6 +1,6 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { deriveTasksPanelModel, formatStepDuration } from "@t3tools/shared/tasksPanel";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,7 +32,7 @@ export function ThreadTasksSheet({
   );
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Tasks")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`Tasks`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           className="flex-1"
@@ -41,18 +41,15 @@ export function ThreadTasksSheet({
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
           {!model || model.total === 0 ? (
-            <Text className="text-sm text-foreground-muted">{gt("No tasks yet.")}</Text>
+            <Text className="text-sm text-foreground-muted">{gt`No tasks yet.`}</Text>
           ) : (
             <>
               <Text className="text-sm text-foreground">
-                {gt("{completed}/{total} done", {
-                  completed: model.completed,
-                  total: model.total,
-                })}
+                {gt`${{ completed: model.completed }}/${{ total: model.total }} done`}
               </Text>
               <View
                 accessibilityRole="progressbar"
-                accessibilityLabel={gt("Tasks completed")}
+                accessibilityLabel={gt`Tasks completed`}
                 accessibilityValue={{ min: 0, max: model.total, now: model.completed }}
                 className="h-1 overflow-hidden rounded-full bg-subtle-strong"
               >

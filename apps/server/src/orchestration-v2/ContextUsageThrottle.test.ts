@@ -1,14 +1,7 @@
 import { assert, it } from "@effect/vitest";
-import {
-  NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
-  ThreadId,
-} from "@t3tools/contracts";
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import { NodeId, ProviderSessionId, ProviderThreadId, ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -16,7 +9,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { CONTEXT_USAGE_UPDATE_INTERVAL_MS, throttleContextUsage } from "./ContextUsageThrottle.ts";
 
-const usage = (usedTokens: number): ProviderAdapterV2Event => ({
+const usage = (usedTokens: number): ProviderAdapterEvent => ({
   type: "provider_thread.updated",
   driver: ProviderDriverKind.make("antigravity"),
   providerThread: {
@@ -39,7 +32,7 @@ const usage = (usedTokens: number): ProviderAdapterV2Event => ({
   },
 });
 
-const turnUsage = (tokens: number): ProviderAdapterV2Event => ({
+const turnUsage = (tokens: number): ProviderAdapterEvent => ({
   type: "provider_turn.updated",
   driver: ProviderDriverKind.make("claudeAgent"),
   providerTurn: {
@@ -82,8 +75,8 @@ it.effect.each(["thread", "turn"] as const)(
 
 it.effect("coalesces to the latest sample and flushes lifecycle boundaries", () =>
   Effect.gen(function* () {
-    const input = yield* Queue.unbounded<ProviderAdapterV2Event>();
-    const output = yield* Queue.unbounded<ProviderAdapterV2Event>();
+    const input = yield* Queue.unbounded<ProviderAdapterEvent>();
+    const output = yield* Queue.unbounded<ProviderAdapterEvent>();
     yield* Stream.fromQueue(input).pipe(
       throttleContextUsage,
       Stream.runForEach((event) => Queue.offer(output, event)),

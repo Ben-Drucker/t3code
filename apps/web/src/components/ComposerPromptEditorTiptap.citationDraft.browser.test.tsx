@@ -1,33 +1,21 @@
-import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-  type AssistantCitation,
-} from "@t3tools/contracts";
-import {
-  collectAssistantCitations,
-  serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
-import { useRef, useState, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
-
 import "~/index.css";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { serializeAssistantCitation, withAssistantCitationComment, collectAssistantCitations } from "@t3tools/shared/assistantCitations";
+import { createRef, useState, useRef, type ReactNode } from "react";
+import { expect, it, describe, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { act, render } from "../../test/render";
+import { ComposerPromptEditorTiptap as ComposerPromptEditor, type ComposerPromptEditorHandle } from "./ComposerPromptEditorTiptap";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { insertAssistantCitationIntoPrompt } from "../composer-logic";
+import ChatMarkdown from "./ChatMarkdown";
 
 vi.mock(import("@tanstack/react-router"), async (importOriginal) => ({
   ...(await importOriginal()),
   useNavigate: () => vi.fn(),
   Link: (({ children }: { children: ReactNode }) => <a>{children}</a>) as never,
 }));
-
-import { insertAssistantCitationIntoPrompt } from "../composer-logic";
-import ChatMarkdown from "./ChatMarkdown";
-import {
-  ComposerPromptEditorTiptap as ComposerPromptEditor,
-  type ComposerPromptEditorHandle,
-} from "./ComposerPromptEditorTiptap";
 
 const firstCitation: AssistantCitation = {
   version: 1,

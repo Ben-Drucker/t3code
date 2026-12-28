@@ -1,10 +1,12 @@
 import {
   memo,
   useEffect,
+  useImperativeHandle,
   useState,
   type MouseEventHandler,
   type PointerEventHandler,
   type ReactNode,
+  type Ref,
 } from "react";
 import { msg, useGT, useMessages } from "gt-react";
 import {
@@ -16,7 +18,9 @@ import {
   ListPlusIcon,
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
-import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
+import { formatContextWindowTokens } from "~/lib/contextWindow";
 import type { MessageResolver } from "~/i18n/messages";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
@@ -39,6 +43,7 @@ interface PendingActionState {
 }
 
 interface ComposerPrimaryActionsProps {
+  stopRef?: Ref<ComposerStopHandle | null>;
   /** Footer controls (dictation) that always sit right before the primary button. */
   children?: ReactNode;
   compact: boolean;
@@ -50,6 +55,7 @@ interface ComposerPrimaryActionsProps {
   followUpBehavior?: "queue" | "steer";
   canSteer?: boolean;
   alternateShortcutLabel?: string | null;
+  stopShortcutLabel?: string | null;
   /** Dictation is running; Send finishes it and submits once the transcript lands. */
   voiceInputActive?: boolean;
   isSendBusy: boolean;
@@ -86,8 +92,8 @@ const formatPendingPrimaryActionLabel = (
   }
   if (input.compact) {
     return input.isLastQuestion
-      ? resolve(msg("Submit", { $context: "verb, submits answers" }))
-      : resolve(msg("Next", { $context: "button that goes to the next question" }));
+      ? resolve(msg({ context: "verb, submits answers" })`Submit`)
+      : resolve(msg({ context: "button that goes to the next question" })`Next`);
   }
   if (!input.isLastQuestion) {
     return resolve(msg("Next question"));
@@ -108,13 +114,22 @@ const preventPointerFocus: PointerEventHandler<HTMLElement> = (event) => {
 
 type StopPhase = "pending" | "timedOut" | "landed" | null;
 
+/** Lets the stop shortcut go through the same pending Stop state as a click. */
+export interface ComposerStopHandle {
+  requestStop: () => void;
+}
+
 function useStopPhase(input: {
   runId: string | null;
   canInterrupt: boolean;
   canOperateThread: boolean;
+  onInterrupt: (includeSubagents?: boolean) => void;
+  stopRef: Ref<ComposerStopHandle | null> | undefined;
 }) {
-  const { runId, canInterrupt, canOperateThread } = input;
+  const { runId, canInterrupt, canOperateThread, onInterrupt, stopRef } = input;
   const [stopPhase, setStopPhase] = useState<StopPhase>(null);
+  // Only a clicked Stop needs the landed guard; a shortcut leaves no pointer over the swapped-in action.
+  const [stopClicked, setStopClicked] = useState(false);
   const [stopRunId, setStopRunId] = useState(runId);
   if (runId !== null && stopRunId !== runId) {
     setStopRunId(runId);
@@ -122,7 +137,7 @@ function useStopPhase(input: {
   } else if (canOperateThread) {
     // Losing permission also clears canInterrupt; it does not acknowledge the stop.
     if ((stopPhase === "pending" || stopPhase === "timedOut") && !canInterrupt)
-      setStopPhase("landed");
+      setStopPhase(stopClicked ? "landed" : null);
     else if (stopPhase === "landed" && canInterrupt) setStopPhase(null);
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timers that re-enable an unsettled Stop and end the landed click guard
@@ -136,37 +151,44 @@ function useStopPhase(input: {
       return () => clearTimeout(timeout);
     }
   }, [stopPhase]);
-  return [stopPhase, setStopPhase] as const;
+  const requestStop = (clicked: boolean, includeSubagents?: boolean) => {
+    if (!canOperateThread || stopPhase === "pending") return;
+    setStopPhase("pending");
+    setStopClicked(clicked);
+    onInterrupt(includeSubagents);
+  };
+  useImperativeHandle(stopRef, () => ({ requestStop: () => requestStop(false) }));
+  return [stopPhase, requestStop] as const;
 }
 
 function StopGenerationButton({
   stopPhase,
   canOperateThread,
   insidePendingAction,
+  stopShortcutLabel,
   preserveComposerFocusOnPointerDown,
-  onStopRequested,
-  onInterrupt,
+  onStop,
 }: {
   stopPhase: StopPhase;
   canOperateThread: boolean;
   insidePendingAction: boolean;
+  stopShortcutLabel: string | null;
   preserveComposerFocusOnPointerDown: boolean;
-  onStopRequested: () => void;
-  onInterrupt: (includeSubagents?: boolean) => void;
+  onStop: (includeSubagents?: boolean) => void;
 }) {
   const gt = useGT();
   const shortcutModifiers = useShortcutModifierState();
   const isStopDisabled = stopPhase === "pending" || stopPhase === "landed";
   const stopLabel =
     stopPhase === "landed"
-      ? gt("Stopped")
+      ? gt`Stopped`
       : stopPhase === "pending"
-        ? gt("Stopping")
-        : gt("Stop generation");
+        ? gt`Stopping`
+        : gt`Stop generation`;
   return (
     <>
       {shortcutModifiers.altKey && (
-        <span className="text-xs text-muted-foreground">{gt("Parent & all subagents")}</span>
+        <span className="text-xs text-muted-foreground">{gt`Parent & all subagents`}</span>
       )}
       <SharedTooltipTrigger
         render={
@@ -178,20 +200,18 @@ function StopGenerationButton({
             )}
             onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
             disabled={!canOperateThread || isStopDisabled}
-            onClick={() => {
-              if (!canOperateThread || isStopDisabled) return;
-              onStopRequested();
-              onInterrupt(shortcutModifiers.altKey);
-            }}
+            onClick={() => onStop(shortcutModifiers.altKey)}
             aria-label={stopLabel}
           />
         }
         label={
           stopPhase === "pending"
-            ? gt("Stopping…")
+            ? gt`Stopping…`
             : stopPhase === "landed"
-              ? gt("Stopped")
-              : gt("Interrupt", { $context: "verb, stops the running agent" })
+              ? gt`Stopped`
+              : stopShortcutLabel
+              ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`
+              : gt({ context: "verb, stops the running agent" })`Interrupt`
         }
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
@@ -205,28 +225,45 @@ function StopGenerationButton({
 /** The collapsed mobile composer's Stop, shown in place of `children` while a turn can be stopped. */
 export function CollapsedComposerStopAction({
   children,
+  stopShortcutLabel = null,
   canOperateThread,
   canInterrupt,
   runId,
   hasSendableContent,
   isEditingQueuedMessage,
   onInterrupt,
+  stopRef,
 }: {
   children: ReactNode;
+  stopShortcutLabel?: string | null;
   canOperateThread: boolean;
   canInterrupt: boolean;
   runId: string | null;
   hasSendableContent: boolean;
   isEditingQueuedMessage: boolean;
-  onInterrupt: () => void;
+  onInterrupt: (includeSubagents?: boolean) => void;
+  stopRef?: Ref<ComposerStopHandle | null>;
 }) {
-  const [stopPhase, setStopPhase] = useStopPhase({ runId, canInterrupt, canOperateThread });
+  const [stopPhase, requestStop] = useStopPhase({
+    runId,
+    canInterrupt,
+    canOperateThread,
+    onInterrupt,
+    stopRef,
+  });
+  const guardLandedClick: MouseEventHandler = (event) => {
+    if (stopPhase === "landed") event.stopPropagation();
+  };
   if (
     !(canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") ||
     hasSendableContent ||
     isEditingQueuedMessage
   ) {
-    return children;
+    return (
+      <span className="contents" onClickCapture={guardLandedClick}>
+        {children}
+      </span>
+    );
   }
   return (
     <span
@@ -238,9 +275,9 @@ export function CollapsedComposerStopAction({
         stopPhase={stopPhase}
         canOperateThread={canOperateThread}
         insidePendingAction={false}
+        stopShortcutLabel={stopShortcutLabel}
         preserveComposerFocusOnPointerDown
-        onStopRequested={() => setStopPhase("pending")}
-        onInterrupt={onInterrupt}
+        onStop={(includeSubagents) => requestStop(true, includeSubagents)}
       />
     </span>
   );
@@ -257,6 +294,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   followUpBehavior = "steer",
   canSteer = true,
   alternateShortcutLabel = null,
+  stopShortcutLabel = null,
   voiceInputActive = false,
   isSendBusy,
   isSendHeld = false,
@@ -271,6 +309,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
+  stopRef,
   compactBeforeSendTokens = null,
   hideCompactToggle = false,
   keepFullHistory = false,
@@ -278,21 +317,55 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 }: ComposerPrimaryActionsProps) {
   const gt = useGT();
   const m = useMessages();
-  const [stopPhase, setStopPhase] = useStopPhase({ runId, canInterrupt, canOperateThread });
+  const formattingLocale = useFormattingLocale();
+  const [stopPhase, requestStop] = useStopPhase({
+    runId,
+    canInterrupt,
+    canOperateThread,
+    onInterrupt,
+    stopRef,
+  });
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
-  const shortcutModifiers = useShortcutModifierState();
+  const isMac = isMacPlatform(navigator.platform);
+  const key = isMac ? "metaKey" : "ctrlKey";
+  const keyboard = useShortcutModifierState()[key];
+  const [pointer, setPointer] = useState<boolean | null>(null);
+
+  // Paste clears shortcut hints for dictation. Over Send, preview what a click would do.
+  const syncPointer: PointerEventHandler<HTMLButtonElement> = (event) => {
+    const override = event[key] === keyboard ? null : event[key];
+    if (override !== pointer) setPointer(override);
+  };
+
+  // Send can be replaced by Stop without a pointerleave or a change to the keyboard snapshot.
+  const watchModifier = useStableCallback((button: HTMLButtonElement | null) => {
+    const view = button?.ownerDocument.defaultView;
+    if (!view) return;
+    const controller = new AbortController();
+    const capture = { capture: true, signal: controller.signal };
+    const clear = () => setPointer(null);
+    const onKey = (event: KeyboardEvent) => {
+      setPointer((current) => (event[key] === current ? current : null));
+    };
+    view.addEventListener("keydown", onKey, capture);
+    view.addEventListener("keyup", onKey, capture);
+    view.addEventListener("paste", clear, capture);
+    view.addEventListener("blur", clear, { signal: controller.signal });
+    return () => {
+      controller.abort();
+      clear();
+    };
+  });
   const isQueuing =
     !isEditingQueuedMessage &&
     resolveComposerDispatchMode({
       running: isRunning,
       activeTurnDefault: followUpBehavior,
       canSteer,
-      alternateModifier: isMacPlatform(navigator.platform)
-        ? shortcutModifiers.metaKey
-        : shortcutModifiers.ctrlKey,
+      alternateModifier: pointer ?? keyboard,
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
@@ -304,9 +377,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       stopPhase={stopPhase}
       canOperateThread={canOperateThread}
       insidePendingAction={insidePendingAction}
+      stopShortcutLabel={stopShortcutLabel}
       preserveComposerFocusOnPointerDown={preserveComposerFocusOnPointerDown}
-      onStopRequested={() => setStopPhase("pending")}
-      onInterrupt={onInterrupt}
+      onStop={(includeSubagents) => requestStop(true, includeSubagents)}
     />
   );
 
@@ -331,7 +404,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               {...pointerFocusProps}
               onClick={onPreviousPendingQuestion}
               disabled={pendingAction.isResponding}
-              aria-label={gt("Previous question")}
+              aria-label={gt`Previous question`}
             >
               <ChevronLeftIcon className="size-3.5" />
             </Button>
@@ -343,7 +416,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               onClick={onPreviousPendingQuestion}
               disabled={pendingAction.isResponding}
             >
-              {gt("Previous", { $context: "button that goes to the previous question" })}
+              {gt({ context: "button that goes to the previous question" })`Previous`}
             </Button>
           )
         ) : null}
@@ -401,52 +474,46 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const compactTokens =
     compactBeforeSendTokens !== null && !showResume && !isEditingQueuedMessage
-      ? formatContextWindowTokens(compactBeforeSendTokens)
+      ? formatContextWindowTokens(compactBeforeSendTokens, formattingLocale)
       : null;
   const compactsBeforeSend = compactTokens !== null && !keepFullHistory;
 
   const submitLabel = showResume
-    ? gt("Resume thread")
+    ? gt`Resume thread`
     : isEditingQueuedMessage
-      ? gt("Update queued message")
+      ? gt`Update queued message`
       : compactsBeforeSend
-        ? gt("Compact and send")
+        ? gt`Compact and send`
         : isQueuing
-          ? gt("Queue message")
+          ? gt`Queue message`
           : isRunning
-            ? gt("Steer message")
-            : gt("Submit message");
+            ? gt`Steer message`
+            : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
-    ? gt("Environment disconnected")
+    ? gt`Environment disconnected`
     : isSendHeld
-      ? gt("Sending when ready")
+      ? gt`Sending when ready`
       : (sendDisabledReason ??
         (isPreparingWorktree
-          ? gt("Preparing worktree")
+          ? gt`Preparing worktree`
           : isSendBusy
             ? isEditingQueuedMessage
-              ? gt("Updating queued message")
-              : gt("Submitting message")
+              ? gt`Updating queued message`
+              : gt`Submitting message`
             : null));
-  const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
+  const modifier = isMac ? "⌘" : "Ctrl";
   const dispatchTooltip =
     alternateAction === "queue"
       ? alternateShortcutLabel
-        ? gt("Click to steer, {modifier}-click or {shortcut} to queue", {
-            modifier,
-            shortcut: alternateShortcutLabel,
-          })
-        : gt("Click to steer, {modifier}-click to queue", { modifier })
+        ? gt`Click to steer, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to queue`
+        : gt`Click to steer, ${{ modifier }}-click to queue`
       : alternateShortcutLabel
-        ? gt("Click to queue, {modifier}-click or {shortcut} to steer", {
-            modifier,
-            shortcut: alternateShortcutLabel,
-          })
-        : gt("Click to queue, {modifier}-click to steer", { modifier });
+        ? gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`
+        : gt`Click to queue, ${{ modifier }}-click to steer`;
   const submitTooltip =
     submitStatus ??
     (compactsBeforeSend
-      ? gt("Summarize {tokens} tokens of history, then send", { tokens: compactTokens })
+      ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
       : isRunning && !isEditingQueuedMessage && canSteer
         ? dispatchTooltip
         : submitLabel);
@@ -462,6 +529,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
       {...pointerFocusProps}
+      ref={pointer === null ? undefined : watchModifier}
+      onPointerEnter={syncPointer}
+      onPointerMove={syncPointer}
+      onPointerDownCapture={syncPointer}
+      onPointerLeave={() => setPointer(null)}
       onClick={(event) => {
         if (stopPhase === "landed") {
           event.preventDefault();
@@ -532,9 +604,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-2 font-medium text-base text-foreground/80 tabular-nums outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-64 sm:text-sm aria-pressed:bg-accent/60 aria-pressed:text-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:text-muted-foreground"
             {...pointerFocusProps}
             aria-pressed={!keepFullHistory}
-            aria-label={gt("Compact {tokens} tokens of history before sending", {
-              tokens: compactTokens,
-            })}
+            aria-label={gt`Compact ${{ tokens: compactTokens }} tokens of history before sending`}
             disabled={!canOperateThread}
             onClick={onToggleKeepFullHistory}
           />
@@ -543,11 +613,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <>
             <div>
               {keepFullHistory
-                ? gt("Next send keeps all {tokens} tokens.", { tokens: compactTokens })
-                : gt("Next send compacts {tokens} tokens first.", { tokens: compactTokens })}
+                ? gt`Next send keeps all ${{ tokens: compactTokens }} tokens.`
+                : gt`Next send compacts ${{ tokens: compactTokens }} tokens first.`}
             </div>
             <div>
-              {keepFullHistory ? gt("Click to compact first") : gt("Click to keep full history")}
+              {keepFullHistory ? gt`Click to compact first` : gt`Click to keep full history`}
             </div>
           </>
         }
@@ -555,8 +625,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <Minimize2Icon aria-hidden="true" />
         <span className="@max-[480px]/composer-surface:hidden">
           {keepFullHistory
-            ? gt("Keep", { $context: "keep full history instead of compacting" })
-            : gt("Compact", { $context: "verb, compact history before sending" })}
+            ? gt({ context: "keep full history instead of compacting" })`Keep`
+            : gt({ context: "verb, compact history before sending" })`Compact`}
         </span>
         <span className="text-muted-foreground">{compactTokens}</span>
       </SharedTooltipTrigger>

@@ -1,4 +1,4 @@
-import type { ProjectEntry } from "@t3tools/contracts";
+import type { ProjectEntry } from "@t3tools/contracts/project";
 
 /** Rows each folder lists before a "more" row, and how many each click on it adds. */
 export const FOLDER_ROW_LIMIT = 200;

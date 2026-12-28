@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { kimiLaunchEnvironment, parseKimiReservedTokens } from "./kimiCompaction.ts";
 
 const select = (options: Record<string, string>) =>

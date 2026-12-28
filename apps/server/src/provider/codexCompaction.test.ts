@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { resolveCodexContextConfig } from "./codexCompaction.ts";
 
 const select = (options: Record<string, string>) =>

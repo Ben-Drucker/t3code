@@ -1,15 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Spawns detached process groups so Stop kills the entire command tree.
 import * as NodeChildProcess from "node:child_process";
 
-import {
-  CommandId,
-  MessageId,
-  NodeId,
-  OrchestratorMcpFailure,
-  type RunId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, NodeId, type RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
 import * as Clock from "effect/Clock";

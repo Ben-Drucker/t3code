@@ -1,109 +1,110 @@
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  dispatchDueProfileReports,
   type ProfileReport,
-  profileReportFor,
   type ReportedProfiles,
   takeDueProfileReports,
 } from "./BrowserProfileReporter";
 
 const first = EnvironmentId.make("environment-1");
 const second = EnvironmentId.make("environment-2");
-const config = (label: string) => ({ label }) as unknown as EnvironmentServerConfig;
 const input = (recordingFrameRate: number) =>
   ({ profiles: [], defaultProfileId: "default", recordingFrameRate }) as unknown as ProfileReport;
 
 describe("takeDueProfileReports", () => {
-  it("reports each environment once per config and input", () => {
+  it("reports each environment once per session generation and input", () => {
     const reported: ReportedProfiles = new Map();
-    const configA = config("a");
-    const configB = config("b");
     const settings = input(10);
     const targets = new Map([
-      [first, configA],
-      [second, configB],
+      [first, 1],
+      [second, 1],
     ]);
 
-    expect(takeDueProfileReports(reported, targets, settings)).toEqual([first, second]);
+    expect(
+      takeDueProfileReports(reported, targets, settings).map((due) => due.environmentId),
+    ).toEqual([first, second]);
     expect(takeDueProfileReports(reported, new Map(targets), settings)).toEqual([]);
 
-    const restarted = config("a-restarted");
     expect(
       takeDueProfileReports(
         reported,
         new Map([
-          [first, restarted],
-          [second, configB],
+          [first, 2],
+          [second, 1],
         ]),
         settings,
-      ),
+      ).map((due) => due.environmentId),
     ).toEqual([first]);
   });
 
-  it("reports every target again when the profile settings change", () => {
+  it("retries after failure without letting a late older failure erase a newer success", async () => {
     const reported: ReportedProfiles = new Map();
-    const targets = new Map([
-      [first, config("a")],
-      [second, config("b")],
-    ]);
-    takeDueProfileReports(reported, targets, input(10));
+    const targets = new Map([[first, 1]]);
+    const initial = input(10);
+    const updated = input(30);
+    const pending: Array<PromiseWithResolvers<AtomCommandResult<unknown, unknown>>> = [];
+    const sent: Array<{ readonly environmentId: EnvironmentId; readonly input: ProfileReport }> =
+      [];
+    const send = (environmentId: EnvironmentId, reportInput: ProfileReport) => {
+      sent.push({ environmentId, input: reportInput });
+      const deferred = Promise.withResolvers<AtomCommandResult<unknown, unknown>>();
+      pending.push(deferred);
+      return deferred.promise;
+    };
 
-    expect(takeDueProfileReports(reported, targets, input(30))).toEqual([first, second]);
+    // First attempt is in-flight; duplicate tick while pending does not re-dispatch.
+    const firstRun = dispatchDueProfileReports(reported, targets, initial, send);
+    expect(dispatchDueProfileReports(reported, targets, initial, send)).toEqual([]);
+    expect(sent).toHaveLength(1);
+
+    // First attempt fails -> next tick retries the same input in the same session.
+    pending[0]!.resolve(AsyncResult.failure(Cause.fail(new Error("transient"))));
+    await Promise.all(firstRun);
+
+    const retryRun = dispatchDueProfileReports(reported, targets, initial, send);
+    expect(sent).toHaveLength(2);
+
+    // Newer report supersedes retryRun (including reverting back to `initial`) and succeeds first.
+    const updatedRun = dispatchDueProfileReports(reported, targets, updated, send);
+    pending[2]!.resolve(AsyncResult.success(undefined));
+    await Promise.all(updatedRun);
+
+    const revertedRun = dispatchDueProfileReports(reported, targets, initial, send);
+    pending[3]!.resolve(AsyncResult.success(undefined));
+    await Promise.all(revertedRun);
+    expect(sent).toHaveLength(4);
+
+    // Older retryRun now settles with Failure -> must not erase revertedRun's newer success.
+    pending[1]!.resolve(AsyncResult.failure(Cause.fail(new Error("stale failure"))));
+    await Promise.all(retryRun);
+
+    expect(dispatchDueProfileReports(reported, targets, initial, send)).toEqual([]);
+    expect(sent).toHaveLength(4);
   });
 
-  it("reports the preview browser mode only for the native environment", () => {
+  it("skips profile lists that are equal by content and reports any change", () => {
     const reported: ReportedProfiles = new Map();
-    const targets = new Map([
-      [first, config("a")],
-      [second, config("b")],
-    ]);
-    const settings = input(30);
-    takeDueProfileReports(reported, targets, settings, first);
+    const targets = new Map([[first, 1]]);
+    const work = { id: "work", name: "Work", kind: "persistent" } as const;
+    const personal = { id: "personal", name: "Personal", kind: "incognito" } as const;
+    const report = (profiles: ProfileReport["profiles"]): ProfileReport => ({
+      profiles,
+      defaultProfileId: "default",
+      recordingFrameRate: 30,
+    });
 
-    for (const previewBrowserMode of ["firefox-docked", "builtin"] as const) {
-      const next = { ...settings, previewBrowserMode };
-      expect(takeDueProfileReports(reported, targets, next, first)).toEqual([first]);
-      expect(takeDueProfileReports(reported, targets, next, first)).toEqual([]);
-      expect(profileReportFor(next, first, first).previewBrowserMode).toBe(previewBrowserMode);
-      // A remote or non-desktop environment must keep the mode the desktop reported.
-      expect(profileReportFor(next, second, first)).not.toHaveProperty("previewBrowserMode");
-    }
-
-    // With no native environment (a browser tab), no target receives a mode.
-    const browserReported: ReportedProfiles = new Map();
-    takeDueProfileReports(browserReported, targets, settings, null);
+    expect(takeDueProfileReports(reported, targets, report([work, personal]))).toHaveLength(1);
     expect(
-      takeDueProfileReports(
-        browserReported,
-        targets,
-        { ...settings, previewBrowserMode: "builtin" },
-        null,
-      ),
+      takeDueProfileReports(reported, targets, report([{ ...work }, { ...personal }])),
     ).toEqual([]);
-
-    const reconnectedDesktop: ReportedProfiles = new Map();
-    const firefox = { ...settings, previewBrowserMode: "firefox-docked" as const };
-    expect(takeDueProfileReports(reconnectedDesktop, targets, firefox, null)).toEqual([
-      first,
-      second,
-    ]);
-    expect(takeDueProfileReports(reconnectedDesktop, targets, firefox, null, first)).toEqual([
-      first,
-    ]);
-    expect(takeDueProfileReports(reconnectedDesktop, targets, firefox, null, first)).toEqual([]);
-    expect(profileReportFor(firefox, first, null, first).previewBrowserMode).toBe("firefox-docked");
-    expect(profileReportFor(firefox, second, null, first)).not.toHaveProperty("previewBrowserMode");
-  });
-
-  it("reports an environment again once it becomes operable again", () => {
-    const reported: ReportedProfiles = new Map();
-    const configA = config("a");
-    const settings = input(10);
-    takeDueProfileReports(reported, new Map([[first, configA]]), settings);
-
-    expect(takeDueProfileReports(reported, new Map(), settings)).toEqual([]);
-    expect(takeDueProfileReports(reported, new Map([[first, configA]]), settings)).toEqual([first]);
+    expect(takeDueProfileReports(reported, targets, report([personal, work]))).toHaveLength(1);
+    expect(
+      takeDueProfileReports(reported, targets, report([personal, { ...work, kind: "incognito" }])),
+    ).toHaveLength(1);
   });
 });

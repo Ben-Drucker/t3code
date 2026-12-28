@@ -1,12 +1,11 @@
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PiTool,
   PiToolChoice,
   PiToolChoices,
-  ProviderDriverKind,
-  ThreadId,
   ToolsetSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerTools";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ClockIcon, WrenchIcon, XIcon } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
@@ -55,7 +54,7 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const label = gt("Tools: on, deferred, or off");
+  const label = gt`Tools: on, deferred, or off`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -70,7 +69,7 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
         }
       >
         <WrenchIcon aria-hidden="true" className="size-3.5" />
-        {gt("Tools", { $context: "button, opens the thread's tool choices" })}
+        {gt({ context: "button, opens the thread's tool choices" })`Tools`}
       </PopoverTrigger>
       <PopoverPopup side="top" align="start" width="lg" padding="none">
         {open ? (
@@ -96,7 +95,7 @@ function PiToolsPanel(props: {
     composerToolsEnvironment.piTools({ environmentId: props.environmentId, input }),
   );
   const save = useAtomCommand(composerToolsEnvironment.setPiToolChoices, {
-    label: gt("Save tool choices"),
+    label: gt`Save tool choices`,
   });
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -117,11 +116,11 @@ function PiToolsPanel(props: {
   };
 
   if (!query.data && query.isPending) {
-    return <p className="px-3 py-3 text-secondary-label text-xs">{gt("Loading tools…")}</p>;
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt`Loading tools…`}</p>;
   }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
     return (
-      <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
+      <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>
     );
   }
   const locked = query.data?.started === true && !acknowledged;
@@ -130,12 +129,10 @@ function PiToolsPanel(props: {
       {locked ? (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 px-6 text-center backdrop-blur-xs">
           <p className="text-xs">
-            {gt(
-              "This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.",
-            )}
+            {gt`This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.`}
           </p>
           <Button size="xs" variant="outline" onClick={() => setAcknowledged(true)}>
-            {gt("Change tools anyway")}
+            {gt`Change tools anyway`}
           </Button>
         </div>
       ) : null}
@@ -156,7 +153,7 @@ function PiToolsPanel(props: {
               onApplied={reload}
             />
             <span className="flex-1 text-secondary-label">
-              {gt("Applies from the next message")}
+              {gt`Applies from the next message`}
             </span>
           </>
         }
@@ -184,11 +181,11 @@ export function AgentConfigToolsButton(props: {
   const label =
     props.toolset === null
       ? changed === 0
-        ? gt("Tools", { $context: "button, opens the delegated agent's tool choices" })
-        : gt("Tools ({count})", { count: changed })
+        ? gt({ context: "button, opens the delegated agent's tool choices" })`Tools`
+        : gt`Tools (${{ count: changed }})`
       : changed === 0
-        ? gt("Tools: {toolset}", { toolset: props.toolset })
-        : gt("Tools: {toolset} ({count})", { toolset: props.toolset, count: changed });
+        ? gt`Tools: ${{ toolset: props.toolset }}`
+        : gt`Tools: ${{ toolset: props.toolset }} (${{ count: changed }})`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -222,11 +219,11 @@ function AgentConfigToolsPanel(props: {
   );
   const tools = query.data?.tools ?? [];
   if (!query.data && query.isPending) {
-    return <p className="px-3 py-3 text-secondary-label text-xs">{gt("Loading tools…")}</p>;
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt`Loading tools…`}</p>;
   }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
     return (
-      <p className="px-3 py-3 text-secondary-label text-xs">{gt("No tools to choose from.")}</p>
+      <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>
     );
   }
   return (
@@ -240,11 +237,11 @@ function AgentConfigToolsPanel(props: {
           <>
             <Menu>
               <MenuTrigger render={<Button size="xs" variant="outline" />}>
-                {props.toolset ?? gt("Toolset")}
+                {props.toolset ?? gt`Toolset`}
               </MenuTrigger>
               <MenuPopup align="start">
                 <MenuItem onClick={() => props.onToolsetChange(null)}>
-                  {gt("No toolset", { $context: "menu item, pick tools one by one" })}
+                  {gt({ context: "menu item, pick tools one by one" })`No toolset`}
                 </MenuItem>
                 <MenuSeparator />
                 {(query.data?.toolsets ?? []).map((toolset) => (
@@ -256,12 +253,12 @@ function AgentConfigToolsPanel(props: {
             </Menu>
             <span className="flex-1 text-secondary-label">
               {props.toolset === null
-                ? gt("For the agent this chip starts")
-                : gt("Picks below adjust the toolset")}
+                ? gt`For the agent this chip starts`
+                : gt`Picks below adjust the toolset`}
             </span>
             {Object.keys(props.choices).length > 0 ? (
               <Button size="xs" variant="ghost" onClick={() => props.onChange({})}>
-                {gt("Reset", { $context: "verb, clears the tool choices" })}
+                {gt({ context: "verb, clears the tool choices" })`Reset`}
               </Button>
             ) : null}
           </>
@@ -307,7 +304,7 @@ function ToolChoicesTree(props: {
         {props.header}
         <ToolStateToggle
           labeled
-          label={search.trim() === "" ? gt("All tools") : gt("All matching tools")}
+          label={search.trim() === "" ? gt`All tools` : gt`All matching tools`}
           state={piToolsState(visibleTools, choices)}
           allows={() => true}
           onChange={(state) => props.onChange(withPiToolsState(choices, visibleTools, state))}
@@ -318,15 +315,15 @@ function ToolChoicesTree(props: {
           size="sm"
           type="search"
           className="h-6"
-          placeholder={gt("Search tools")}
-          aria-label={gt("Search tools")}
+          placeholder={gt`Search tools`}
+          aria-label={gt`Search tools`}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
         {tree.length === 0 ? (
-          <p className="px-3 py-2 text-secondary-label text-xs">{gt("No matching tools.")}</p>
+          <p className="px-3 py-2 text-secondary-label text-xs">{gt`No matching tools.`}</p>
         ) : null}
         {tree.map((node) => (
           <PiToolRow
@@ -354,9 +351,9 @@ function ToolStateToggle(props: {
 }) {
   const gt = useGT();
   const options = [
-    { value: "direct" as const, text: gt("On"), Icon: CheckIcon },
-    { value: "deferred" as const, text: gt("Deferred"), Icon: ClockIcon },
-    { value: "off" as const, text: gt("Off"), Icon: XIcon },
+    { value: "direct" as const, text: gt`On`, Icon: CheckIcon },
+    { value: "deferred" as const, text: gt`Deferred`, Icon: ClockIcon },
+    { value: "off" as const, text: gt`Off`, Icon: XIcon },
   ];
   return (
     <ToggleGroup
@@ -394,20 +391,22 @@ function ToolsetMenu(props: {
   const gt = useGT();
   const input = { threadId: props.threadId, driver: props.driver };
   const apply = useAtomCommand(composerToolsEnvironment.applyToolset, {
-    label: gt("Apply toolset"),
+    label: gt`Apply toolset`,
   });
   const saveSet = useAtomCommand(composerToolsEnvironment.saveToolset, {
-    label: gt("Save toolset"),
+    label: gt`Save toolset`,
   });
   const remove = useAtomCommand(composerToolsEnvironment.deleteToolset, {
-    label: gt("Delete toolset"),
+    label: gt`Delete toolset`,
   });
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "default toolsets");
   const setDefault = (key: "defaultToolset" | "quickQuestionToolset", value: string | null) =>
     void saveSettings({ environmentId: props.environmentId, input: { patch: { [key]: value } } });
   const setHarnessDefault = (value: string | null) => {
-    const { [props.driver]: _previous, ...others } = settings?.harnessToolsets ?? {};
+    const others = Object.fromEntries(
+      Object.entries(settings?.harnessToolsets ?? {}).filter(([driver]) => driver !== props.driver),
+    );
     void saveSettings({
       environmentId: props.environmentId,
       input: {
@@ -451,7 +450,7 @@ function ToolsetMenu(props: {
           value={current ?? ""}
           onValueChange={(value: string) => onChange(value === "" ? null : value)}
         >
-          <MenuRadioItem value="">{gt("None", { $context: "no default toolset" })}</MenuRadioItem>
+          <MenuRadioItem value="">{gt({ context: "no default toolset" })`None`}</MenuRadioItem>
           {props.toolsets.map((toolset) => (
             <MenuRadioItem key={toolset.name} value={toolset.name}>
               {toolset.name}
@@ -474,7 +473,7 @@ function ToolsetMenu(props: {
           size="sm"
           autoFocus
           className="h-6 min-w-36 flex-1"
-          placeholder={gt("Toolset name")}
+          placeholder={gt`Toolset name`}
           value={name}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
@@ -487,7 +486,7 @@ function ToolsetMenu(props: {
             checked={asDefault}
             onChange={(event) => setAsDefault(event.target.checked)}
           />
-          {gt("Default")}
+          {gt`Default`}
         </label>
         <label className="flex items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
           <input
@@ -495,7 +494,7 @@ function ToolsetMenu(props: {
             checked={asQuickQuestionDefault}
             onChange={(event) => setAsQuickQuestionDefault(event.target.checked)}
           />
-          {gt("QQ default")}
+          {gt`QQ default`}
         </label>
         <label className="flex items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
           <input
@@ -503,17 +502,17 @@ function ToolsetMenu(props: {
             checked={asHarnessDefault}
             onChange={(event) => setAsHarnessDefault(event.target.checked)}
           />
-          {gt("This harness")}
+          {gt`This harness`}
         </label>
         <Button size="xs" type="submit" disabled={name.trim() === ""}>
-          {gt("Save")}
+          {gt`Save`}
         </Button>
       </form>
     );
   }
   return (
     <Menu>
-      <MenuTrigger render={<Button size="xs" variant="outline" />}>{gt("Toolsets")}</MenuTrigger>
+      <MenuTrigger render={<Button size="xs" variant="outline" />}>{gt`Toolsets`}</MenuTrigger>
       <MenuPopup align="start">
         {props.toolsets.map((toolset) => (
           <MenuItem
@@ -528,7 +527,7 @@ function ToolsetMenu(props: {
             <span className="flex-1">{toolset.name}</span>
             {toolset.builtIn ? (
               <Badge size="sm" variant="outline">
-                {gt("built in")}
+                {gt`built in`}
               </Badge>
             ) : (
               <button
@@ -542,24 +541,24 @@ function ToolsetMenu(props: {
                   }).then(props.onApplied);
                 }}
               >
-                {gt("Delete")}
+                {gt`Delete`}
               </button>
             )}
           </MenuItem>
         ))}
         <MenuSeparator />
-        <MenuItem onClick={() => setNaming(true)}>{gt("Save current as toolset…")}</MenuItem>
+        <MenuItem onClick={() => setNaming(true)}>{gt`Save current as toolset…`}</MenuItem>
         <MenuSeparator />
-        {defaultSubmenu(gt("Default for new threads"), settings?.defaultToolset, (value) =>
+        {defaultSubmenu(gt`Default for new threads`, settings?.defaultToolset, (value) =>
           setDefault("defaultToolset", value),
         )}
         {defaultSubmenu(
-          gt("Default for this harness"),
+          gt`Default for this harness`,
           settings?.harnessToolsets?.[props.driver],
           setHarnessDefault,
         )}
         {defaultSubmenu(
-          gt("Default for Quick Questions"),
+          gt`Default for Quick Questions`,
           settings?.quickQuestionToolset,
           (value) => setDefault("quickQuestionToolset", value),
         )}
@@ -583,7 +582,7 @@ function PiToolRow(props: {
   const indent = { paddingInlineStart: `${0.75 + props.depth * 1}rem` };
   const toggle = (
     <ToolStateToggle
-      label={node.tool === null ? gt("All in {name}", { name: node.label }) : node.label}
+      label={node.tool === null ? gt`All in ${{ name: node.label }}` : node.label}
       state={piToolsState(tools, props.choices)}
       allows={(state) => tools.some((tool) => piToolAllows(tool, state))}
       onChange={(state) => props.onChange(withPiToolsState(props.choices, tools, state))}

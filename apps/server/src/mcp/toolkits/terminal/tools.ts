@@ -1,8 +1,6 @@
-import {
-  McpCapabilityUnavailableError,
-  OrchestratorMcpFailure,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";

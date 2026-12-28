@@ -1,4 +1,4 @@
-import type { ThreadContextBreakdown } from "@t3tools/contracts";
+import type { ThreadContextBreakdown } from "@t3tools/contracts/providerRuntime";
 
 type Breakdown = typeof ThreadContextBreakdown.Type;
 

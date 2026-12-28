@@ -1,4 +1,4 @@
-import type { PiTool } from "@t3tools/contracts";
+import type { PiTool } from "@t3tools/contracts/composerTools";
 import { piToolPath } from "./piToolExposure.ts";
 import { describe, expect, it } from "vite-plus/test";
 

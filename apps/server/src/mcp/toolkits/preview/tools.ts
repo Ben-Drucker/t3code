@@ -1,11 +1,8 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   BrowserNavigationTarget,
-  OrchestratorMcpFailure,
-  ToolActivityIcon,
   PreviewAutomationActInput,
   PreviewAutomationDialogInput,
-  PreviewAutomationAutofillInput,
-  PreviewAutomationAutofillResult,
   PreviewAutomationError,
   PreviewAutomationEvaluateInput,
   PreviewAutomationNavigateInput,
@@ -28,10 +25,13 @@ import {
   PreviewAutomationStatus,
   PreviewAutomationTabTargetInput,
   PreviewAutomationWaitForInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
@@ -107,17 +107,6 @@ const PreviewDialogTool = browserTool(
     failure: PreviewToolFailure,
     dependencies,
   }).annotate(Tool.Title, "Resolve browser dialog"),
-);
-
-const PreviewAutofillTool = browserTool(
-  Tool.make("preview_autofill", {
-    description:
-      "Use 1Password's inline banner in Firefox to sign in on your tab. Optionally choose an exact username and title. Warns the user five seconds before a brief OS click, then restores their app and cursor. Never reveal, read, copy, or return passwords, TOTP codes, or field values; use only entry titles and usernames. If the page already redirected after signing in, report that result. Requires macOS and Firefox with BiDi enabled; other backends are unsupported.",
-    parameters: PreviewAutomationAutofillInput,
-    success: PreviewAutomationAutofillResult,
-    failure: PreviewToolFailure,
-    dependencies,
-  }).annotate(Tool.Title, "Autofill with 1Password"),
 );
 
 const PreviewOpAccessCredentialFillTool = browserTool(
@@ -287,7 +276,6 @@ const PreviewRecordingStopTool = safeBrowserTool(
 );
 
 export const PreviewToolkit = Toolkit.make(
-  PreviewAutofillTool,
   PreviewOpAccessCredentialFillTool,
   PreviewOpAccessPasskeyFillTool,
   PreviewOpAccessImessageOtpTool,
@@ -306,7 +294,6 @@ export const PreviewToolkit = Toolkit.make(
 );
 
 export const PreviewStandardToolkit = Toolkit.make(
-  PreviewAutofillTool,
   PreviewOpAccessCredentialFillTool,
   PreviewOpAccessPasskeyFillTool,
   PreviewOpAccessImessageOtpTool,

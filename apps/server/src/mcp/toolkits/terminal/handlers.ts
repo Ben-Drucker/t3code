@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";

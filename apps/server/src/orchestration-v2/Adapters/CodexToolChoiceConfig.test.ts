@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { codexToolChoiceConfig } from "./CodexAdapterV2.ts";
+import { codexToolChoiceConfig } from "./CodexAdapter.ts";
 
 describe("codexToolChoiceConfig", () => {
   it("removes off built-ins and other servers' off tools, and leaves T3's to its own server", () => {

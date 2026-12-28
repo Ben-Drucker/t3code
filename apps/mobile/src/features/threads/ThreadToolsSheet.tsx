@@ -1,13 +1,8 @@
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import type {
-  EnvironmentId,
-  PiTool,
-  PiToolChoice,
-  PiToolChoices,
-  ProviderDriverKind,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PiTool, PiToolChoice, PiToolChoices } from "@t3tools/contracts/composerTools";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   buildPiToolTree,
   builtinToolSource,
@@ -91,20 +86,20 @@ export function ThreadToolsSheet({
         ? {}
         : {
             subactions: [
-              { id: `apply:${toolset.name}`, title: gt("Apply") },
+              { id: `apply:${toolset.name}`, title: gt`Apply` },
               {
                 id: `delete:${toolset.name}`,
-                title: gt("Delete"),
+                title: gt`Delete`,
                 attributes: { destructive: true },
               },
             ],
           }),
     })),
-    { id: "save", title: gt("Save current as toolset…"), image: "plus" },
+    { id: "save", title: gt`Save current as toolset…`, image: "plus" },
     ...(
       [
-        ["defaultToolset", gt("Default for new threads")],
-        ["quickQuestionToolset", gt("Default for Quick Questions")],
+        ["defaultToolset", gt`Default for new threads`],
+        ["quickQuestionToolset", gt`Default for Quick Questions`],
       ] as const
     ).map(([key, title]) => ({
       id: key,
@@ -113,7 +108,7 @@ export function ThreadToolsSheet({
       subactions: [
         {
           id: `${key}:`,
-          title: gt("None", { $context: "no default toolset" }),
+          title: gt({ context: "no default toolset" })`None`,
           state: settings?.[key] == null ? ("on" as const) : ("off" as const),
         },
         ...toolsets.map((toolset) => ({
@@ -127,23 +122,23 @@ export function ThreadToolsSheet({
   const onToolsetAction = (event: string) => {
     if (event === "save") {
       Dialog.prompt({
-        title: gt("Save toolset"),
-        placeholder: gt("Toolset name"),
+        title: gt`Save toolset`,
+        placeholder: gt`Toolset name`,
         initialValue: "",
-        confirmText: gt("Save", { $context: "verb, button" }),
+        confirmText: gt({ context: "verb, button" })`Save`,
         onConfirm: (name) => {
           const trimmed = name.trim();
           if (trimmed === "") return;
           void saveSet({ environmentId, input: { ...input, name: trimmed } }).then(() =>
-            Dialog.alert(gt("Use as a default?"), gt("New threads can start with this toolset."), [
-              { text: gt("Not now"), style: "cancel" },
-              { text: gt("New threads"), onPress: () => setDefault("defaultToolset", trimmed) },
+            Dialog.alert(gt`Use as a default?`, gt`New threads can start with this toolset.`, [
+              { text: gt`Not now`, style: "cancel" },
+              { text: gt`New threads`, onPress: () => setDefault("defaultToolset", trimmed) },
               {
-                text: gt("Quick Questions"),
+                text: gt`Quick Questions`,
                 onPress: () => setDefault("quickQuestionToolset", trimmed),
               },
               {
-                text: gt("Both"),
+                text: gt`Both`,
                 onPress: () => {
                   setDefault("defaultToolset", trimmed);
                   setDefault("quickQuestionToolset", trimmed);
@@ -176,7 +171,7 @@ export function ThreadToolsSheet({
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Tools")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`Tools`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           className="flex-1"
@@ -185,16 +180,14 @@ export function ThreadToolsSheet({
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
           {query.data !== null && tools.length === 0 ? (
-            <Text className="text-sm text-foreground-muted">{gt("No tools to choose from.")}</Text>
+            <Text className="text-sm text-foreground-muted">{gt`No tools to choose from.`}</Text>
           ) : locked ? (
             <View className="gap-3">
               <Text className="text-sm text-foreground">
-                {gt(
-                  "This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.",
-                )}
+                {gt`This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.`}
               </Text>
               <Button
-                label={gt("Change tools anyway")}
+                label={gt`Change tools anyway`}
                 tone="secondary"
                 onPress={() => setAcknowledged(true)}
               />
@@ -205,18 +198,18 @@ export function ThreadToolsSheet({
                 <Menu
                   accessible
                   accessibilityRole="button"
-                  accessibilityLabel={gt("Toolsets")}
-                  title={gt("Toolsets")}
+                  accessibilityLabel={gt`Toolsets`}
+                  title={gt`Toolsets`}
                   actions={toolsetActions}
                   onPressAction={({ nativeEvent }) => onToolsetAction(nativeEvent.event)}
                 >
-                  <ControlPill variant="pill" label={gt("Toolsets")} />
+                  <ControlPill variant="pill" label={gt`Toolsets`} />
                 </Menu>
                 <Text className="flex-1 text-xs text-foreground-muted">
-                  {gt("Applies from the next message")}
+                  {gt`Applies from the next message`}
                 </Text>
                 <ToolStateMenu
-                  label={gt("All tools")}
+                  label={gt`All tools`}
                   state={piToolsState(tools, choices)}
                   tools={tools}
                   onChange={(state) => change(withPiToolsState(choices, tools, state))}
@@ -281,8 +274,8 @@ function ToolStateMenu(props: {
   readonly onChange: (state: PiToolChoice) => void;
 }) {
   const gt = useGT();
-  const text = { direct: gt("On"), deferred: gt("Deferred"), off: gt("Off") };
-  const current = props.state === "mixed" ? gt("Mixed") : text[props.state];
+  const text = { direct: gt`On`, deferred: gt`Deferred`, off: gt`Off` };
+  const current = props.state === "mixed" ? gt`Mixed` : text[props.state];
   const actions: MenuAction[] = (["direct", "deferred", "off"] as const).map((state) => ({
     id: state,
     title: text[state],
@@ -296,7 +289,7 @@ function ToolStateMenu(props: {
     <Menu
       accessible
       accessibilityRole="button"
-      accessibilityLabel={gt("{label}: {state}", { label: props.label, state: current })}
+      accessibilityLabel={gt`${{ label: props.label }}: ${{ state: current }}`}
       title={props.label}
       actions={actions}
       onPressAction={({ nativeEvent }) => {

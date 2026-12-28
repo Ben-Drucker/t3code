@@ -1,8 +1,6 @@
-import {
-  AuthFilesystemReadScope,
-  type DesktopEnvironmentBootstrap,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import { type DesktopEnvironmentBootstrap } from "@t3tools/contracts/ipc";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { isAbsolutePath, isNetworkPath, isWindowsDrivePath } from "@t3tools/shared/path";
 

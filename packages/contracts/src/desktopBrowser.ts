@@ -25,14 +25,8 @@ export const DesktopBrowserEvent = Schema.Union([
   }),
   /** Its `<webview>` started or stopped being on screen in a desktop window. */
   Schema.Struct({ type: Schema.Literal("shown"), ...TabKey, shown: Schema.Boolean }),
-  /** The user closed the docked browser window, so the preview tab goes with it. */
-  Schema.Struct({ type: Schema.Literal("dockClosed"), ...TabKey }),
-  /** The docked browser window cannot be positioned. */
-  Schema.Struct({
-    type: Schema.Literal("dockFailed"),
-    ...TabKey,
-    reason: Schema.Literals(["no-permission", "no-window", "unsupported"]),
-  }),
+  /** The desktop app's own recorder, which can film a tab that is not on screen, started or stopped. */
+  Schema.Struct({ type: Schema.Literal("recording"), ...TabKey, recording: Schema.Boolean }),
 ]);
 export type DesktopBrowserEvent = typeof DesktopBrowserEvent.Type;
 
@@ -46,14 +40,12 @@ export const DesktopBrowserCommand = Schema.Union([
     x: Schema.Finite,
     y: Schema.Finite,
   }),
-  /** Browser process `pid` owns the window that should follow this tab's preview panel. */
+  /** The size a streamed viewer asks for; the page takes it only while no desktop window shows it. */
   Schema.Struct({
-    type: Schema.Literal("dock"),
+    type: Schema.Literal("viewerSize"),
     ...TabKey,
-    pid: Schema.Int,
-    titleMarker: Schema.optional(Schema.String),
+    size: Schema.NullOr(Schema.Struct({ width: Schema.Int, height: Schema.Int })),
   }),
-  Schema.Struct({ type: Schema.Literal("undock"), ...TabKey }),
   /** Whether an agent turn runs on the thread, so the tabs it uses stay focused between steps. */
   Schema.Struct({
     type: Schema.Literal("turn"),

@@ -3,7 +3,7 @@ import "~/index.css";
 import { useRef, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
-import { hasComposerQqChip } from "~/composer-rich-text-doc";
+import { hasComposerQqChip } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { act, render } from "../../../test/render";
 import { TooltipProvider } from "../ui/tooltip";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
@@ -25,6 +25,7 @@ vi.mock("../SidebarStageBackdrop", () => ({
 function baseProps(): ComponentProps<typeof ComposerFooterPrimaryActions> {
   return {
     compact: false,
+    stopRef: null,
     canOperateThread: true,
     qqActive: false,
     qqDisabled: false,

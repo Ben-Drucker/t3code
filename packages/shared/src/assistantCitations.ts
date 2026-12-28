@@ -4,7 +4,7 @@ import {
   ASSISTANT_CITATION_MAX_ID_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   AssistantCitation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { replaceTextRange } from "./composerTrigger.ts";
@@ -12,7 +12,7 @@ import { replaceTextRange } from "./composerTrigger.ts";
 const CITATION_PROTOCOL = "t3-citation:";
 const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`;
 // Percent encoding needs up to nine characters per UTF-16 code unit; 1k covers keys and offsets.
-const MAX_CITATION_HREF_LENGTH =
+export const MAX_CITATION_HREF_LENGTH =
   9 *
     (ASSISTANT_CITATION_MAX_TEXT_LENGTH +
       ASSISTANT_CITATION_MAX_COMMENT_LENGTH +
@@ -62,7 +62,8 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
   }
   try {
     const url = new URL(href);
-    const parts = url.pathname.slice(1).split("/");
+    // URL canonicalizes "." and ".." path segments, which are valid IDs.
+    const parts = href.slice(CITATION_HREF_PREFIX.length).split("?", 1)[0]!.split("/");
     if (
       url.protocol !== CITATION_PROTOCOL ||
       url.hostname !== "v1" ||
@@ -107,13 +108,7 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
 export function assistantCitationLabel(citation: AssistantCitation): string {
   const preview = (citation.comment?.trim() || citation.text).replace(/\s+/g, " ");
   if (preview.length <= 64) return preview;
-  let end = 64;
-  const previous = preview.charCodeAt(end - 1);
-  const next = preview.charCodeAt(end);
-  if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-    end -= 1;
-  }
-  return `${preview.slice(0, end)}…`;
+  return `${preview.slice(0, splitsSurrogatePair(preview, 64) ? 63 : 64)}…`;
 }
 
 export function serializeAssistantCitation(citation: AssistantCitation): string {
@@ -203,30 +198,25 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
   return `${text}\n\n<assistant_citations>\n${description}\n${data}\n</assistant_citations>`;
 }
 
-function escapeMarkdownText(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/[\\`*_[\]{}()#+.!|~-]/g, "\\$&");
-}
+// Expansion escapes "<" inside the block, so a match never scans past the next tag.
+const EXPANDED_CITATIONS = /\n\n<assistant_citations>\n[^<[]*(\[[^<]*)<\/assistant_citations>/g;
+const decodeCitationComments = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({ citation: Schema.Struct({ comment: Schema.optional(Schema.String) }) }),
+    ),
+  ),
+);
 
-export function renderAssistantCitationsAsText(prompt: string): string {
-  const matches = collectAssistantCitations(prompt);
-  let text = "";
-  let cursor = 0;
-  for (const match of matches) {
-    const quote = escapeMarkdownText(match.citation.text);
-    text += `${prompt.slice(cursor, match.start)}\n\n> Assistant quote:\n${quote
-      .split("\n")
-      .map((line) => `> ${line}`)
-      .join("\n")}\n\n`;
-    if (match.citation.comment !== undefined) {
-      text += `Comment: ${escapeMarkdownText(match.citation.comment)}\n\n`;
-    }
-    cursor = match.end;
-  }
-  return text + prompt.slice(cursor);
+/** What the user wrote in an expanded prompt: its citations keep their comments, not their quotes. */
+export function userTextOfExpandedCitations(prompt: string): string {
+  return prompt.replace(EXPANDED_CITATIONS, (source: string, data: string) =>
+    Option.match(decodeCitationComments(data), {
+      onNone: () => source,
+      onSome: (citations) =>
+        citations.map(({ citation }) => `\n\n${citation.comment ?? ""}`).join(""),
+    }),
+  );
 }
 
 export type AssistantTextSelector = {
@@ -256,11 +246,13 @@ export function createAssistantTextSelector(
   if (quote.trim().length === 0) return null;
 
   const normalized = normalizeWhitespace(text);
-  let start = normalizeWhitespace(text.slice(0, rawStart)).length;
+  // Folding only shortens whitespace runs, so an unchanged length means every offset is unchanged.
+  const preservesOffsets = normalized.length === text.length;
+  let start = preservesOffsets ? rawStart : normalizeWhitespace(text.slice(0, rawStart)).length;
   if (rawStart > 0 && /\s/.test(text[rawStart - 1]!) && /\s/.test(text[rawStart]!)) {
     start -= 1;
   }
-  const end = normalizeWhitespace(text.slice(0, rawEnd)).length;
+  const end = preservesOffsets ? rawEnd : normalizeWhitespace(text.slice(0, rawEnd)).length;
   let prefixStart = Math.max(0, start - ASSISTANT_CITATION_CONTEXT_LENGTH);
   let suffixEnd = Math.min(normalized.length, end + ASSISTANT_CITATION_CONTEXT_LENGTH);
   // A split pair becomes a replacement character when the context enters a URL.
@@ -290,15 +282,7 @@ export function findAssistantCitationText(
     normalized.slice(Math.max(0, start - prefix.length), start) === prefix &&
     normalized.slice(end, end + suffix.length) === suffix;
 
-  let match =
-    Number.isSafeInteger(selector.start) &&
-    Number.isSafeInteger(selector.end) &&
-    selector.start >= 0 &&
-    selector.end - selector.start === quote.length &&
-    normalized.slice(selector.start, selector.end) === quote &&
-    matchesContext(selector.start, selector.end)
-      ? { start: selector.start, end: selector.end }
-      : null;
+  let match: { start: number; end: number } | null = null;
   let onlyQuote: { start: number; end: number } | null = null;
   let quoteCount = 0;
 
@@ -311,9 +295,22 @@ export function findAssistantCitationText(
     quoteCount += 1;
     onlyQuote = { start, end };
     if (!matchesContext(start, end)) continue;
-    if (match !== null && match.start !== start) return null;
+    if (match !== null) return null;
     match = { start, end };
   }
 
   return match ?? (quoteCount === 1 ? onlyQuote : null);
+}
+
+// URLSearchParams encodes spaces as + and counts astral characters as one UTF-8 sequence.
+export function citationCommentOffsets(source: string, comment: string): number[] {
+  const start = source.lastIndexOf("&comment=");
+  const offsets = [start < 0 ? source.length : start + "&comment=".length];
+  for (const character of comment) {
+    const encoded = new URLSearchParams({ c: character }).toString().slice(2);
+    const end = offsets.at(-1)! + encoded.length;
+    if (character.length === 2) offsets.push(end);
+    offsets.push(end);
+  }
+  return offsets;
 }

@@ -3,7 +3,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodePath from "node:path";
 import * as NodeFSP from "node:fs/promises";
 
-import type { ThreadContextBreakdown } from "@t3tools/contracts";
+import type { ThreadContextBreakdown } from "@t3tools/contracts/providerRuntime";
 
 type Breakdown = typeof ThreadContextBreakdown.Type;
 import * as Effect from "effect/Effect";

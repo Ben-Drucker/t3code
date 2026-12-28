@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable } from "react-native";
@@ -32,7 +32,7 @@ export function DeliverSteerNowButton(props: {
     <Pressable
       accessibilityRole="button"
       className="rounded-md border border-border px-2 py-1 active:opacity-70"
-      accessibilityLabel={gt("Stop the current response so the agent reads this steer now")}
+      accessibilityLabel={gt`Stop the current response so the agent reads this steer now`}
       disabled={sending}
       hitSlop={8}
       onPress={() => {
@@ -43,7 +43,7 @@ export function DeliverSteerNowButton(props: {
         }).finally(() => setSending(false));
       }}
     >
-      <Text className="font-t3-medium text-xs text-primary-text">{gt("Deliver now")}</Text>
+      <Text className="font-t3-medium text-xs text-primary-text">{gt`Deliver now`}</Text>
     </Pressable>
   );
 }

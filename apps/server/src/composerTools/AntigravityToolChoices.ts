@@ -1,4 +1,4 @@
-import { PiToolChoices, type PiToolChoice } from "@t3tools/contracts";
+import { PiToolChoices, type PiToolChoice } from "@t3tools/contracts/composerTools";
 import { piToolsFiles } from "@t3tools/provider-pi/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

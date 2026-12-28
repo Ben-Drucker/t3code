@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { resolveOpenCodeCompaction } from "./openCodeCompaction.ts";
 
 const select = (options: Record<string, string>) =>

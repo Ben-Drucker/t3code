@@ -1,11 +1,6 @@
-import type {
-  ComposerToolEntry,
-  ComposerToolGroup,
-  ComposerToolsListInput,
-  ComposerToolsSnapshot,
-  ProviderDriverKind,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ComposerToolEntry, ComposerToolGroup, ComposerToolsListInput, ComposerToolsSnapshot } from "@t3tools/contracts/composerTools";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
@@ -20,8 +15,8 @@ import type * as HttpClient from "effect/http/HttpClient";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
-import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
-import { CODEX_DRIVER_KIND } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import { CODEX_DRIVER_KIND } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import {

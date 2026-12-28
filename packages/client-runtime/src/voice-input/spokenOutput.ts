@@ -1,8 +1,8 @@
 import {
   SPOKEN_OUTPUT_MAX_TEXT_LENGTH,
   SPOKEN_OUTPUT_THINKING_SPEED,
-  type OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/speech";
+import { type OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 
 export type SpokenSegment = { readonly text: string; readonly speed: number };
 

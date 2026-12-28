@@ -1,15 +1,21 @@
-import type { Element, Nodes, Root } from "hast";
+import type { Element, ElementContent, Nodes, Root, Text } from "hast";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { findAutoLinkUrls } from "@t3tools/shared/markdownAutolinkUrls";
 import { urlAttributes } from "html-url-attributes";
 import type { ReactElement } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 
 import { wordsHast, type WordsHastOptions } from "../../markdown/wordsHast";
+import { rehypeSpeechOffsets } from "../../speech/rehypeSpeechOffsets";
 
 export type MarkdownUrlTransform = (url: string, key: string, node: Element) => string;
 
+export interface MarkdownParseOptions extends WordsHastOptions {
+  readonly speechOffsets?: boolean;
+}
+
 interface MarkdownRendererOptions {
-  readonly markdown: WordsHastOptions;
+  readonly markdown: MarkdownParseOptions;
   readonly components: Partial<Components>;
   readonly urlTransform: MarkdownUrlTransform;
 }
@@ -19,12 +25,14 @@ interface MarkdownRendererOptions {
 // An element and the hast it keeps hold about 20 bytes per source character, so ~10 MB.
 const MAX_CACHED_CHARS = 500_000;
 interface Rendered {
+  readonly key: string;
   readonly tree: Root;
   element?: ReactElement;
 }
 const rendered = new Map<string, Rendered>();
 let cachedChars = 0;
 let nextRendererId = 0;
+const addSpeechOffsets = rehypeSpeechOffsets();
 
 // A short block still holds a whole element tree.
 const ENTRY_OVERHEAD_CHARS = 200;
@@ -42,6 +50,76 @@ function remember(key: string, entry: Rendered) {
   }
 }
 
+/** Passes every URL attribute in `node` through `urlTransform`, as react-markdown did. */
+export function transformMarkdownUrls(node: Nodes, urlTransform: MarkdownUrlTransform) {
+  if (!("children" in node)) return;
+  for (const child of node.children) {
+    if (child.type !== "element") continue;
+    const { properties } = child;
+    for (const key in properties) {
+      if (!Object.hasOwn(urlAttributes, key)) continue;
+      const tags = urlAttributes[key];
+      if (tags === null || tags?.includes(child.tagName)) {
+        properties[key] = urlTransform(String(properties[key] || ""), key, child);
+      }
+    }
+    transformMarkdownUrls(child, urlTransform);
+  }
+}
+
+/** Links the bare domains (`docs.python.org/3/`) that the parser leaves as text. */
+function linkBareUrls(node: Nodes) {
+  if (!("children" in node)) return;
+  for (let index = node.children.length - 1; index >= 0; index -= 1) {
+    const child = node.children[index]!;
+    if (child.type === "element") {
+      if (child.tagName !== "a" && child.tagName !== "code" && child.tagName !== "pre") {
+        linkBareUrls(child);
+      }
+    } else if (child.type === "text") {
+      const parts = splitAtUrls(child);
+      if (parts) node.children.splice(index, 1, ...parts);
+    }
+  }
+}
+
+function splitAtUrls(node: Text): ElementContent[] | null {
+  const matches = findAutoLinkUrls(node.value);
+  if (matches.length === 0) return null;
+  const { position } = node;
+  const from = position?.start.offset;
+  // Offsets carry over only when the text is its source verbatim.
+  const exact = from !== undefined && position!.end.offset! - from === node.value.length;
+  const text = (start: number, end: number): Text => ({
+    type: "text",
+    value: node.value.slice(start, end),
+    ...(exact
+      ? {
+          position: {
+            start: { ...position!.start, offset: from + start },
+            end: { ...position!.end, offset: from + end },
+          },
+        }
+      : {}),
+  });
+  const parts: ElementContent[] = [];
+  let cursor = 0;
+  for (const match of matches) {
+    if (match.start > cursor) parts.push(text(cursor, match.start));
+    const label = text(match.start, match.end);
+    parts.push({
+      type: "element",
+      tagName: "a",
+      properties: { href: match.href },
+      children: [label],
+      ...(label.position ? { position: label.position } : {}),
+    });
+    cursor = match.end;
+  }
+  if (cursor < node.value.length) parts.push(text(cursor, node.value.length));
+  return parts;
+}
+
 /** Renders markdown with Words, keeping one parse cache per option set. */
 export function createMarkdownRenderer({
   markdown,
@@ -50,25 +128,9 @@ export function createMarkdownRenderer({
 }: MarkdownRendererOptions) {
   const keyPrefix = `${nextRendererId++}\u0000`;
 
-  // URL attributes, as react-markdown transformed them.
-  const prepare = (node: Nodes) => {
-    if (!("children" in node)) return;
-    for (const child of node.children) {
-      if (child.type !== "element") continue;
-      const { properties } = child;
-      for (const key in properties) {
-        if (!Object.hasOwn(urlAttributes, key)) continue;
-        const tags = urlAttributes[key];
-        if (tags === null || tags?.includes(child.tagName)) {
-          properties[key] = urlTransform(String(properties[key] || ""), key, child);
-        }
-      }
-      prepare(child);
-    }
-  };
-
-  const parse = (text: string): Rendered => {
-    const key = keyPrefix + text;
+  const parse = (text: string, offset = 0): Rendered => {
+    // Read Aloud addresses the entire reply, even when this tree covers just one block.
+    const key = keyPrefix + offset + "\u0000" + text;
     const cached = rendered.get(key);
     if (cached !== undefined) {
       // Refresh its place in the eviction order.
@@ -77,8 +139,10 @@ export function createMarkdownRenderer({
       return cached;
     }
     const tree = wordsHast(text, markdown);
-    prepare(tree);
-    return { tree };
+    linkBareUrls(tree);
+    if (markdown.speechOffsets) addSpeechOffsets(tree, offset);
+    transformMarkdownUrls(tree, urlTransform);
+    return { key, tree };
   };
 
   return {
@@ -94,9 +158,8 @@ export function createMarkdownRenderer({
         passKeys: true,
         passNode: true,
       })),
-    remember(text: string, entry: Rendered) {
-      const key = keyPrefix + text;
-      if (!rendered.has(key)) remember(key, entry);
+    remember(entry: Rendered) {
+      if (!rendered.has(entry.key)) remember(entry.key, entry);
     },
   };
 }

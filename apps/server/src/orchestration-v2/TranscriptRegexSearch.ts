@@ -158,7 +158,7 @@ export const makeTranscriptRegexSearch = Effect.fn("ThreadSearch.makeTranscriptR
             SELECT * FROM (
               SELECT turn_item_id, thread_id, run_id, type, updated_at
               FROM orchestration_v2_projection_turn_items
-              WHERE type = ${type} AND updated_at >= ${start} AND updated_at <= ${end}
+              WHERE +type = ${type} AND updated_at >= ${start} AND updated_at <= ${end}
                 AND ${
                   cursor === undefined
                     ? sql`1`

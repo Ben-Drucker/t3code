@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-import { ProviderInstanceId, type ProviderOptionSelection } from "@t3tools/contracts";
+import { type ProviderOptionSelection } from "@t3tools/contracts/model";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
 import type { ModelOption } from "../../lib/modelOptions";
@@ -24,6 +25,7 @@ function modelOption(
 ): ModelOption {
   return {
     key: `codex:${model}`,
+    slug: model,
     label: model,
     subtitle: "",
     providerKey: "codex",
@@ -75,7 +77,11 @@ afterEach(() => {
 
 describe("thread settings sheet state", () => {
   it("preserves in-progress edits when the staged model is pressed again", () => {
-    rememberModelOptions("codex", "gpt-next", [{ id: "effort", value: "medium" }]);
+    rememberModelOptions({
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-next",
+      options: [{ id: "effort", value: "medium" }],
+    });
     const pending = modelOption("gpt-next", [{ id: "effort", value: "high" }]);
 
     expect(
@@ -93,7 +99,11 @@ describe("thread settings sheet state", () => {
       { id: "effort", value: "high" },
       { id: "serviceTier", value: "priority" },
     ];
-    rememberModelOptions("codex", "gpt-other", remembered);
+    rememberModelOptions({
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-other",
+      options: remembered,
+    });
     const pressed = modelOption("gpt-other");
 
     const pending = pendingModelAfterPress({
@@ -115,10 +125,14 @@ describe("thread settings sheet state", () => {
   });
 
   it("keeps catalog defaults for scheduled-task picks even when options are remembered", () => {
-    rememberModelOptions("codex", "gpt-other", [
-      { id: "effort", value: "high" },
-      { id: "serviceTier", value: "priority" },
-    ]);
+    rememberModelOptions({
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-other",
+      options: [
+        { id: "effort", value: "high" },
+        { id: "serviceTier", value: "priority" },
+      ],
+    });
     const pressed = modelOption("gpt-other");
 
     const pending = pendingModelAfterPress({

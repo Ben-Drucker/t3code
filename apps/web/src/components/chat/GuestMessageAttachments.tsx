@@ -1,12 +1,14 @@
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { useGT, useMessages } from "gt-react";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { type ChatFileAttachment, isFileAttachment, isImageAttachment } from "../../types";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { textDirection } from "../../textDirection";
 
 const IMAGE_FRAME = "w-fit overflow-hidden rounded-lg border border-border/80 bg-background/70";
 const FILE_ROW = "flex min-w-0 items-center gap-2 py-1 text-sm";
@@ -26,6 +28,7 @@ export function GuestMessageAttachments(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useFormattingLocale();
   const { resolvedTheme } = useTheme();
   const images = props.attachments.filter(isImageAttachment);
   const files = props.attachments.filter(isFileAttachment);
@@ -42,7 +45,7 @@ export function GuestMessageAttachments(props: {
                   <button
                     type="button"
                     className="block size-full cursor-zoom-in"
-                    aria-label={gt("Preview {name}", { name: image.name })}
+                    aria-label={gt`Preview ${{ name: image.name }}`}
                     onClick={() => props.onOpenImage(image)}
                   >
                     {/* Isolate the thumbnail raster from nearby activity repaints in Chromium. */}
@@ -71,9 +74,11 @@ export function GuestMessageAttachments(props: {
         const identity = (
           <>
             <PierreEntryIcon pathValue={file.name} kind="file" theme={resolvedTheme} />
-            <span className="min-w-0 truncate">{file.name}</span>
+            <span className="min-w-0 truncate" dir={textDirection(file.name)}>
+              {file.name}
+            </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {formatAttachmentSize(file.sizeBytes, messages)}
+              {formatAttachmentSize(file.sizeBytes, messages, locale)}
             </span>
           </>
         );
@@ -90,7 +95,7 @@ export function GuestMessageAttachments(props: {
           <button
             key={file.id}
             type="button"
-            aria-label={gt("Preview {name}", { name: file.name })}
+            aria-label={gt`Preview ${{ name: file.name }}`}
             onClick={() => props.onOpenFile?.(file)}
             className={cn(FILE_ROW, "cursor-pointer hover:underline")}
           >

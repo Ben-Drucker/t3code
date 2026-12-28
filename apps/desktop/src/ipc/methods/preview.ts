@@ -1,4 +1,13 @@
 import {
+  BrowserImportResult,
+  BrowserImportSource,
+  DesktopPreviewImportCookiesInputSchema,
+} from "@t3tools/contracts/browserImport";
+import {
+  DEFAULT_BROWSER_PROFILE_ID,
+  INCOGNITO_BROWSER_PROFILE_ID,
+} from "@t3tools/contracts/browserProfile";
+import {
   DesktopPreviewAnnotationSendEnabledInputSchema,
   DesktopPreviewAnnotationThemeInputSchema,
   DesktopPreviewAnnotationVoiceStateSchema,
@@ -13,16 +22,11 @@ import {
   DesktopPreviewRegisterWebviewInputSchema,
   DesktopPreviewScreenshotArtifactSchema,
   DesktopPreviewSetAudioMutedInputSchema,
-  DesktopPreviewDockRectInputSchema,
-  DesktopPreviewDockStatusSchema,
   DesktopPreviewSetShownInputSchema,
   DesktopPreviewSetCaptureDrawnInputSchema,
   DesktopPreviewSetColorSchemeInputSchema,
   DesktopPreviewSetZoomFactorInputSchema,
-  BrowserImportResult,
-  BrowserImportSource,
   DesktopPreviewClearDataInputSchema,
-  DesktopPreviewImportCookiesInputSchema,
   DesktopPreviewCreateTabInputSchema,
   DesktopPreviewTabInputSchema,
   DesktopPreviewTunnelAccessResolutionInputSchema,
@@ -31,12 +35,9 @@ import {
   DesktopSharesLoopbackInputSchema,
   DesktopPreviewWebviewConfigSchema,
   PreviewAnnotationSubmissionResultSchema,
-  PreviewCaptureFailure,
-  DEFAULT_BROWSER_PROFILE_ID,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewForwardedShortcut,
-  MAX_KEYBINDINGS_COUNT,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
+import { PreviewForwardedShortcut, MAX_KEYBINDINGS_COUNT } from "@t3tools/contracts/keybindings";
+import { PreviewCaptureFailure } from "@t3tools/contracts/previewCapture";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
@@ -49,7 +50,6 @@ import * as LoopbackTunnel from "../../preview/LoopbackTunnel.ts";
 import * as PreviewManager from "../../preview/Manager.ts";
 import { normalizeCaptureFailure } from "../../preview/captureErrors.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
-import * as WindowDock from "../../windowDock/WindowDock.ts";
 import { PREVIEW_WEBVIEW_PREFERENCES } from "../../preview/WebviewPreferences.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -249,33 +249,6 @@ const setShown = DesktopIpc.makeIpcMethod({
     yield* manager.setShown(tabId, shown);
   }),
 });
-const setDockRect = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.PREVIEW_SET_DOCK_RECT_CHANNEL,
-  payload: DesktopPreviewDockRectInputSchema,
-  result: Schema.Boolean,
-  handler: Effect.fn("desktop.ipc.preview.setDockRect")(function* (input) {
-    const dock = yield* WindowDock.WindowDock;
-    return yield* dock.setPanelRect(input);
-  }),
-});
-const getDockStatus = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.PREVIEW_DOCK_STATUS_CHANNEL,
-  payload: Schema.Void,
-  result: DesktopPreviewDockStatusSchema,
-  handler: Effect.fn("desktop.ipc.preview.getDockStatus")(function* () {
-    const dock = yield* WindowDock.WindowDock;
-    return yield* dock.status;
-  }),
-});
-const requestDockPermission = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.PREVIEW_DOCK_PERMISSION_CHANNEL,
-  payload: Schema.Void,
-  result: Schema.Boolean,
-  handler: Effect.fn("desktop.ipc.preview.requestDockPermission")(function* () {
-    const dock = yield* WindowDock.WindowDock;
-    return yield* dock.requestPermission;
-  }),
-});
 const setCaptureDrawn = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_SET_CAPTURE_DRAWN_CHANNEL,
   payload: DesktopPreviewSetCaptureDrawnInputSchema,
@@ -289,6 +262,11 @@ const openDevTools = tabMethod(
   IpcChannels.PREVIEW_OPEN_DEVTOOLS_CHANNEL,
   "desktop.ipc.preview.openDevTools",
   (manager, tabId) => manager.openDevTools(tabId),
+);
+const closeDevTools = tabMethod(
+  IpcChannels.PREVIEW_CLOSE_DEVTOOLS_CHANNEL,
+  "desktop.ipc.preview.closeDevTools",
+  (manager, tabId) => manager.closeDevTools(tabId),
 );
 const cancelPickElement = tabMethod(
   IpcChannels.PREVIEW_CANCEL_PICK_ELEMENT_CHANNEL,
@@ -607,11 +585,9 @@ export const methods = [
   setZoomFactor,
   setAudioMuted,
   setShown,
-  setDockRect,
-  getDockStatus,
-  requestDockPermission,
   setCaptureDrawn,
   openDevTools,
+  closeDevTools,
   clearCookies,
   clearCache,
   getPreviewConfig,

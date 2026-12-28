@@ -1,4 +1,4 @@
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 export const CONTEXT_USAGE_UPDATE_INTERVAL_MS = 1000;
 const MAX_BUFFERED_PROVIDER_EVENTS = 64;
 
-function snapshot(event: ProviderAdapterV2Event) {
+function snapshot(event: ProviderAdapterEvent) {
   if (!["claudeAgent", "codex", "opencode", "antigravity", "acpRegistry"].includes(event.driver))
     return undefined;
   if (
@@ -33,16 +33,16 @@ function snapshot(event: ProviderAdapterV2Event) {
   return undefined;
 }
 
-export const throttleContextUsage = <E, R>(source: Stream.Stream<ProviderAdapterV2Event, E, R>) =>
+export const throttleContextUsage = <E, R>(source: Stream.Stream<ProviderAdapterEvent, E, R>) =>
   Stream.unwrap(
     Effect.gen(function* () {
-      const output = yield* Queue.bounded<ProviderAdapterV2Event, E | Cause.Done>(
+      const output = yield* Queue.bounded<ProviderAdapterEvent, E | Cause.Done>(
         MAX_BUFFERED_PROVIDER_EVENTS,
       );
       const mutex = yield* Semaphore.make(1);
       const windows = new Map<
         string,
-        { signature: string; pending: ProviderAdapterV2Event | undefined }
+        { signature: string; pending: ProviderAdapterEvent | undefined }
       >();
       const flush = Effect.gen(function* () {
         for (const window of windows.values()) {
@@ -76,7 +76,7 @@ export const throttleContextUsage = <E, R>(source: Stream.Stream<ProviderAdapter
               if (next) {
                 const current = {
                   signature: next.signature,
-                  pending: undefined as ProviderAdapterV2Event | undefined,
+                  pending: undefined as ProviderAdapterEvent | undefined,
                 };
                 windows.set(next.key, current);
                 yield* Effect.gen(function* () {

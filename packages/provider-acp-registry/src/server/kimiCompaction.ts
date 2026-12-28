@@ -1,4 +1,5 @@
-import type { ModelCapabilities, ModelSelection } from "@t3tools/contracts";
+import type { ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   CONTEXT_LIMIT_OPTION,
   chosenCompactAtTokens,

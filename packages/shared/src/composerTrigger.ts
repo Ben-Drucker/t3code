@@ -1,4 +1,5 @@
-import { parseMarkdownFileLink } from "./markdownLinks.ts";
+import { parseMarkdownFileLink, SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
+import { trimMessageText } from "./model.ts";
 
 export type ComposerTriggerKind =
   | "path"
@@ -11,6 +12,8 @@ export type ComposerSlashCommand = "model" | "plan" | "default";
 export interface ComposerTrigger {
   kind: ComposerTriggerKind;
   query: string;
+  /** What to search for while no result shows that `query`, typed on across a space, is still a name. */
+  searchQuery?: string;
   rangeStart: number;
   rangeEnd: number;
 }
@@ -20,9 +23,9 @@ function composerFileLinkBasename(path: string): string {
   return separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
 }
 
-// Numeric bracket entities avoid TeX `\[…\]` math delimiters; emphasis and tildes stay escaped.
+// Numeric bracket entities avoid TeX `\[…\]` math delimiters; inline formatting, HTML and autolink starts stay escaped.
 function escapeMarkdownLinkLabel(label: string): string {
-  return label.replace(/[\\[\]*_~&]/g, (char) =>
+  return label.replace(/[\\[\]*_~&`<]/g, (char) =>
     char === "[" ? "&#91;" : char === "]" ? "&#93;" : `\\${char}`,
   );
 }
@@ -78,7 +81,7 @@ function isWhitespace(char: string): boolean {
 }
 
 /** A second slash or backslash makes the whole word a path, even when the caret precedes it. */
-export function isPathWord(
+function isPathWord(
   text: string,
   wordStart: number,
   cursor: number,
@@ -91,18 +94,37 @@ export function isPathWord(
   return /[/\\]/.test(text.slice(wordStart + 1, wordEnd));
 }
 
+// News style writes millions, billions and trillions as `$40mn`, `£1.2bn` and `$3tn`.
+// The lookahead stops a long run of separators from being retried at every length.
+const AMOUNT = String.raw`\p{Nd}[\p{Nd},._٫٬]*(?![\p{Nd},._٫٬])(?:[kK]|[mMbBtT]n?|[eE]\p{Nd}+)?`;
+const CURRENCY_AMOUNT_QUERY = new RegExp(
+  String.raw`^[.٫]?${AMOUNT}(?:[-–]\p{Sc}?(?:${AMOUNT})?)?(?:\+[A-Za-z]*|%)?(?:\/(?:\p{Nd}+(?:[.٫]\p{Nd}+)?)?[A-Za-z]*)*[.,;:!?\p{Pe}*~"'«“‘‹’”»›…]*$`,
+  "u",
+);
+
 /**
- * `$5`, `€9.99` and `$10k` are money, not skills. Matches the amounts the inline skill
- * token regexes already refuse to render as skills, plus the punctuation prose puts after
- * one (`$10k.`, `($5)`).
+ * `$5`, `€9.99` and `$10k` are money, not skills, as are prices as prose writes them
+ * (`$5-10`, `$1,000+`, `$5+tax`, `$20/month`, `$3/1M`, `$8/user/month`) and the punctuation after
+ * one (`$10k.`, `($5)`). Partial forms (`$5-`, `$20/`) match so the menu doesn't flash.
  */
-export function isCurrencyAmountQuery(query: string): boolean {
-  return /^\.?[0-9][0-9,._]*(?:[kKmMbBtT]|[eE][0-9]+)?[.,;:!?)]*$/.test(query);
+function isCurrencyAmountQuery(query: string): boolean {
+  return CURRENCY_AMOUNT_QUERY.test(query);
 }
 
-export function detectComposerPullRequestTrigger(token: string, cursor: number) {
+/** `@table.tsx:266-271` and `@terminal-1:12` already name lines, so there is no file left to search for. */
+export function isLineReferenceQuery(query: string): boolean {
+  return /[^:]:\d+(?:-\d+)?[^\w/\\]*$/u.test(query);
+}
+
+// Pull request chips also start right after full-width punctuation, as in `请看，#123`.
+const PULL_REQUEST_TRIGGER_PATTERN = new RegExp(
+  String.raw`(?:^|\p{Ps}|${SCRIPT_PUNCTUATION.source})#([\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*)?$`,
+  "u",
+);
+
+function detectComposerPullRequestTrigger(token: string, cursor: number) {
   if (/^[@\p{Sc}]/u.test(token)) return null;
-  const match = /(?:^|\p{Ps})#([\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*)?$/u.exec(token);
+  const match = PULL_REQUEST_TRIGGER_PATTERN.exec(token);
   if (!match) return null;
   const query = match[1] ?? "";
   return {
@@ -113,26 +135,86 @@ export function detectComposerPullRequestTrigger(token: string, cursor: number) 
   };
 }
 
-export function detectComposerMentionTrigger(text: string, cursor: number): ComposerTrigger | null {
-  for (let index = cursor - 1; index >= 0; index -= 1) {
-    const character = text[index];
-    if (character === "\n" || character === "\r" || character === "\t" || character === "\uFFFC")
-      return null;
-    if (character === "@" && (index === 0 || isWhitespace(text[index - 1] ?? ""))) {
-      return {
-        kind: "path",
-        query: text.slice(index + 1, cursor),
-        rangeStart: index,
-        rangeEnd: cursor,
-      };
-    }
-  }
-  return null;
-}
-
 export function composerDirectoryQuery(path: string): string {
   const prefixed = isFilesystemPathQuery(path) ? path : `./${path}`;
   return /[/\\]$/u.test(prefixed) ? prefixed : `${prefixed}/`;
+}
+// Skill chips also start right after full-width punctuation, as in `请用，$review`.
+const SKILL_TRIGGER_PATTERN = new RegExp(
+  String.raw`(?:^|(?<=${SCRIPT_PUNCTUATION.source}))\p{Sc}((?:(?!${SCRIPT_PUNCTUATION.source})\S)*)$`,
+  "u",
+);
+
+// `:skill-name` expands a local skill into prompt text; `:` alone or before a letter, digit, `_` or `-`.
+const COLON_SKILL_TRIGGER_PATTERN = new RegExp(
+  String.raw`(?:^|(?<=${SCRIPT_PUNCTUATION.source})):(?=[\p{L}\p{N}_-]|$)((?:(?!${SCRIPT_PUNCTUATION.source})\S)*)$`,
+  "u",
+);
+
+/** The skill trigger in a word, `null` for a money amount, or `undefined` when the word has none. */
+function detectComposerSkillTrigger(token: string, tokenStart: number, cursor: number) {
+  const colonMatch = COLON_SKILL_TRIGGER_PATTERN.exec(token);
+  const match = colonMatch ?? SKILL_TRIGGER_PATTERN.exec(token);
+  if (!match) return undefined;
+  const query = match[1] ?? "";
+  if (!colonMatch && isCurrencyAmountQuery(query)) return null;
+  return {
+    kind: "skill" as const,
+    query,
+    rangeStart: tokenStart + match.index,
+    rangeEnd: cursor,
+  };
+}
+
+// File chips also start after a word-leading `(` or full-width punctuation, as in `请看，@src`,
+// so a later `，@` begins the next mention while full-width marks inside a file name stay in the query.
+const PATH_TRIGGER_PATTERN = new RegExp(
+  String.raw`(?:^|(?<=^\()|(?<=${SCRIPT_PUNCTUATION.source}))@((?:(?!${SCRIPT_PUNCTUATION.source}@)\S)*)$`,
+  "u",
+);
+
+function detectComposerPathTrigger(token: string, tokenStart: number, cursor: number) {
+  const match = PATH_TRIGGER_PATTERN.exec(token);
+  if (!match) return null;
+  const query = match[1] ?? "";
+  if (isLineReferenceQuery(query)) return null;
+  // The `)` that closes `(@src/a.ts)` ends the mention; `(@app/(home)/a.ts` keeps its own pair.
+  if (token[match.index - 1] === "(" && query.split(")").length > query.split("(").length) {
+    return null;
+  }
+  return {
+    kind: "path" as const,
+    query,
+    rangeStart: tokenStart + match.index,
+    rangeEnd: cursor,
+  };
+}
+
+const WHITESPACE_SCAN_CHUNK = 1024;
+
+/**
+ * A folder path inserted by browsing, as in `@./My Folder/`. Typed `@My Folder` searches stay open
+ * through `continueComposerTrigger`, so prose after an `@` never reopens one.
+ */
+function detectSpacedMentionTrigger(text: string, cursor: number): ComposerTrigger | null {
+  let spaced = false;
+  for (let index = cursor - 1; index >= 0; index -= 1) {
+    const character = text[index]!;
+    if (character === "\n" || character === "\r" || character === "\t" || character === "\uFFFC")
+      return null;
+    if (character === "@" && (index === 0 || isWhitespace(text[index - 1] ?? ""))) {
+      return spaced && isFilesystemPathQuery(text.slice(index + 1, cursor))
+        ? {
+            kind: "path",
+            query: text.slice(index + 1, cursor),
+            rangeStart: index,
+            rangeEnd: cursor,
+          }
+        : null;
+    }
+    spaced ||= character === " ";
+  }
+  return null;
 }
 
 export function detectComposerTrigger(
@@ -142,10 +224,19 @@ export function detectComposerTrigger(
   agentConfigs = false,
 ): ComposerTrigger | null {
   const cursor = clampCursor(text, cursorInput);
-  const mention = detectComposerMentionTrigger(text, cursor);
-  if (mention !== null) return mention;
+  const spacedMention = detectSpacedMentionTrigger(text, cursor);
+  if (spacedMention !== null) return spacedMention;
   const wsCheck = isWhitespaceChar ?? isWhitespace;
   let tokenIdx = cursor - 1;
+  // Pasted blobs can be one huge word; skip whole whitespace-free chunks before the per-character scan.
+  if (!isWhitespaceChar) {
+    while (
+      tokenIdx >= WHITESPACE_SCAN_CHUNK - 1 &&
+      !/\s/.test(text.slice(tokenIdx - WHITESPACE_SCAN_CHUNK + 1, tokenIdx + 1))
+    ) {
+      tokenIdx -= WHITESPACE_SCAN_CHUNK;
+    }
+  }
   while (tokenIdx >= 0 && !wsCheck(text[tokenIdx] ?? "")) {
     tokenIdx -= 1;
   }
@@ -171,17 +262,17 @@ export function detectComposerTrigger(
   }
   const pullRequestTrigger = detectComposerPullRequestTrigger(token, cursor);
   if (pullRequestTrigger) return pullRequestTrigger;
-  const skillPrefix = /^\p{Sc}/u.exec(token);
-  if (skillPrefix) {
-    if (isCurrencyAmountQuery(token.slice(skillPrefix[0].length))) return null;
-    return {
-      kind: "skill",
-      query: token.slice(skillPrefix[0].length),
-      rangeStart: tokenStart,
-      rangeEnd: cursor,
-    };
-  }
-  return null;
+  const skillTrigger = detectComposerSkillTrigger(token, tokenStart, cursor);
+  if (skillTrigger !== undefined) return skillTrigger;
+  return detectComposerPathTrigger(token, tokenStart, cursor);
+}
+
+/** Sending trims the message, so a trigger after only whitespace still starts it. */
+export function isTriggerAtPromptStart(
+  text: string,
+  trigger: Pick<ComposerTrigger, "rangeStart">,
+): boolean {
+  return text.slice(0, trigger.rangeStart).trim() === "";
 }
 
 export function replaceTextRange(
@@ -209,10 +300,18 @@ export function isClearComposerCommand(text: string): boolean {
   return /^\/clear\s*$/i.test(text.trim());
 }
 
-/** `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. */
+export function isForkComposerCommand(text: string): boolean {
+  return text.trim().toLowerCase() === "/fork";
+}
+
+/**
+ * `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. A `/btw` repeated on the
+ * same line counts once: Claude Code refuses a prompt that opens with `/btw` without calling the
+ * model. After `/side` it stays in the prompt, where it may name a path such as a `/btw` route.
+ */
 export function parseSideChatCommand(text: string): { prompt: string } | null {
-  const match = /^\/(?:side|btw)(?:\s+([\s\S]*))?$/i.exec(text.trim());
-  return match ? { prompt: match[1]?.trim() ?? "" } : null;
+  const match = /^\/(?:side|btw(?:[^\S\n]+\/btw)*)(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());
+  return match ? { prompt: trimMessageText(match[1] ?? "") } : null;
 }
 
 /** An `@` query that names a place on disk rather than a fuzzy project search. */

@@ -1,4 +1,6 @@
-import type { ModelSelection, ProviderOptionSelection, ServerProvider } from "@t3tools/contracts";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 export const QUICK_QUESTION_PRESETS = ["hydrogen", "sonnet", "kimi"] as const;
 export type QuickQuestionPreset = (typeof QUICK_QUESTION_PRESETS)[number];
