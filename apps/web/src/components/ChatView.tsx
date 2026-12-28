@@ -1,3 +1,4 @@
+import { harnessDefaultModelSelection } from "@t3tools/shared/serverSettings";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -1081,8 +1082,14 @@ export default function ChatView(props: ChatViewProps) {
       });
     }
   }
+  const stickyActiveProvider = useComposerDraftStore((store) => store.stickyActiveProvider);
   const draftDefaultModelSelection = draftThread
     ? ((miniQq ? settings.quickQuestionModelSelection : null) ??
+      harnessDefaultModelSelection(
+        settings,
+        stickyActiveProvider,
+        providersByEnvironment.get(draftThread.environmentId) ?? [],
+      ) ??
       resolveProjectSettings(
         settings,
         fallbackDraftProject?.id ?? null,

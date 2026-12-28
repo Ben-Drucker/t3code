@@ -70,6 +70,16 @@ const TEXT_GENERATION_FALLBACK_DRIVERS = [
   "antigravity",
 ].map((driver) => ProviderDriverKind.make(driver));
 
+/** The saved default of the harness `instanceId` runs on, which beats the overall default. */
+export function harnessDefaultModelSelection(
+  settings: Pick<ServerSettings, "harnessModelSelections">,
+  instanceId: ProviderInstanceId | null | undefined,
+  providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">>,
+): ModelSelection | null {
+  const driver = providers.find((provider) => provider.instanceId === instanceId)?.driver;
+  return driver === undefined ? null : (settings.harnessModelSelections?.[driver] ?? null);
+}
+
 /** Configured instances come after every default instance, so they only win when no default qualifies. */
 export function fallbackTextGenerationModelSelection(
   providerInstances: ServerSettings["providerInstances"],
@@ -590,6 +600,9 @@ export function applyServerSettingsPatch(
     // A whole configuration: deepMerge would keep the previous model's options.
     // Replaced whole, so clearing a harness's default removes its entry.
     ...(patch.harnessToolsets === undefined ? {} : { harnessToolsets: patch.harnessToolsets }),
+    ...(patch.harnessModelSelections === undefined
+      ? {}
+      : { harnessModelSelections: patch.harnessModelSelections }),
     ...(patch.quickQuestionModelSelection === undefined
       ? {}
       : { quickQuestionModelSelection: patch.quickQuestionModelSelection }),

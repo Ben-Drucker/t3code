@@ -25,7 +25,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
-import { QuickQuestionDefaultControl } from "./QuickQuestionDefaultControl";
+import { ModelDefaultControls } from "./ModelDefaultControls";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { PiMark } from "../Icons";
 import { piModelFamily } from "./PiModelFamilyIcon";
@@ -415,9 +415,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 {/* Inside the fixed height, so switching to or from a ChatGPT plan never resizes it. */}
                 {docked ? <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} /> : null}
                 {props.environmentId ? (
-                  <QuickQuestionDefaultControl
+                  <ModelDefaultControls
                     environmentId={props.environmentId}
                     instanceId={activeInstanceId}
+                    driver={activeEntry?.driverKind}
                     model={props.model}
                     options={props.activeModelOptions}
                   />

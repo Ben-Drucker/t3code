@@ -1,5 +1,6 @@
 import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+import { harnessDefaultModelSelection } from "@t3tools/shared/serverSettings";
 import {
   resolveDefaultRuntimeMode,
   resolveSupportedRuntimeMode,
@@ -471,7 +472,13 @@ export function NewTaskFlowProvider(
   );
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    projectSettings.settings.defaultModelSelection,
+    (selectedEnvironmentServerConfig
+      ? harnessDefaultModelSelection(
+          selectedEnvironmentServerConfig.settings,
+          storedStickyModelSelection?.instanceId,
+          selectedEnvironmentServerConfig.providers,
+        )
+      : null) ?? projectSettings.settings.defaultModelSelection,
     selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(

@@ -1,4 +1,5 @@
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import { harnessDefaultModelSelection } from "@t3tools/shared/serverSettings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
@@ -16,10 +17,18 @@ export function seedDraftModelSelection(draftId: DraftId, projectRef: ScopedProj
   const project = readProject(projectRef);
   const settings = readEnvironment(projectRef.environmentId)?.serverConfig?.settings;
   const providers = readEnvironmentProviders(projectRef.environmentId) ?? [];
-  const defaultSelection = settings
+  const harnessSelection = settings
+    ? harnessDefaultModelSelection(
+        settings,
+        useComposerDraftStore.getState().stickyActiveProvider,
+        providers,
+      )
+    : null;
+  const projectSelection = settings
     ? resolveProjectSettings(settings, projectRef.projectId, project ?? undefined).settings
         .defaultModelSelection
     : (project?.defaultModelSelection ?? null);
+  const defaultSelection = harnessSelection ?? projectSelection;
   const resolution = resolveNewThreadModelSelection({
     defaultSelection:
       defaultSelection ??

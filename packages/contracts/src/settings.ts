@@ -1632,6 +1632,10 @@ export const ServerSettings = Schema.Struct({
   quickQuestionModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Model per provider driver for new threads; a driver without one follows `defaultModelSelection`. */
+  harnessModelSelections: Schema.Record(Schema.String, ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   /** Saved toolset new threads start with; null keeps the harness's own tools. */
   defaultToolset: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -2454,6 +2458,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
   quickQuestionToolset: Schema.optionalKey(Schema.NullOr(Schema.String)),
   harnessToolsets: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  harnessModelSelections: Schema.optionalKey(Schema.Record(Schema.String, ModelSelection)),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(

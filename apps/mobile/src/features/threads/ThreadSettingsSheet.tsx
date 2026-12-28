@@ -13,7 +13,7 @@ import { TokenRangeControls } from "./TokenRangeControls";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
@@ -45,7 +45,7 @@ import {
 } from "@react-navigation/native";
 import { type NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as Haptics from "expo-haptics";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   createContext,
   use,
@@ -1310,10 +1310,9 @@ function ThreadSettingsOptionsItem(props: {
       {!session.configuresAgent &&
       session.environmentId !== null &&
       session.displayedModelSelection !== null ? (
-        <QuickQuestionDefaultRow
+        <ModelDefaultRows
           environmentId={session.environmentId}
           selection={session.displayedModelSelection}
-          current={configs.get(session.environmentId)?.settings.quickQuestionModelSelection ?? null}
         />
       ) : null}
 
@@ -1332,44 +1331,72 @@ function ThreadSettingsOptionsItem(props: {
   );
 }
 
-/** Saves the model and options shown here as the ones new Quick Question threads use. */
-function QuickQuestionDefaultRow(props: {
+function ModelDefaultRows(props: {
   readonly environmentId: EnvironmentId;
   readonly selection: ModelSelection;
-  readonly current: ModelSelection | null;
 }) {
   const gt = useGT();
-  const save = useAtomCommand(serverEnvironment.updateSettings, "quick question default model");
-  const isDefault =
-    props.current !== null &&
-    JSON.stringify(
-      createModelSelection(props.current.instanceId, props.current.model, props.current.options),
-    ) ===
-      JSON.stringify(
-        createModelSelection(
-          props.selection.instanceId,
-          props.selection.model,
-          props.selection.options,
-        ),
-      );
+  const config = useAtomValue(environmentServerConfigsAtom).get(props.environmentId);
+  const save = useAtomCommand(serverEnvironment.updateSettings, "default model");
+  if (!config) return null;
+  const { settings } = config;
+  const key = (value: ModelSelection | null | undefined) =>
+    value
+      ? JSON.stringify(createModelSelection(value.instanceId, value.model, value.options))
+      : null;
+  const driver = config.providers.find(
+    (provider) => provider.instanceId === props.selection.instanceId,
+  )?.driver;
+  const harnessModels = settings.harnessModelSelections ?? {};
+  const destinations: ReadonlyArray<{
+    readonly label: string;
+    readonly current: ModelSelection | null | undefined;
+    readonly patch: ServerSettingsPatch;
+  }> = [
+    {
+      label: gt`Overall`,
+      current: settings.defaultModelSelection,
+      patch: { defaultModelSelection: props.selection },
+    },
+    ...(driver === undefined
+      ? []
+      : [
+          {
+            label: gt`This harness`,
+            current: harnessModels[driver],
+            patch: { harnessModelSelections: { ...harnessModels, [driver]: props.selection } },
+          },
+        ]),
+    {
+      label: gt`Quick Question`,
+      current: settings.quickQuestionModelSelection,
+      patch: { quickQuestionModelSelection: props.selection },
+    },
+  ];
   return (
     <>
       <Text className="px-5 pb-2 pt-7 text-sm font-t3-medium text-foreground-muted">
-        <T>Quick Question</T>
+        <T>Set as default</T>
       </Text>
       <View className="mx-4 overflow-hidden rounded-2xl bg-grouped-card">
-        <DisclosureRow
-          isLast
-          label={gt`Set as QQ default`}
-          value={isDefault ? gt`Current default` : undefined}
-          onPress={() => {
-            if (isDefault) return;
-            void save({
-              environmentId: props.environmentId,
-              input: { patch: { quickQuestionModelSelection: props.selection } },
-            });
-          }}
-        />
+        {destinations.map((destination, index) => {
+          const isDefault = key(destination.current) === key(props.selection);
+          return (
+            <DisclosureRow
+              key={destination.label}
+              isLast={index === destinations.length - 1}
+              label={destination.label}
+              value={isDefault ? gt`Current default` : undefined}
+              onPress={() => {
+                if (isDefault) return;
+                void save({
+                  environmentId: props.environmentId,
+                  input: { patch: destination.patch },
+                });
+              }}
+            />
+          );
+        })}
       </View>
     </>
   );

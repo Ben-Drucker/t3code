@@ -1,3 +1,4 @@
+import { harnessDefaultModelSelection } from "@t3tools/shared/serverSettings";
 import { resolveDefaultRuntimeMode } from "@t3tools/shared/runtimeMode";
 import {
   scopedProjectKey,
@@ -188,7 +189,14 @@ export function createNewThreadHandler(router: AnyRouter) {
       project?.id ?? null,
       project,
     );
-    const configuredDefaultModelSelection = projectSettings.settings.defaultModelSelection ?? null;
+    const configuredDefaultModelSelection =
+      harnessDefaultModelSelection(
+        targetServerSettings,
+        carryModelSelection?.instanceId ?? useComposerDraftStore.getState().stickyActiveProvider,
+        environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+      ) ??
+      projectSettings.settings.defaultModelSelection ??
+      null;
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??

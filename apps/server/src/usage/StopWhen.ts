@@ -1,7 +1,10 @@
 import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ServerProvider } from "@t3tools/contracts/server";
-import { type ServerProviderUsageWindow, type UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
+import {
+  type ServerProviderUsageWindow,
+  type UsageLimitSourceSnapshot,
+} from "@t3tools/contracts/providerUsageLimits";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   conditionReached,
@@ -408,7 +411,7 @@ const make = Effect.gen(function* () {
   });
 
   return StopWhen.of({
-    arm: (input) =>
+    arm: Effect.fn("StopWhen.arm")((input: Parameters<typeof arm>[0]) =>
       arm(input).pipe(
         Effect.tapError((error) =>
           Effect.flatMap(Clock.currentTimeMillis, (nowMs) =>
@@ -421,6 +424,7 @@ const make = Effect.gen(function* () {
           ),
         ),
       ),
+    ),
     cancel: Effect.fn("StopWhen.cancel")(function* (threadId, id) {
       const removed = (yield* Ref.get(watches)).filter(
         (watch) => watch.threadId === threadId && (id === null || watch.id === id),
