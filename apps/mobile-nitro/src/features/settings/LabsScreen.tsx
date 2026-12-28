@@ -30,10 +30,7 @@ interface LabsEnvironment {
   readonly config: EnvironmentServerConfig;
 }
 
-type MachineBetaSetting =
-  | "fastWorktreeCheckout"
-  | "deleteOldToolCalls"
-  | "threadGroupsEnabled";
+type MachineBetaSetting = "fastWorktreeCheckout" | "deleteOldToolCalls" | "threadGroupsEnabled";
 
 const updateSettings = (environmentId: EnvironmentId, patch: ServerSettingsPatch) =>
   runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {

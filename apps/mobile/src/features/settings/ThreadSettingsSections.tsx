@@ -340,10 +340,7 @@ export function NewThreadSettingsSection() {
   );
 }
 
-type MachineBetaSetting =
-  | "fastWorktreeCheckout"
-  | "deleteOldToolCalls"
-  | "threadGroupsEnabled";
+type MachineBetaSetting = "fastWorktreeCheckout" | "deleteOldToolCalls" | "threadGroupsEnabled";
 
 /** One switch per connected machine that offers the beta, since each machine's own setting decides. */
 function MachineBetaSection({
