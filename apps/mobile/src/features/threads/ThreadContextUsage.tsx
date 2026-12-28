@@ -2,6 +2,7 @@ import {
   countCompletedCompactions,
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
+  withChosenCompactAt,
 } from "@t3tools/client-runtime/state/context-window";
 import {
   CONTEXT_BREAKDOWN_LABELS,
@@ -10,15 +11,21 @@ import {
 import { formatContextWindowTokens } from "@t3tools/shared/contextWindow";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Line } from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useComposerDraftSettings } from "../../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 
-function activeThreadContextSnapshot(projection: ThreadStructure | undefined) {
+function activeThreadContextSnapshot(
+  projection: ThreadStructure | undefined,
+  draftSelection: ModelSelection | undefined,
+) {
   const providerThread = projection?.providerThreads.find(
     (candidate) => candidate.id === projection.thread.activeProviderThreadId,
   );
@@ -28,7 +35,11 @@ function activeThreadContextSnapshot(projection: ThreadStructure | undefined) {
     providerThread,
   );
   const entries = projection?.visibleTurnItems ?? [];
-  const context = deriveLatestContextWindowSnapshot(entries, liveUsage, providerThread);
+  const context = withChosenCompactAt(
+    deriveLatestContextWindowSnapshot(entries, liveUsage, providerThread),
+    draftSelection ?? projection?.thread.modelSelection,
+    projection?.thread.modelSelection,
+  );
   return { projection, entries, context, providerThread };
 }
 
@@ -38,7 +49,13 @@ export function ThreadContextIndicator(props: {
   readonly size?: "regular" | "large";
 }) {
   const thread = useQuietThreadStructure(props.threadRef);
-  const { projection, entries, context } = activeThreadContextSnapshot(thread?.projection);
+  const draft = useComposerDraftSettings(
+    scopedThreadKey(props.threadRef.environmentId, props.threadRef.threadId),
+  );
+  const { projection, entries, context } = activeThreadContextSnapshot(
+    thread?.projection,
+    draft.modelSelection,
+  );
   const theme = useUniwindTheme();
   const gt = useGT();
   if (!context) return null;
@@ -147,8 +164,12 @@ export function ThreadContextIndicator(props: {
 
 export function ThreadContextUsage(props: { readonly threadRef: ScopedThreadRef | null }) {
   const thread = useQuietThreadStructure(props.threadRef);
+  const draft = useComposerDraftSettings(
+    props.threadRef ? scopedThreadKey(props.threadRef.environmentId, props.threadRef.threadId) : "",
+  );
   const { projection, entries, context, providerThread } = activeThreadContextSnapshot(
     thread?.projection,
+    draft.modelSelection,
   );
   const gt = useGT();
   if (!context) return null;

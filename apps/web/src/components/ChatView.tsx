@@ -458,6 +458,7 @@ import {
   keptProviderTurns,
   latestProviderTurnTokenUsage,
   resumeCompactionAvailableAtMs,
+  withChosenCompactAt,
 } from "@t3tools/client-runtime/state/context-window";
 import { MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME } from "./chat/draftHeroTransition";
 import {
@@ -1877,10 +1878,14 @@ export default function ChatView(props: ChatViewProps) {
     runlessWorkStartedAt,
   });
   // Of the rows, the snapshot reads only the latest completed compaction.
-  const activeContextWindow = deriveLatestContextWindowSnapshot(
-    serverCompactionRows,
-    activeThreadLiveTokenUsage,
-    activeProviderThread,
+  const activeContextWindow = withChosenCompactAt(
+    deriveLatestContextWindowSnapshot(
+      serverCompactionRows,
+      activeThreadLiveTokenUsage,
+      activeProviderThread,
+    ),
+    composerModelSelectionApplies ? composerSelectedModelSelection : activeThread?.modelSelection,
+    activeThread?.modelSelection,
   );
   const activeContextBreakdown =
     activeContextWindow &&
@@ -2317,7 +2322,8 @@ export default function ChatView(props: ChatViewProps) {
   const onInterruptStable = useStableCallback(onInterrupt);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
-    () => (chromeless || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
+    () =>
+      chromeless || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable),
     [chromeless, poppedOut, focusComposerStable],
   );
   const insertArtifactTemplate = (template: CodexArtifactTemplate) => {

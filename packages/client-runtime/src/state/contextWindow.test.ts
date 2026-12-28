@@ -1,3 +1,4 @@
+import { CONTEXT_LIMIT_OPTION } from "@t3tools/shared/contextWindow";
 import { ProviderThreadId, RunId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -13,6 +14,7 @@ import {
   compactBeforeSendTokens,
   countCompletedCompactions,
   latestProviderTurnTokenUsage,
+  withChosenCompactAt,
 } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
@@ -226,5 +228,26 @@ describe("countCompletedCompactions", () => {
       { item: { type: "compaction", status: "completed", ordinal: 9 } },
     ] as unknown as Parameters<typeof countCompletedCompactions>[0];
     expect(countCompletedCompactions(entries, { count: 5, throughOrdinal: 7 })).toBe(6);
+  });
+});
+
+describe("withChosenCompactAt", () => {
+  const reported = { autoCompactThreshold: 400_000 } as NonNullable<
+    Parameters<typeof withChosenCompactAt>[0]
+  >;
+  const selection = (value?: string) => ({
+    instanceId: claude,
+    model: "claude-opus-4-6",
+    ...(value ? { options: [{ id: CONTEXT_LIMIT_OPTION, value }] } : {}),
+  });
+
+  it.each([
+    { name: "takes a newly chosen count", now: "200000", sent: "400000", expected: 200_000 },
+    { name: "drops the old choice on Default", now: undefined, sent: "400000", expected: null },
+    { name: "keeps the agent's own threshold", now: undefined, sent: undefined, expected: 400_000 },
+  ])("$name", ({ now, sent, expected }) => {
+    expect(
+      withChosenCompactAt(reported, selection(now), selection(sent))?.autoCompactThreshold,
+    ).toBe(expected);
   });
 });

@@ -146,7 +146,6 @@ import {
   composerStateAtPromptEnd,
   detectComposerTrigger,
   expandCollapsedComposerCursor,
-  insertAssistantCitationIntoPrompt,
   formatAssistantCitationForComposer,
   isComposerMenuShown,
   isPathSuggestionCurrent,
@@ -387,6 +386,7 @@ import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads
 import {
   countCompletedCompactions,
   deriveLatestContextWindowSnapshot,
+  withChosenCompactAt,
 } from "@t3tools/client-runtime/state/context-window";
 import { resolveContextBreakdown } from "@t3tools/client-runtime/context-breakdown";
 import {
@@ -930,7 +930,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     canMoveEditingQueuedMessageToStash,
     onMoveEditingQueuedMessageToStash,
   } = props;
-  const activeContextWindow = deriveLatestContextWindowSnapshot(
+  const reportedContextWindow = deriveLatestContextWindowSnapshot(
     contextWindowEntries,
     contextWindowLiveUsage,
     contextWindowProviderThread,
@@ -938,14 +938,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const compactionTally = useQuietThreadProjection(routeThreadRef)?.projection.compactionTally;
   const compactionCount = countCompletedCompactions(contextWindowEntries, compactionTally);
   const contextBreakdown =
-    activeContextWindow &&
-    (contextWindowProviderThread?.driver !== "antigravity" || activeContextWindow.breakdown?.length)
+    reportedContextWindow &&
+    (contextWindowProviderThread?.driver !== "antigravity" ||
+      reportedContextWindow.breakdown?.length)
       ? resolveContextBreakdown({
-          reported: activeContextWindow.breakdown,
+          reported: reportedContextWindow.breakdown,
           entries: contextWindowEntries,
           messageChars: contextWindowMessageChars,
-          usedTokens: activeContextWindow.usedTokens,
-          reportedReasoningTokens: activeContextWindow.reasoningOutputTokens,
+          usedTokens: reportedContextWindow.usedTokens,
+          reportedReasoningTokens: reportedContextWindow.reasoningOutputTokens,
         })
       : null;
   const {
@@ -1511,6 +1512,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedInstanceId,
     selectedModel,
     selectedModelOptionsForDispatch,
+  );
+  const activeContextWindow = withChosenCompactAt(
+    reportedContextWindow,
+    selectedModelSelection,
+    activeThread?.modelSelection,
   );
   const selectedModelForPicker = selectedModel;
   const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
@@ -5112,21 +5118,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
       },
-      citeAssistantText: (citation) => {
-        if (activePendingIsResponding || pendingUserInputs.length > 0 || projectSelectionRequired) {
-          return false;
-        }
-        const snapshot = readComposerSnapshotStable();
-        const next = insertAssistantCitationIntoPrompt(
-          snapshot.value,
-          snapshot.expandedCursor,
-          citation,
-        );
-        return applyPromptReplacementStable(0, snapshot.value.length, next.text, {
-          expandedCursorAfterReplace: next.cursor,
-          focusEditorAfterReplace: true,
-        });
-      },
+      citeAssistantText: (citation, sourceAnchor) =>
+        insertComposerTextStable(
+          formatAssistantCitationForComposer(citation, citation.comment),
+          "cursor",
+          {
+            ensureLeadingBoundary: true,
+            ...(sourceAnchor ? { citationCommentAnchor: sourceAnchor } : {}),
+          },
+        ),
       replyToResponse: (response) => {
         // An open question owns the composer, and its answer would not carry the reply.
         if (speechInput.freezesEditor || pendingUserInputs.length > 0 || projectSelectionRequired)
@@ -5719,71 +5719,71 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 isComposerCollapsedMobile && "hidden",
               )}
             >
-                  {agentConfigDraft && agentConfigTraits ? (
-                    <ProviderModelPicker
-                      environmentId={environmentId}
-                      activeInstanceId={agentConfigDraft.instanceId}
-                      model={agentConfigDraft.model}
-                      activeModelOptions={agentConfigDraft.options}
-                      lockedProvider={null}
-                      instanceEntries={providerInstanceEntries}
-                      keybindings={keybindings}
-                      modelOptionsByInstance={modelOptionsByInstance}
-                      open
-                      triggerClassName="sr-only"
-                      initialSearchQuery={agentConfigDraft.searchQuery ?? ""}
-                      triggerLabel={gt`Agent configuration`}
-                      onOpenChange={(open) => {
-                        if (!open) dismissAgentConfigPicker();
-                      }}
-                      onInstanceModelChange={(instanceId, model, options) =>
-                        setAgentConfigPickState({
-                          targetKey: agentConfigDraft.targetKey,
-                          rangeStart: agentConfigDraft.rangeStart,
-                          collapsedCursor: agentConfigDraft.collapsedCursor,
-                          instanceId,
-                          model,
-                          options: options ?? [],
-                          ...(agentConfigDraft.toolset === undefined
-                            ? {}
-                            : { toolset: agentConfigDraft.toolset }),
-                          ...(agentConfigDraft.tools === undefined
-                            ? {}
-                            : { tools: agentConfigDraft.tools }),
-                        })
+              {agentConfigDraft && agentConfigTraits ? (
+                <ProviderModelPicker
+                  environmentId={environmentId}
+                  activeInstanceId={agentConfigDraft.instanceId}
+                  model={agentConfigDraft.model}
+                  activeModelOptions={agentConfigDraft.options}
+                  lockedProvider={null}
+                  instanceEntries={providerInstanceEntries}
+                  keybindings={keybindings}
+                  modelOptionsByInstance={modelOptionsByInstance}
+                  open
+                  triggerClassName="sr-only"
+                  initialSearchQuery={agentConfigDraft.searchQuery ?? ""}
+                  triggerLabel={gt`Agent configuration`}
+                  onOpenChange={(open) => {
+                    if (!open) dismissAgentConfigPicker();
+                  }}
+                  onInstanceModelChange={(instanceId, model, options) =>
+                    setAgentConfigPickState({
+                      targetKey: agentConfigDraft.targetKey,
+                      rangeStart: agentConfigDraft.rangeStart,
+                      collapsedCursor: agentConfigDraft.collapsedCursor,
+                      instanceId,
+                      model,
+                      options: options ?? [],
+                      ...(agentConfigDraft.toolset === undefined
+                        ? {}
+                        : { toolset: agentConfigDraft.toolset }),
+                      ...(agentConfigDraft.tools === undefined
+                        ? {}
+                        : { tools: agentConfigDraft.tools }),
+                    })
+                  }
+                  effortColumn={<ComposerEffortColumn traits={agentConfigTraits} />}
+                  footer={
+                    <AgentConfigPickerFooter
+                      traits={agentConfigTraits}
+                      tools={
+                        agentConfigEntry &&
+                        TOOL_PICKER_DRIVERS.has(agentConfigEntry.driverKind) &&
+                        activeThreadId !== null ? (
+                          <AgentConfigToolsButton
+                            environmentId={environmentId}
+                            threadId={activeThreadId}
+                            driver={agentConfigEntry.driverKind}
+                            toolset={agentConfigDraft.toolset ?? null}
+                            choices={agentConfigDraft.tools ?? {}}
+                            onChange={(tools) =>
+                              setAgentConfigPickState({ ...agentConfigDraft, tools })
+                            }
+                            onToolsetChange={(toolset) => {
+                              const { toolset: _previous, ...rest } = agentConfigDraft;
+                              // A toolset replaces the individual picks; later picks adjust it.
+                              setAgentConfigPickState(
+                                toolset === null ? rest : { ...rest, toolset, tools: {} },
+                              );
+                            }}
+                          />
+                        ) : null
                       }
-                      effortColumn={<ComposerEffortColumn traits={agentConfigTraits} />}
-                      footer={
-                        <AgentConfigPickerFooter
-                          traits={agentConfigTraits}
-                          tools={
-                            agentConfigEntry &&
-                            TOOL_PICKER_DRIVERS.has(agentConfigEntry.driverKind) &&
-                            activeThreadId !== null ? (
-                              <AgentConfigToolsButton
-                                environmentId={environmentId}
-                                threadId={activeThreadId}
-                                driver={agentConfigEntry.driverKind}
-                                toolset={agentConfigDraft.toolset ?? null}
-                                choices={agentConfigDraft.tools ?? {}}
-                                onChange={(tools) =>
-                                  setAgentConfigPickState({ ...agentConfigDraft, tools })
-                                }
-                                onToolsetChange={(toolset) => {
-                                  const { toolset: _previous, ...rest } = agentConfigDraft;
-                                  // A toolset replaces the individual picks; later picks adjust it.
-                                  setAgentConfigPickState(
-                                    toolset === null ? rest : { ...rest, toolset, tools: {} },
-                                  );
-                                }}
-                              />
-                            ) : null
-                          }
-                          onInsert={insertAgentConfigChip}
-                        />
-                      }
+                      onInsert={insertAgentConfigChip}
                     />
-                  ) : null}
+                  }
+                />
+              ) : null}
               {isStashMenuOpen && !composerMenuOpen && (
                 <ComposerCommandMenuLayer anchor={composerMenuAnchor} canOverflowTop>
                   <ComposerStashMenu
@@ -5810,10 +5810,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ? composerTriggerKind === "emoji"
                       ? gt`Loading emoji...`
                       : composerTriggerKind === "pull-request"
-                      ? gt`Finding pull request...`
-                      : composerTriggerKind === "skill" || composerTriggerKind === "slash-command"
-                        ? gt`Searching workspace skills...`
-                        : gt`Searching workspace files...`
+                        ? gt`Finding pull request...`
+                        : composerTriggerKind === "skill" || composerTriggerKind === "slash-command"
+                          ? gt`Searching workspace skills...`
+                          : gt`Searching workspace files...`
                     : composerMenuEmptyState
                   : ""}
               </div>
@@ -6062,23 +6062,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
                     compact={isComposerPrimaryActionsCompact}
                     canOperateThread={canOperateThread}
-                        qqActive={qqActive}
-                        qqDisabled={
-                          !canOperateThread ||
-                          environmentUnavailable !== null ||
-                          noProviderAvailable ||
-                          projectSelectionRequired ||
-                          isChoiceOnlyPendingQuestion ||
-                          activePendingIsResponding ||
-                          speechInput.freezesEditor ||
-                          (pendingUserInputs.length > 0 && !activePendingProgress?.activeQuestion)
-                        }
-                        onToggleQq={onToggleQqStable}
-                        activeContextWindow={activeContextWindow}
-                        compactionCount={compactionCount}
-                        contextBreakdown={contextBreakdown}
-                        reserveContextWindowMeter={reserveContextWindowMeter}
-                        activeThreadModelDisplayName={activeThreadModelDisplayName}
+                    qqActive={qqActive}
+                    qqDisabled={
+                      !canOperateThread ||
+                      environmentUnavailable !== null ||
+                      noProviderAvailable ||
+                      projectSelectionRequired ||
+                      isChoiceOnlyPendingQuestion ||
+                      activePendingIsResponding ||
+                      speechInput.freezesEditor ||
+                      (pendingUserInputs.length > 0 && !activePendingProgress?.activeQuestion)
+                    }
+                    onToggleQq={onToggleQqStable}
+                    activeContextWindow={activeContextWindow}
+                    compactionCount={compactionCount}
+                    contextBreakdown={contextBreakdown}
+                    reserveContextWindowMeter={reserveContextWindowMeter}
+                    activeThreadModelDisplayName={activeThreadModelDisplayName}
                     pendingAction={pendingPrimaryAction}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                     canInterrupt={canInterrupt}
@@ -6161,27 +6161,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   return (
     <ComposerContextLimitProvider value={activeContextWindow?.maxTokens ?? null}>
       <ComposerThreadStartedProvider value={threadShellHasStarted(props.activeThreadShell)}>
-    <>
-      {composerForm}
-      {addingSecret ? (
-        <AddSecretDialog
-          environmentId={environmentId}
-          takenNames={addingSecret.takenNames}
-          onAdd={addSecret}
-          close={() => setAddingSecret(null)}
-        />
-      ) : null}
-      {addProviderRequest ? (
-        <Suspense fallback={null}>
-          <LazyComposerAddProviderDialog
-            environmentId={addProviderRequest.environmentId}
-            onClose={() =>
-              setAddProviderRequest((current) => (current === addProviderRequest ? null : current))
-            }
-          />
-        </Suspense>
-      ) : null}
-    </>
+        <>
+          {composerForm}
+          {addingSecret ? (
+            <AddSecretDialog
+              environmentId={environmentId}
+              takenNames={addingSecret.takenNames}
+              onAdd={addSecret}
+              close={() => setAddingSecret(null)}
+            />
+          ) : null}
+          {addProviderRequest ? (
+            <Suspense fallback={null}>
+              <LazyComposerAddProviderDialog
+                environmentId={addProviderRequest.environmentId}
+                onClose={() =>
+                  setAddProviderRequest((current) =>
+                    current === addProviderRequest ? null : current,
+                  )
+                }
+              />
+            </Suspense>
+          ) : null}
+        </>
       </ComposerThreadStartedProvider>
     </ComposerContextLimitProvider>
   );

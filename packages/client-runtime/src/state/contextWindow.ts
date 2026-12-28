@@ -12,6 +12,7 @@ import {
   COMPACTION_SUGGESTION_MIN_TOKENS,
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
+import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import * as DateTime from "effect/DateTime";
 
 import { resolvePendingHandoff } from "../handoff.ts";
@@ -284,6 +285,24 @@ export function deriveLatestContextWindowSnapshot(
   }
 
   return null;
+}
+
+/**
+ * Moves the meters' threshold as soon as the "Compact at" slider changes, ahead of the
+ * provider's next usage report. `sent` is the selection that report was made under.
+ */
+export function withChosenCompactAt(
+  snapshot: ContextWindowSnapshot | null,
+  selection: ModelSelection | null | undefined,
+  sent: ModelSelection | null | undefined,
+): ContextWindowSnapshot | null {
+  if (snapshot === null) return null;
+  const chosen = chosenCompactAtTokens(selection ?? undefined);
+  if (chosen !== null) return { ...snapshot, autoCompactThreshold: chosen };
+  // Back to Default: the reported threshold is the old choice, and the default is not known yet.
+  return chosenCompactAtTokens(sent ?? undefined) === null
+    ? snapshot
+    : { ...snapshot, autoCompactThreshold: null };
 }
 
 export function hasDismissedResumeCompaction(
