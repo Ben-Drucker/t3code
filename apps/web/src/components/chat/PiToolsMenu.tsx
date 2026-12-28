@@ -119,9 +119,7 @@ function PiToolsPanel(props: {
     return <p className="px-3 py-3 text-secondary-label text-xs">{gt`Loading tools…`}</p>;
   }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
-    return (
-      <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>
-    );
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>;
   }
   const locked = query.data?.started === true && !acknowledged;
   return (
@@ -152,9 +150,7 @@ function PiToolsPanel(props: {
               toolsets={query.data?.toolsets ?? []}
               onApplied={reload}
             />
-            <span className="flex-1 text-secondary-label">
-              {gt`Applies from the next message`}
-            </span>
+            <span className="flex-1 text-secondary-label">{gt`Applies from the next message`}</span>
           </>
         }
       />
@@ -222,9 +218,7 @@ function AgentConfigToolsPanel(props: {
     return <p className="px-3 py-3 text-secondary-label text-xs">{gt`Loading tools…`}</p>;
   }
   if (query.data !== null && query.data !== undefined && tools.length === 0) {
-    return (
-      <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>
-    );
+    return <p className="px-3 py-3 text-secondary-label text-xs">{gt`No tools to choose from.`}</p>;
   }
   return (
     <div className="flex max-h-96 flex-col">
@@ -472,7 +466,7 @@ function ToolsetMenu(props: {
         <Input
           size="sm"
           autoFocus
-          className="h-6 min-w-36 flex-1"
+          className="h-6 basis-full"
           placeholder={gt`Toolset name`}
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -504,7 +498,7 @@ function ToolsetMenu(props: {
           />
           {gt`This harness`}
         </label>
-        <Button size="xs" type="submit" disabled={name.trim() === ""}>
+        <Button size="xs" type="submit" className="ms-auto" disabled={name.trim() === ""}>
           {gt`Save`}
         </Button>
       </form>
@@ -557,10 +551,8 @@ function ToolsetMenu(props: {
           settings?.harnessToolsets?.[props.driver],
           setHarnessDefault,
         )}
-        {defaultSubmenu(
-          gt`Default for Quick Questions`,
-          settings?.quickQuestionToolset,
-          (value) => setDefault("quickQuestionToolset", value),
+        {defaultSubmenu(gt`Default for Quick Questions`, settings?.quickQuestionToolset, (value) =>
+          setDefault("quickQuestionToolset", value),
         )}
       </MenuPopup>
     </Menu>
