@@ -45,10 +45,7 @@ import {
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
 import { antigravitySessionBelongsToOtherWorkspace } from "../../provider/acp/AntigravitySessionFiles.ts";
-import {
-  antigravityContextWindow,
-  antigravityEarlyCompactionMax,
-} from "../../provider/antigravityCompaction.ts";
+import { antigravityContextWindow } from "../../provider/antigravityCompaction.ts";
 import { chosenCompactAtTokens } from "@t3tools/shared/contextWindow";
 import { readAntigravityContextUsage } from "../../provider/acp/AntigravityContextBreakdown.ts";
 import {
@@ -204,6 +201,22 @@ interface AntigravityFlavorServices {
   readonly host: ProviderHost.ProviderHost["Service"];
 }
 
+/** Antigravity's native auto-compaction threshold, from the thread's "Compact at". */
+function antigravityCompactionEnvironment(input: {
+  readonly modelSelection?: ModelSelection;
+  readonly processEnvironment?: NodeJS.ProcessEnv;
+}): { readonly processEnvironment?: NodeJS.ProcessEnv } {
+  const compactAt = chosenCompactAtTokens(input.modelSelection);
+  return compactAt === null
+    ? {}
+    : {
+        processEnvironment: {
+          ...input.processEnvironment,
+          AGY_CLI_AUTO_COMPACT_OVERRIDE: String(compactAt),
+        },
+      };
+}
+
 export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterOptions & AntigravityFlavorServices,
 ): AcpAdapterFlavor {
@@ -233,6 +246,7 @@ export function makeAntigravityAcpAdapterFlavor(
           options.makeRuntime({
             ...input,
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
+            ...antigravityCompactionEnvironment(input),
             clientFileReads: true,
             sessionSystemPromptAppend: ANTIGRAVITY_ACP_SESSION_INSTRUCTIONS,
             eagerMcpServers: ["t3-code"],
@@ -515,13 +529,8 @@ export function makeAntigravityAcpAdapterFlavor(
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,
-    // T3's early compaction (/compact-file) runs at this size; the meters mark it.
-    compactAtMarkTokens: (selection) => {
-      const compactAt = chosenCompactAtTokens(selection);
-      return compactAt !== null && compactAt <= antigravityEarlyCompactionMax(selection.model)
-        ? compactAt
-        : null;
-    },
+    // agy compacts here itself (AGY_CLI_AUTO_COMPACT_OVERRIDE); the meters mark it.
+    compactAtMarkTokens: chosenCompactAtTokens,
     makeContextCompactionObserver: () => {
       let previous: AntigravityContextReading | undefined;
       let configuration: ReadonlyArray<readonly [string, string]> | undefined;
@@ -651,7 +660,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     path: yield* Path.Path,
     host: yield* ProviderHost.ProviderHost,
   };
-  return yield* makeAcpAdapter({
+  const adapter = yield* makeAcpAdapter({
     instanceId: options.instanceId,
     flavor: makeAntigravityAcpAdapterFlavor({ ...options, ...services }),
     selfInvocation: options.selfInvocation,
@@ -661,4 +670,12 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       ? {}
       : { continuationRequests: options.continuationRequests }),
   });
+  return {
+    ...adapter,
+    // The threshold is set at launch, so a new "Compact at" needs a new process.
+    planSelectionTransition: (input: Parameters<typeof adapter.planSelectionTransition>[0]) =>
+      chosenCompactAtTokens(input.current) === chosenCompactAtTokens(input.target)
+        ? adapter.planSelectionTransition(input)
+        : Effect.succeed({ type: "restart_session" as const }),
+  };
 });

@@ -287,7 +287,7 @@ describe("Antigravity model catalog", () => {
       const max = model.slug === "gemini-4-carbon" ? 512_000 : 256_000;
       expect(
         model.capabilities?.optionDescriptors?.find((option) => option.id === "contextLimit"),
-      ).toMatchObject({ tokenRange: { max, jumpAbove: max - 48_000 } });
+      ).toMatchObject({ tokenRange: { max } });
     }
   });
 

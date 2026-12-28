@@ -278,7 +278,6 @@ import * as TerminalCommandService from "./terminal/TerminalCommandService.ts";
 import * as TurnStartNotes from "./orchestration-v2/TurnStartNotes.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ThreadSettlementService from "./orchestration-v2/ThreadSettlementService.ts";
-import * as AntigravityEarlyCompactionService from "./orchestration-v2/AntigravityEarlyCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as RunFinalizationService from "./orchestration-v2/RunFinalizationService.ts";
@@ -742,16 +741,6 @@ const layerThreadSettlementWorker = Layer.effectDiscard(
   ThreadSettlementService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(layerPullRequestService), Layer.provide(ProjectionStoreV2.layer));
 
-const layerAntigravityEarlyCompactionWorker = Layer.effectDiscard(
-  AntigravityEarlyCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(
-  Layer.provide(
-    Layer.mergeAll(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink, IdAllocator.layer),
-  ),
-);
-
-// Fork: upstream's background compaction worker is never started. "Compact at" is the only policy.
-
 const layerThreadPullRequestWorker = Layer.effectDiscard(
   ThreadPullRequestService.make.pipe(Effect.flatMap((service) => service.start())),
 ).pipe(Layer.provide(layerPullRequestService));
@@ -808,7 +797,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HeldHooksWaker.layer,
   HostTimeZone.layer,
   layerThreadSettlementWorker,
-  layerAntigravityEarlyCompactionWorker,
   StorageCleanup.layer.pipe(
     Layer.provide(
       Layer.mergeAll(

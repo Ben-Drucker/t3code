@@ -6194,12 +6194,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
-      const plan = yield* providerSwitchService
+      let plan = yield* providerSwitchService
         .plan({
           projection: providerContext!,
           targetModelSelection: command.modelSelection,
         })
         .pipe(mapDispatchError(command));
+      // A restart would end background work, which only the history shows.
+      if (!plan.instanceChanged && plan.transition.type === "restart_and_resume") {
+        const history = yield* loadProjectionForCommand(command, ["runs", "turnItems"]);
+        plan = yield* providerSwitchService
+          .plan({
+            projection: {
+              ...providerContext!,
+              runs: history.runs,
+              turnItems: history.turnItems,
+            },
+            targetModelSelection: command.modelSelection,
+          })
+          .pipe(mapDispatchError(command));
+      }
       if (plan.instanceChanged || plan.releaseProviderSessionIds.length > 0) {
         yield* ensureProviderCanChange(command, thread);
         const projection = yield* loadProjectionForCommand(command, ["runs"], {
@@ -8421,7 +8435,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // would end the turn's native subagents, which a steer must never do.
     const selectionMustApplyNow =
       selectionChanged &&
-      (providerInstanceChanged || selectionTransition?.type !== "apply_on_next_turn");
+      (providerInstanceChanged ||
+        (selectionTransition?.type !== "apply_on_next_turn" &&
+          selectionTransition?.type !== "restart_session"));
     const attachmentsNeedRestart =
       input.attachments.length > 0 &&
       session.providerSession.capabilities.turns.activeSteeringAcceptsAttachments === false;
@@ -17308,28 +17324,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.parentOnly === true
         ? Effect.void
         : command.holdQueue === true
-        ? holdStoppedThread({
-            command,
-            events,
-            projection,
-            cohortRunIds: [completionCohortRunId],
-            now,
-          })
-        : Effect.gen(function* () {
-            // The run's own waits go first: a reply it hands to the wake's parent keeps that cohort open.
-            for (const parentRunId of new Set([run.id, completionCohortRunId])) {
-              yield* disposeStoppedCompletionCohort({
-                command,
-                events,
-                projection,
-                parentRunId,
-                now,
-                ...(parentRunId !== run.id && completionMessage?.delegatedCompletion !== undefined
-                  ? { interruptedWakeTaskIds: completionMessage.delegatedCompletion.taskIds }
-                  : {}),
-              });
-            }
-          })
+          ? holdStoppedThread({
+              command,
+              events,
+              projection,
+              cohortRunIds: [completionCohortRunId],
+              now,
+            })
+          : Effect.gen(function* () {
+              // The run's own waits go first: a reply it hands to the wake's parent keeps that cohort open.
+              for (const parentRunId of new Set([run.id, completionCohortRunId])) {
+                yield* disposeStoppedCompletionCohort({
+                  command,
+                  events,
+                  projection,
+                  parentRunId,
+                  now,
+                  ...(parentRunId !== run.id && completionMessage?.delegatedCompletion !== undefined
+                    ? { interruptedWakeTaskIds: completionMessage.delegatedCompletion.taskIds }
+                    : {}),
+                });
+              }
+            })
       ).pipe(
         Effect.andThen(
           dismissPendingSecretRequests({

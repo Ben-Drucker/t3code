@@ -2,6 +2,7 @@ import { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -35,7 +36,9 @@ export interface ProviderSwitchServiceV2Shape {
     readonly projection: Pick<
       OrchestrationV2ThreadProjection,
       "thread" | "providerSessions" | "providerThreads"
-    >;
+    > &
+      // Read to hold a restarting option change while background work runs.
+      Partial<Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">>;
     readonly targetModelSelection: ModelSelection;
   }) => Effect.Effect<ProviderSwitchPlanV2, ProviderSwitchPlanError>;
 }
@@ -114,7 +117,7 @@ export const layer: Layer.Layer<
           // workspace of whichever thread opened it, not a move of this thread.
           const workspace =
             projection.thread.worktreePath ?? currentSession?.cwd ?? "<unresolved-workspace>";
-          const transition =
+          const decided =
             Option.isNone(targetInstance) || Option.isNone(targetAdapter)
               ? ({
                   type: "reject",
@@ -150,6 +153,24 @@ export const layer: Layer.Layer<
                   },
                   ...(selectionTransition === undefined ? {} : { selectionTransition }),
                 });
+          // Restarting would kill the agent's background work, so the new setting waits for it.
+          const transition: ProviderSessionTransition =
+            selectionTransition?.type === "restart_session" &&
+            decided.type === "restart_and_resume" &&
+            projection.runs !== undefined &&
+            projection.turnItems !== undefined &&
+            derivePendingBackgroundWork({
+              latestRun: projection.runs.reduce<(typeof projection.runs)[number] | null>(
+                (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
+                null,
+              ),
+              runs: projection.runs,
+              providerThreads: projection.providerThreads,
+              turnItems: projection.turnItems,
+              activeProviderThreadId: projection.thread.activeProviderThreadId,
+            }).length > 0
+              ? { type: "switch_model_in_session" }
+              : decided;
           if (transition.type === "reject") {
             return yield* new ProviderSwitchPlanError({
               threadId: projection.thread.id,
