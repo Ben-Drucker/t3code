@@ -258,6 +258,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             accentColor ? "bg-(--provider-accent)" : "bg-card",
             props.size === "compact" && "right-[-0.1875rem] bottom-[-0.1875rem] h-3 min-w-3",
             props.badgeClassName,
+            // A harness mark sits over a model's logo, so it stays small and see-through.
+            props.badgeIcon &&
+              "right-[-0.1875rem] bottom-[-0.1875rem] h-2.5 min-w-2.5 px-0 opacity-67",
           )}
           style={{ borderColor: indicatorBackground }}
           aria-hidden

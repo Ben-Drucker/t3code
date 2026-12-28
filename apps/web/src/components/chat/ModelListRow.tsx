@@ -77,7 +77,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
         {...(PiFamilyIcon
           ? {
               mainIcon: <PiFamilyIcon className="size-full" />,
-              badgeIcon: <PiMark className="size-2" />,
+              badgeIcon: <PiMark className="size-1.5" />,
               showBadge: true,
             }
           : { showBadge: props.showInstanceBadge })}

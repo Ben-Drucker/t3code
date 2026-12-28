@@ -218,7 +218,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const piFamilyIconProps = PiFamilyIcon
     ? {
         mainIcon: <PiFamilyIcon className="size-full" />,
-        badgeIcon: <PiMark className="size-2" />,
+        badgeIcon: <PiMark className="size-1.5" />,
         showBadge: true,
       }
     : { showBadge: showInstanceBadge };
