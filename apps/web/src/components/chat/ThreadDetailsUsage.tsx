@@ -16,6 +16,8 @@ import {
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
+  httpUsageAccountId,
+  usageAccountId,
 } from "@t3tools/shared/usageLimits";
 import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -42,6 +44,8 @@ import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { environmentPresentations } from "../../state/presentation";
+import { UsageAccountsMenu } from "../usage/UsageAccountsMenu";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
@@ -119,6 +123,8 @@ export function ThreadDetailsUsage({
   // Off keeps each provider's color on its bars when usage runs low, instead of warning colors.
   const warningColors = useClientSettings((settings) => !settings.usageBarProviderColors);
   const barColors = useClientSettings((settings) => settings.usageBarColors);
+  const hidden = useClientSettings((settings) => settings.usageHiddenAccounts);
+  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -132,14 +138,28 @@ export function ThreadDetailsUsage({
   const notice = limits && limitsNotice(limits, m);
   const windows =
     resolved?.kind === "pool" ? resolved.windows : notice ? [] : (limits?.windows ?? []);
+  const isShown = (entry: ServerProvider, windowId: string) =>
+    !hidden.includes(
+      usageAccountId(
+        { driver: entry.driver, email: entry.auth.email, displayName: entry.displayName },
+        windowId,
+      ),
+    );
+  const shownWindows = windows.filter((window) =>
+    "members" in window
+      ? window.members.some(({ account }) => !hidden.includes(usageAccountId(account, window.id)))
+      : !provider || isShown(provider, window.id),
+  );
   const rows = [
-    ...windows.map((window) => ({
+    ...shownWindows.map((window) => ({
       key: `${window.kind}:${window.id}`,
       window,
       accountLabel: undefined,
       driver: "members" in window ? window.members[0]?.account.driver : provider?.driver,
     })),
-    ...quotas.map((quota) => ({ ...quota, driver: provider?.driver })),
+    ...quotas
+      .filter((quota) => !hidden.includes(httpUsageAccountId(quota.accountLabel)))
+      .map((quota) => ({ ...quota, driver: provider?.driver })),
   ];
   const groups = Object.entries(
     Arr.groupBy(rows, ({ driver, accountLabel }) => JSON.stringify([driver, accountLabel])),
@@ -176,8 +196,13 @@ export function ThreadDetailsUsage({
   // Each provider's longer-term allowance, aligned in one column grid.
   const summaryRows = providers.flatMap((entry) => {
     const name = entry.displayName ?? entry.driver;
-    return resolveThreadSummaryUsage(entry, providers, sources, now).map(
-      ({ key, label, window }) => (
+    return resolveThreadSummaryUsage(entry, providers, sources, now)
+      .filter(({ key, label, window }) =>
+        key.includes('"http"')
+          ? !hidden.includes(httpUsageAccountId(label))
+          : isShown(entry, window.id),
+      )
+      .map(({ key, label, window }) => (
         <SummaryRow
           key={`summary:${key}`}
           label={label}
@@ -195,10 +220,11 @@ export function ThreadDetailsUsage({
           reading={limitReading(window, now, showUsed)}
           showUsed={showUsed}
         />
-      ),
-    );
+      ));
   });
-  if (summaryRows.length === 0 && !resolved && quotas.length === 0) return null;
+  if (summaryRows.length === 0 && !resolved && quotas.length === 0 && hidden.length === 0) {
+    return null;
+  }
 
   return (
     <ThreadDetailsSection
@@ -213,6 +239,9 @@ export function ThreadDetailsUsage({
         ref={limitsRef}
         className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
       >
+        <div className="col-span-3 flex justify-end">
+          <UsageAccountsMenu presentations={presentations} />
+        </div>
         {summaryRows}
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow

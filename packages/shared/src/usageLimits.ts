@@ -1476,3 +1476,81 @@ export function collectProviderUsageLimits(
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
 }
+
+function piLimitFamily(driver: ServerProvider["driver"], windowId: string): PiLimitFamily | null {
+  if (driver !== "pi") return null;
+  if (windowId.startsWith("glm-")) return "glm";
+  return windowId.startsWith("kimi-") ? "kimi" : null;
+}
+
+/**
+ * Names one account's limits so it can be hidden. GLM and Kimi are one account each, however many
+ * Pi instances report them.
+ */
+export function usageAccountId(
+  account: {
+    readonly driver: ServerProvider["driver"];
+    readonly email?: string | undefined;
+    readonly displayName?: string | null | undefined;
+  },
+  windowId: string,
+): string {
+  const family = piLimitFamily(account.driver, windowId);
+  const identity = account.email?.toLowerCase() ?? account.displayName?.trim() ?? null;
+  return JSON.stringify([account.driver, family ?? identity]);
+}
+
+export function httpUsageAccountId(label: string): string {
+  return JSON.stringify(["http", label]);
+}
+
+export interface UsageAccountChoice {
+  readonly id: string;
+  readonly driver: ServerProvider["driver"] | null;
+  readonly family: PiLimitFamily | null;
+  /** The account's own name; null when the provider's name is all there is. */
+  readonly detail: string | null;
+}
+
+/** Every account a usage view can show, hidden ones included. */
+export function listUsageAccounts(
+  presentations: Parameters<typeof collectLimitAccounts>[0],
+): readonly UsageAccountChoice[] {
+  const choices = new Map<string, UsageAccountChoice>();
+  for (const account of collectLimitAccounts(presentations)) {
+    for (const window of account.limits.windows) {
+      const id = usageAccountId(account, window.id);
+      const family = piLimitFamily(account.driver, window.id);
+      if (!choices.has(id)) {
+        choices.set(id, {
+          id,
+          driver: account.driver,
+          family,
+          detail: family ? null : (account.email ?? account.displayName),
+        });
+      }
+    }
+  }
+  for (const source of collectHttpQuotaSources(presentations)) {
+    for (const account of source.quotaAccounts ?? []) {
+      const id = httpUsageAccountId(account.label);
+      choices.set(id, { id, driver: null, family: null, detail: account.label });
+    }
+  }
+  return [...choices.values()];
+}
+
+/** Drops hidden accounts' windows, and accounts left with none. */
+export function withoutHiddenUsageAccounts(
+  accounts: readonly LimitAccount[],
+  hidden: readonly string[],
+): readonly LimitAccount[] {
+  if (hidden.length === 0) return accounts;
+  return accounts.flatMap((account) => {
+    const windows = account.limits.windows.filter(
+      (window) => !hidden.includes(usageAccountId(account, window.id)),
+    );
+    if (windows.length === account.limits.windows.length) return [account];
+    return windows.length === 0 ? [] : [{ ...account, limits: { ...account.limits, windows } }];
+  });
+}

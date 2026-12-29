@@ -14,6 +14,8 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
+  httpUsageAccountId,
+  withoutHiddenUsageAccounts,
 } from "@t3tools/shared/usageLimits";
 import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
@@ -48,6 +50,7 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { UsageAccountsMenu } from "./UsageAccountsMenu";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
@@ -888,8 +891,17 @@ export function UsageLimitsPooled({
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  const quotaSources = collectHttpQuotaSources(presentations);
+  const hidden = useClientSettings((settings) => settings.usageHiddenAccounts);
+  const pools = collectLimitPools(
+    withoutHiddenUsageAccounts(collectLimitAccounts(presentations), hidden),
+    now,
+  );
+  const quotaSources = collectHttpQuotaSources(presentations).flatMap((source) => {
+    const quotaAccounts = source.quotaAccounts?.filter(
+      (account) => !hidden.includes(httpUsageAccountId(account.label)),
+    );
+    return quotaAccounts?.length ? [{ ...source, quotaAccounts }] : [];
+  });
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   const unplacedLinks = externalLinks.filter(
@@ -897,7 +909,9 @@ export function UsageLimitsPooled({
   );
   return (
     <div className="flex flex-col gap-8">
+      <UsageAccountsMenu presentations={presentations} />
       {pools.length === 0 &&
+      hidden.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (

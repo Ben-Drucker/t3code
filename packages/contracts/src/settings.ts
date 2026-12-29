@@ -488,6 +488,10 @@ export const ClientSettingsSchema = Schema.Struct({
   /** Keeps each provider's own color on usage bars when usage runs low instead of warning colors. */
   usageBarProviderColors: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   usageBarColors: UsageBarColors.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Accounts left out of usage views, by `usageAccountId` in `@t3tools/shared/usageLimits`. */
+  usageHiddenAccounts: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   effortDisplay: EffortDisplay.pipe(Schema.withDecodingDefault(Effect.succeed("label" as const))),
   loadBalancingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   loadBalancingWeights: LoadBalancingWeights.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
