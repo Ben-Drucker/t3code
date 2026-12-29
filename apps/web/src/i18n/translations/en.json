@@ -8917,6 +8917,7 @@
   "07314d0d9192c313": "Reset",
   "11b906cd11bd1e93": "All tools",
   "7f25a11c2dd9be22": "All matching tools",
+  "e721618c427d3283": ["Starting tool servers: ", ["servers"], ". The first load can take a few seconds. Later loads are instant."],
   "8d56a63c26fa04a4": "No matching tools.",
   "a661230246801227": "Apply toolset",
   "1df9b6e3d2cb5722": "Save toolset",

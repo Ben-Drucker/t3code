@@ -34,6 +34,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "~/state/server";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Spinner } from "../ui/spinner";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { AgentToolSourceIcon } from "./AgentConfigChip";
 import {
@@ -334,12 +335,15 @@ function ToolChoicesTree(props: {
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
-        {props.checking?.map((server) => (
-          <p key={server} className="px-3 py-1 text-secondary-label text-xs">
-            {server}: {gt`Checking…`}
+      {props.checking?.length ? (
+        <div role="status" className="flex items-center gap-2 border-b px-3 py-2 text-xs">
+          <Spinner className="size-3.5 shrink-0" />
+          <p className="min-w-0 text-secondary-label">
+            {gt`Starting tool servers: ${{ servers: props.checking.join(", ") }}. The first load can take a few seconds. Later loads are instant.`}
           </p>
-        ))}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
         {tree.length === 0 ? (
           <p className="px-3 py-2 text-secondary-label text-xs">{gt`No matching tools.`}</p>
         ) : null}

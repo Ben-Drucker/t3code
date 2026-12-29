@@ -14,7 +14,7 @@ import {
 } from "@t3tools/shared/piToolTree";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -186,11 +186,14 @@ export function ThreadToolsSheet({
           contentContainerClassName="gap-3 px-4 pt-3"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
-          {checking?.map((server) => (
-            <Text key={server} className="text-sm text-foreground-muted">
-              {server}: {gt`Checking…`}
-            </Text>
-          ))}
+          {checking?.length ? (
+            <View accessibilityRole="progressbar" className="flex-row items-center gap-2">
+              <ActivityIndicator />
+              <Text className="flex-1 text-sm text-foreground-muted">
+                {gt`Starting tool servers: ${{ servers: checking.join(", ") }}. The first load can take a few seconds. Later loads are instant.`}
+              </Text>
+            </View>
+          ) : null}
           {query.data !== null && tools.length === 0 ? (
             <Text className="text-sm text-foreground-muted">{gt`No tools to choose from.`}</Text>
           ) : locked ? (

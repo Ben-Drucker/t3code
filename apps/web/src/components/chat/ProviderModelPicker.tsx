@@ -63,7 +63,8 @@ function lockBackgroundScroll(popup: HTMLElement | null) {
     return (
       isElementOfAnyWindow(target) &&
       target.closest(
-        "[data-model-picker-content], [data-model-picker-effort], [data-model-picker-option-menu]",
+        // Popovers opened from the picker footer (Tools) portal outside the picker itself.
+        "[data-model-picker-content], [data-model-picker-effort], [data-model-picker-option-menu], [data-chat-composer-floating-layer]",
       )
     );
   };

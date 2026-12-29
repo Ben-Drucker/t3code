@@ -6472,6 +6472,7 @@
   "560ab9a9934f387c": "New threads can start with this toolset.",
   "f76ce672b11200e3": "Quick Questions",
   "b4949a7024aeaef2": "Both",
+  "e721618c427d3283": ["도구 서버 시작 중: ", ["servers"], ". 처음 불러올 때는 몇 초 걸릴 수 있습니다. 이후에는 바로 표시됩니다."],
   "1e121b9aa17b9885": "No tools to choose from.",
   "e30921d3525409ae": "This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.",
   "78ad635f0653d27d": "Change tools anyway",

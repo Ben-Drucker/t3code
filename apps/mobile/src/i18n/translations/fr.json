@@ -7210,6 +7210,7 @@
   "560ab9a9934f387c": "New threads can start with this toolset.",
   "f76ce672b11200e3": "Quick Questions",
   "b4949a7024aeaef2": "Both",
+  "e721618c427d3283": ["Démarrage des serveurs d’outils : ", ["servers"], ". Le premier chargement peut prendre quelques secondes. Les suivants sont instantanés."],
   "1e121b9aa17b9885": "No tools to choose from.",
   "e30921d3525409ae": "This thread has already started. Changing its tools can make the next message reprocess the whole conversation, at full price, for models that cannot take the change mid-conversation.",
   "78ad635f0653d27d": "Change tools anyway",
