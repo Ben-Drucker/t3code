@@ -621,10 +621,11 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
           message: "`timeoutSeconds` (>= 1) is required when `mode` is `background_with_timeout`.",
         });
       }
-      if (input.mode !== "background_with_timeout" && input.timeoutSeconds !== undefined) {
+      if (input.mode === "background" && input.timeoutSeconds !== undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "`timeoutSeconds` is only valid when `mode` is `background_with_timeout`.",
+          message:
+            "`timeoutSeconds` goes with `mode` 'foreground' (the command is stopped at the deadline) or 'background_with_timeout'.",
         });
       }
 
@@ -894,12 +895,16 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
         };
       }
 
-      // Foreground mode: race completion against hard 60s escalation timeout.
+      // Foreground mode: race completion against hard 60s escalation timeout. A `timeoutSeconds`
+      // deadline caps the wait and, once it passes, the command is stopped instead of watched.
+      const deadlineSeconds = input.mode === "foreground" ? input.timeoutSeconds : undefined;
+      const deadlineMs = deadlineSeconds === undefined ? Infinity : deadlineSeconds * 1000;
+      const foregroundWaitMs = Math.min(foregroundTimeoutMs, deadlineMs);
       const foregroundOutcome = yield* Effect.raceFirst(
         Deferred.await(exitDeferred).pipe(
           Effect.map((result) => ({ kind: "exited" as const, result })),
           Effect.timeoutOrElse({
-            duration: Duration.millis(foregroundTimeoutMs),
+            duration: Duration.millis(foregroundWaitMs),
             orElse: () => Effect.succeed({ kind: "escalate" as const }),
           }),
         ),
@@ -912,7 +917,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
           job.heldByStop && !job.backgrounded
             ? Effect.suspend(() => {
                 job.backgrounded = true;
-                return launchBackgroundMonitor(undefined);
+                return launchBackgroundMonitor(deadlineSeconds);
               })
             : Effect.void,
         ),
@@ -958,6 +963,46 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
         };
       }
 
+      if (foregroundOutcome.kind === "escalate" && foregroundWaitMs === deadlineMs) {
+        // The deadline, not the foreground limit, ended the wait: stop the command and report it here.
+        activeJobs.delete(taskId);
+        if (!job.cancelledByStop) {
+          yield* terminateChildTree(
+            child,
+            platform,
+            exitDeferred as Deferred.Deferred<{
+              readonly exitCode: number | null;
+              readonly signal: string | null;
+            }>,
+          );
+        }
+        const exitResult = yield* Deferred.await(exitDeferred).pipe(
+          Effect.timeoutOrElse({
+            duration: Duration.seconds(2),
+            orElse: () => Effect.succeed({ exitCode: null, signal: "SIGKILL" }),
+          }),
+        );
+        yield* markRestartWakeExited(null);
+        const { output, truncated } = outputBuffer.snapshot(TERMINAL_COMMAND_RESULT_MAX_CHARS);
+        const timedOutOutput = `${output}${output.endsWith("\n") || output.length === 0 ? "" : "\n"}[Timed out after ${deadlineSeconds}s]`;
+        yield* recordCommand({
+          ...commandItem,
+          commandStatus: "failed",
+          exitCode: null,
+          output: timedOutOutput,
+          awaited: false,
+        });
+        return {
+          mode: "foreground",
+          status: "failed",
+          exitCode: null,
+          signal: exitResult.signal,
+          output: timedOutOutput,
+          truncated,
+          message: `Command timed out after ${deadlineSeconds}s.`,
+        };
+      }
+
       job.backgrounded = true;
       const { output, truncated } = outputBuffer.snapshot(TERMINAL_COMMAND_RESULT_MAX_CHARS);
       yield* recordCommand({
@@ -966,7 +1011,7 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
         output,
         awaited: true,
       });
-      yield* launchBackgroundMonitor(undefined);
+      yield* launchBackgroundMonitor(deadlineSeconds);
       return {
         mode: "foreground",
         status: "backgrounded",
@@ -978,7 +1023,9 @@ export const makeWithOptions = Effect.fn("TerminalCommandService.make")(function
             ? foregroundOutcome.reason === "stop"
               ? "Command moved to background mode because the user pressed Stop. It is still running."
               : "Command moved to background mode because the user sent a message while it ran. It is still running; T3 Code will wake this thread when it exits."
-            : "Command did not finish within the 60s foreground timeout and moved to background mode. T3 Code will show the thread waiting and wake it when the command exits.",
+            : deadlineSeconds === undefined
+              ? "Command did not finish within the 60s foreground timeout and moved to background mode. T3 Code will show the thread waiting and wake it when the command exits."
+              : `Command did not finish within the 60s foreground timeout and moved to background mode. It is stopped at its ${deadlineSeconds}s timeout. T3 Code will show the thread waiting and wake it when the command exits or times out.`,
       };
     },
   );

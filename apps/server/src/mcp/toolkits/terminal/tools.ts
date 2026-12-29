@@ -28,13 +28,13 @@ const TerminalRunInput = Schema.Struct({
   }),
   mode: Schema.optional(TerminalRunModeSchema).annotate({
     description:
-      "Execution mode. 'foreground' (default) waits up to 60s and moves to background if still running; 'background' runs asynchronously and wakes this thread on exit; 'background_with_timeout' runs asynchronously and fails after timeoutSeconds.",
+      "Execution mode. 'foreground' (default) waits up to 60s, or timeoutSeconds when that is shorter, then moves to background if still running; 'background' runs asynchronously and wakes this thread on exit; 'background_with_timeout' runs asynchronously, stops the command and fails after timeoutSeconds.",
   }),
   timeoutSeconds: Schema.optional(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(86_400)),
   ).annotate({
     description:
-      "Hard timeout in seconds. Required when mode is 'background_with_timeout'; omit otherwise.",
+      "Hard timeout in seconds. Required when mode is 'background_with_timeout'. Also allowed with 'foreground': the command is stopped at the deadline if it has not exited, at once when the deadline is under 60s, otherwise after it moves to background. Omit it otherwise.",
   }),
   cwd: Schema.optional(TrimmedNonEmptyString).annotate({
     description:
@@ -65,7 +65,7 @@ const TerminalRunResult = Schema.Struct({
 
 const TerminalRunTool = Tool.make("t3_terminal_run", {
   description:
-    "The shell tool (Bash) for this session: use it for every shell command. Runs in the T3 Code workspace. Supply a short description of what the command does. Modes: 'foreground' (default; 60s limit then moves to background), 'background' (returns taskId and wakes this thread on exit), or 'background_with_timeout' (background with timeoutSeconds). Never swallow output: do not send it to /dev/null or through head/tail/grep alone. Pipe long output through `tee <log file>` (with `set -o pipefail`) and filter the log afterward.",
+    "The shell tool (Bash) for this session: use it for every shell command. Runs in the T3 Code workspace. Supply a short description of what the command does. Modes: 'foreground' (default; 60s limit then moves to background, or timeoutSeconds when shorter), 'background' (returns taskId and wakes this thread on exit), or 'background_with_timeout' (background with timeoutSeconds). timeoutSeconds also works with 'foreground' to stop the command at a deadline. Never swallow output: do not send it to /dev/null or through head/tail/grep alone. Pipe long output through `tee <log file>` (with `set -o pipefail`) and filter the log afterward.",
   parameters: TerminalRunInput,
   success: TerminalRunResult,
   failure: Schema.Union([McpCapabilityUnavailableError, OrchestratorMcpFailure]),

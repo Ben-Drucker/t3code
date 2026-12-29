@@ -339,6 +339,96 @@ it.live("kills background_with_timeout commands on deadline and wakes thread", (
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.live(
+  "stops a foreground command at its timeoutSeconds deadline instead of moving it to the background",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+      yield* Effect.gen(function* () {
+        const terminal = yield* TerminalCommandService.TerminalCommandService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { threadId } = yield* seedRunningThread("fg-timeout");
+
+        const result = yield* terminal.run({
+          threadId,
+          command: `${JSON.stringify(process.execPath)} -e "setTimeout(() => {}, 30000)"`,
+          mode: "foreground",
+          timeoutSeconds: 1,
+          description: "deadline job",
+        });
+
+        assert.equal(result.mode, "foreground");
+        assert.equal(result.status, "failed");
+        assert.equal(result.exitCode, null);
+        assert.include(result.message ?? "", "timed out after 1s");
+        assert.include(result.output ?? "", "[Timed out after 1s]");
+
+        const after = yield* orchestrator.getThreadRecords(threadId, [
+          "providerThreads",
+          "turnItems",
+          "messages",
+        ]);
+        assert.isEmpty(after.providerThreads[0]?.pendingBackgroundTasks ?? []);
+        assert.isUndefined(after.messages.find((m) => m.creationSource === "server"));
+      }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 30_000)));
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("keeps a foreground command's timeoutSeconds after it moves to the background", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { threadId } = yield* seedRunningThread("fg-bg-timeout");
+
+      const result = yield* terminal.run({
+        threadId,
+        command: `${JSON.stringify(process.execPath)} -e "setTimeout(() => {}, 30000)"`,
+        mode: "foreground",
+        timeoutSeconds: 1,
+        description: "slow job",
+      });
+
+      assert.equal(result.status, "backgrounded");
+      assert.include(result.message ?? "", "1s timeout");
+
+      yield* awaitDomainEvent(
+        orchestrator,
+        (event): event is Extract<OrchestrationV2DomainEvent, { type: "turn-item.updated" }> =>
+          event.type === "turn-item.updated" &&
+          event.threadId === threadId &&
+          event.payload.type === "command_execution" &&
+          event.payload.status === "failed",
+      );
+      const after = yield* orchestrator.getThreadRecords(threadId, ["providerThreads", "messages"]);
+      assert.isEmpty(after.providerThreads[0]?.pendingBackgroundTasks ?? []);
+      assert.include(
+        after.messages.find((m) => m.creationSource === "server")?.text ?? "",
+        "timed out after 1s",
+      );
+    }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 50)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live("refuses timeoutSeconds with plain background mode", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+    yield* Effect.gen(function* () {
+      const terminal = yield* TerminalCommandService.TerminalCommandService;
+      const { threadId } = yield* seedRunningThread("bg-invalid-timeout");
+      const failure = yield* terminal
+        .run({ threadId, command: "true", mode: "background", timeoutSeconds: 1 })
+        .pipe(Effect.flip);
+      assert.equal(failure._tag, "OrchestratorMcpFailure");
+      assert.equal(failure.code, "invalid_request");
+    }).pipe(Effect.provide(makeTestLayer(workspaceRoot, 50)));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.live("stops background commands on interruptThread without waking the thread", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
