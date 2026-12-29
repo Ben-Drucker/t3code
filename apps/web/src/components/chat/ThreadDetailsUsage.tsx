@@ -686,14 +686,17 @@ function SummaryRow({
   readonly showUsed: boolean;
 }) {
   const gt = useGT();
-  const { window, displayed, tone } = reading;
+  const m = useMessages();
+  const { window, displayed, tone, pace, timeLeft } = reading;
   const value = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left: displayed }}% left`;
+  const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
   return (
     <UsageRow
       label={label}
       color={color}
       fill={displayed}
       tone={tone}
+      tick={tick}
       value={`${displayed}%`}
       ariaValue={value}
       opensUsage
@@ -702,6 +705,11 @@ function SummaryRow({
           <span className="text-foreground">
             {window.label}: {value}
           </span>
+          {pace && timeLeft !== null ? (
+            <span className="text-muted-foreground">
+              {m(PACE_LABEL[pace])} · {gt`${{ timeLeft }}% of the window left`}
+            </span>
+          ) : null}
           <span className="text-muted-foreground">{accountLabel}</span>
         </>
       }

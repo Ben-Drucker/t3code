@@ -3,17 +3,19 @@ import { minuteTick } from "@t3tools/client-runtime/clock";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
-  displayLimitWindows,
+  displayLimitWindowGroups,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
   type LimitAccount,
   type LimitPool,
   type LimitPoolWindow,
+  type LimitWindowGroup,
 } from "@t3tools/shared/usageLimits";
 import {
   collectExternalUsageLinks,
@@ -25,7 +27,7 @@ import { msg } from "gt-i18n";
 import { memo, type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigation } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
-import { Text, View } from "nitro-ui-renderer";
+import { Image, Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import type { UsageRoutes } from "../../routes.ts";
@@ -35,6 +37,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { OpenLink } from "../../ui/OpenLink.tsx";
+import { svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
 import {
@@ -416,18 +419,35 @@ const EMPTY_PRESENTATIONS_ATOM = Atom.make<
 
 const LimitPoolCard = memo(function LimitPoolCard(props: {
   readonly pool: LimitPool;
+  readonly group: LimitWindowGroup;
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
 }) {
-  const { pool, now, environmentIds } = props;
+  const { pool, group, now, environmentIds } = props;
   const theme = useTheme();
   const colors = useProviderColors();
   const m = useMessages();
   const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-  const label = providerClients.get(pool.driver)?.label ?? pool.driver;
+  const mark = group.family ? piModelFamilyMarks[group.family] : null;
+  const label = mark?.label ?? providerClients.get(pool.driver)?.label ?? pool.driver;
+  const markUri = mark
+    ? "data:image/svg+xml," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${mark.paths
+          .map(
+            ({ d, fill }) =>
+              `<path d="${d}" fill="${fill ?? theme.foreground}" fill-rule="evenodd"/>`,
+          )
+          .join("")}</svg>`,
+      )
+    : null;
   const heading = (
     <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <ProviderIcon driver={pool.driver} size={20} />
+      {markUri ? (
+        <Image image={svgImageLoaderFor(markUri, 60)} layout={{ width: 20, height: 20 }} />
+      ) : (
+        <ProviderIcon driver={pool.driver} size={20} />
+      )}
       <View layout={{ flex: 1, gap: 2 }}>
         <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={2}>
           {label}
@@ -442,7 +462,7 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
       {single ? <CreditCount account={single} /> : null}
     </View>
   );
-  const rows = displayLimitWindows(pool).map((window) => ({
+  const rows = group.windows.map((window) => ({
     window,
     details: pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined,
   }));
@@ -673,11 +693,15 @@ export function useUsageLimitBlocks(props: {
       });
     }
     for (const pool of pools) {
-      blocks.push({
-        key: `limits:pool:${pool.driver}`,
-        signature: JSON.stringify([pool, now, environmentIds]),
-        node: <LimitPoolCard pool={pool} now={now} environmentIds={environmentIds} />,
-      });
+      for (const group of displayLimitWindowGroups(pool)) {
+        blocks.push({
+          key: `limits:pool:${pool.driver}:${group.family ?? ""}`,
+          signature: JSON.stringify([pool.accounts, group.windows, now, environmentIds]),
+          node: (
+            <LimitPoolCard pool={pool} group={group} now={now} environmentIds={environmentIds} />
+          ),
+        });
+      }
     }
     for (const link of externalLinks) {
       blocks.push({

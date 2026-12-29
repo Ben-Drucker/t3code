@@ -3,11 +3,13 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  displayLimitWindowGroups,
   displayLimitWindows,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
+  type LimitWindowGroup,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -15,11 +17,11 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
 import {
   createContext,
-  Fragment,
   type ReactNode,
   type RefObject,
   use,
@@ -37,6 +39,7 @@ import {
   sortProviderInstanceEntries,
 } from "../../providerInstances";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { PiFamilyMarkIcon } from "../chat/PiModelFamilyIcon";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -803,39 +806,47 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
 
 function PoolSection({
   pool,
+  group,
   now,
   links,
 }: {
   readonly pool: LimitPool;
+  readonly group: LimitWindowGroup;
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
   const color = barColor(pool.driver);
   const [onlyAccount] = pool.accounts;
   const label =
+    (group.family ? piModelFamilyMarks[group.family].label : null) ||
     (pool.accounts.length === 1 ? onlyAccount?.displayName : null) ||
     (providerClients.get(pool.driver)?.label ?? String(pool.driver));
-  const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-1">
         <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <ProviderInstanceIcon
-            driverKind={pool.driver}
-            displayName={label}
-            customIconUrl={pool.accounts.length === 1 ? onlyAccount?.customIconUrl : undefined}
-            indicatorBackground="var(--background)"
-            className="size-5"
-            iconClassName="size-4 text-foreground/80"
-          />
+          {group.family ? (
+            <span className="flex size-5 items-center justify-center">
+              <PiFamilyMarkIcon family={group.family} className="size-4 text-foreground/80" />
+            </span>
+          ) : (
+            <ProviderInstanceIcon
+              driverKind={pool.driver}
+              displayName={label}
+              customIconUrl={pool.accounts.length === 1 ? onlyAccount?.customIconUrl : undefined}
+              indicatorBackground="var(--background)"
+              className="size-5"
+              iconClassName="size-4 text-foreground/80"
+            />
+          )}
           {label}
         </h2>
         {links.map((link) => (
           <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
         ))}
       </div>
-      {windows.map((window) => {
+      {group.windows.map((window) => {
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
         return (
@@ -883,15 +894,18 @@ export function UsageLimitsPooled({
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
-        {pools.map((pool) => (
-          <Fragment key={pool.driver}>
+        {pools.flatMap((pool) => {
+          const links = externalLinks.filter((link) => link.driver === pool.driver);
+          return displayLimitWindowGroups(pool).map((group, index) => (
             <PoolSection
+              key={`${pool.driver}:${group.family ?? ""}`}
               pool={pool}
+              group={group}
               now={now}
-              links={externalLinks.filter((link) => link.driver === pool.driver)}
+              links={index === 0 ? links : []}
             />
-          </Fragment>
-        ))}
+          ));
+        })}
       </SegmentPopoverContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>

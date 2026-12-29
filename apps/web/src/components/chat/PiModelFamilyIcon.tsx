@@ -1,5 +1,6 @@
 /* oxlint-disable shadcn/no-raw-colors -- model-family marks keep their official brand colors */
 import type { ComponentType, SVGProps } from "react";
+import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
 
 import { cn } from "~/lib/utils";
 import { piModelMaker } from "./piModelMaker";
@@ -18,23 +19,17 @@ const SubQFamilyIcon = ({ className, ...props }: FamilyIconProps) => (
 
 const KimiFamilyIcon = ({ className, ...props }: FamilyIconProps) => (
   <svg {...props} viewBox="0 0 24 24" className={cn("block", className)} aria-hidden>
-    <path
-      d="M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z"
-      fill="#1783FF"
-    />
-    <path
-      d="M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z"
-      fill="currentColor"
-    />
+    {piModelFamilyMarks.kimi.paths.map(({ d, fill }) => (
+      <path key={d} d={d} fill={fill ?? "currentColor"} />
+    ))}
   </svg>
 );
 
 const GlmFamilyIcon = ({ className, ...props }: FamilyIconProps) => (
   <svg {...props} viewBox="0 0 24 24" className={cn("block fill-current", className)} aria-hidden>
-    <path
-      fillRule="evenodd"
-      d="M12.105 2L9.927 4.953H.653L2.83 2h9.276zM23.254 19.048L21.078 22h-9.242l2.174-2.952h9.244zM24 2L9.264 22H0L14.736 2H24z"
-    />
+    {piModelFamilyMarks.glm.paths.map(({ d }) => (
+      <path key={d} d={d} fillRule="evenodd" />
+    ))}
   </svg>
 );
 
@@ -93,6 +88,18 @@ const DRAWN_ICONS: Readonly<Record<string, ComponentType<FamilyIconProps>>> = {
  * The mark of the model's maker, else of the Pi sub-provider serving it. Null for neither,
  * such as Pi's own default model.
  */
+export function PiFamilyMarkIcon({
+  family,
+  className,
+  ...props
+}: FamilyIconProps & { readonly family: "glm" | "kimi" }) {
+  return family === "glm" ? (
+    <GlmFamilyIcon className={className} {...props} />
+  ) : (
+    <KimiFamilyIcon className={className} {...props} />
+  );
+}
+
 export function piModelFamily(
   subProvider: string | undefined,
   slug?: string,

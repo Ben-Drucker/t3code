@@ -61,6 +61,8 @@ describe("Pi subscription usage", () => {
     expect(windows[0]?.usedPercent).toBeCloseTo(7.05);
     expect(windows[1]?.usedPercent).toBeCloseTo(84.32);
     expect(windows[1]?.resetsAt).toBe("2027-01-04T00:00:00.000Z");
+    // Without a window length the bars draw no pace mark.
+    expect(windows[1]?.windowDurationMins).toBe(43_200);
   });
 
   it("reads Z.ai's token windows and monthly tool allowance", () => {

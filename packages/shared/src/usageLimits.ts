@@ -693,6 +693,24 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
+export type PiLimitFamily = "glm" | "kimi";
+
+export interface LimitWindowGroup {
+  readonly family: PiLimitFamily | null;
+  readonly windows: readonly LimitPoolWindow[];
+}
+
+export function displayLimitWindowGroups(pool: LimitPool): readonly LimitWindowGroup[] {
+  const windows = displayLimitWindows(pool);
+  if (pool.driver !== "pi") return [{ family: null, windows }];
+  const groups = Map.groupBy(windows, (window): PiLimitFamily | null => {
+    if (window.id.startsWith("glm-")) return "glm";
+    if (window.id.startsWith("kimi-")) return "kimi";
+    return null;
+  });
+  return Array.from(groups, ([family, groupedWindows]) => ({ family, windows: groupedWindows }));
+}
+
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,

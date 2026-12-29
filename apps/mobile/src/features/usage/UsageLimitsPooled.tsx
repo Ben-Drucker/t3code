@@ -4,11 +4,12 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
-  displayLimitWindows,
+  displayLimitWindowGroups,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -34,6 +35,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
@@ -586,6 +588,8 @@ export function UsageLimitsSection({
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
+  const isDarkMode = useAppearancePreferences().themeAppearance === "dark";
+  const foreground = isDarkMode ? "#e5e5e5" : "#171717";
   const gt = useGT();
   return (
     <View className="gap-4">
@@ -625,69 +629,85 @@ export function UsageLimitsSection({
           ))}
         </View>
       ))}
-      {pools.map((pool) => {
-        const windows = displayLimitWindows(pool);
-        const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-        const provider = providerClients.get(pool.driver)?.label ?? pool.driver;
-        const account = single && accountName(single, m);
-        const count = single?.limits.resetCredits?.availableCount ?? 0;
-        const credits =
-          count > 0
-            ? gt`${plural({ count }, { one: part`${{ count }} reset credit banked`, other: part`${{ count }} reset credits banked` })}`
-            : undefined;
-        const accountLabel = [provider, account === provider ? null : account, credits]
-          .filter(Boolean)
-          .join(", ");
-        const heading = (
-          <View className="min-w-0 grow shrink flex-row items-center gap-2">
-            <ProviderIcon provider={pool.driver} size={20} />
-            <View className="min-w-0 flex-1">
-              <Text className="text-base font-t3-medium text-foreground">{provider}</Text>
-              {account && account !== provider ? (
-                <Text numberOfLines={1} className="text-sm text-foreground-muted">
-                  {account}
-                </Text>
+      {pools.flatMap((pool) =>
+        displayLimitWindowGroups(pool).map(({ family, windows }) => {
+          const mark = family ? piModelFamilyMarks[family] : null;
+          const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
+          const provider = mark?.label ?? providerClients.get(pool.driver)?.label ?? pool.driver;
+          const account = single && accountName(single, m);
+          const count = single?.limits.resetCredits?.availableCount ?? 0;
+          const credits =
+            count > 0
+              ? gt`${plural({ count }, { one: part`${{ count }} reset credit banked`, other: part`${{ count }} reset credits banked` })}`
+              : undefined;
+          const accountLabel = [provider, account === provider ? null : account, credits]
+            .filter(Boolean)
+            .join(", ");
+          const heading = (
+            <View className="min-w-0 grow shrink flex-row items-center gap-2">
+              {mark ? (
+                <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
+                  {mark.paths.map(({ d, fill }) => (
+                    <Path key={d} d={d} fill={fill ?? foreground} fillRule="evenodd" />
+                  ))}
+                </Svg>
+              ) : (
+                <ProviderIcon provider={pool.driver} size={20} />
+              )}
+              <View className="min-w-0 flex-1">
+                <Text className="text-base font-t3-medium text-foreground">{provider}</Text>
+                {account && account !== provider ? (
+                  <Text numberOfLines={1} className="text-sm text-foreground-muted">
+                    {account}
+                  </Text>
+                ) : null}
+              </View>
+              {count > 0 ? (
+                <View
+                  className="flex-row items-center gap-1"
+                  accessible
+                  accessibilityLabel={credits}
+                >
+                  <SymbolView name="ticket" size={13} tintColorClassName="accent-icon" />
+                  <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+                    {count}
+                  </Text>
+                </View>
               ) : null}
             </View>
-            {count > 0 ? (
-              <View className="flex-row items-center gap-1" accessible accessibilityLabel={credits}>
-                <SymbolView name="ticket" size={13} tintColorClassName="accent-icon" />
-                <Text className="text-sm font-t3-medium tabular-nums text-foreground">{count}</Text>
-              </View>
-            ) : null}
-          </View>
-        );
-        const rows = windows.map((window) => ({
-          window,
-          details:
-            pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined,
-        }));
-        const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
-        return (
-          <View
-            key={pool.driver}
-            className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4"
-          >
-            {inlineHeading ? null : heading}
-            {rows.map(({ window, details }) => (
-              <PoolWindowRow
-                key={`${window.kind}:${window.id}`}
-                pool={window}
-                color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-                now={now}
-                environmentIds={
-                  selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
-                }
-                heading={inlineHeading ? heading : null}
-                accountLabel={accountLabel}
-                label={details?.label}
-                description={details?.description}
-                wide={wide}
-              />
-            ))}
-          </View>
-        );
-      })}
+          );
+          const rows = windows.map((window) => ({
+            window,
+            details:
+              pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined,
+          }));
+          const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
+          return (
+            <View
+              key={`${pool.driver}:${family ?? ""}`}
+              className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4"
+            >
+              {inlineHeading ? null : heading}
+              {rows.map(({ window, details }) => (
+                <PoolWindowRow
+                  key={`${window.kind}:${window.id}`}
+                  pool={window}
+                  color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                  now={now}
+                  environmentIds={
+                    selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                  }
+                  heading={inlineHeading ? heading : null}
+                  accountLabel={accountLabel}
+                  label={details?.label}
+                  description={details?.description}
+                  wide={wide}
+                />
+              ))}
+            </View>
+          );
+        }),
+      )}
       {externalLinks.map((link) => (
         <View
           key={`${link.driver}:${link.url}`}

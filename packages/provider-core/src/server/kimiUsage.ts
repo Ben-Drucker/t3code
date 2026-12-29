@@ -6,7 +6,14 @@ import { clampPercent } from "./usageLimits.ts";
 const windowsByKey = [
   { key: "limit_5h", id: "session", kind: "session", label: "5-hour", minutes: 300 },
   { key: "limit_7d", id: "weekly", kind: "weekly", label: "Weekly", minutes: 10_080 },
-  { key: "limit_month_total", id: "monthly", kind: "monthly", label: "Monthly total" },
+  // Kimi bills by the calendar month, but a 30-day window keeps the pace mark within a day of exact.
+  {
+    key: "limit_month_total",
+    id: "monthly",
+    kind: "monthly",
+    label: "Monthly total",
+    minutes: 30 * 24 * 60,
+  },
 ] as const;
 
 function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
