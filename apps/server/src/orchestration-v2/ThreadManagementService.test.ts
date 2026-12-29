@@ -1624,7 +1624,24 @@ it.effect("a background wait does not read the provider threads of the thread's 
       taskIds: ["build"],
       awaited: true,
     });
-    expect(result).toEqual({ matched: ["build"], unmatched: [] });
+    expect(result).toEqual({ matched: ["build"], unmatched: [], finished: [] });
+    // Asking after the work ended is a plain result; an id this thread never listed still fails.
+    expect(
+      yield* threads.awaitBackgroundTasks({
+        threadId,
+        taskIds: ["done-build", "never-listed"],
+        awaited: true,
+      }),
+    ).toEqual({ matched: [], unmatched: ["never-listed"], finished: ["done-build"] });
+    expect(
+      yield* threads
+        .awaitBackgroundTasks({
+          threadId,
+          taskIds: ["never-listed"],
+          awaited: true,
+        })
+        .pipe(Effect.flip),
+    ).toMatchObject({ reason: "unmatched", unmatchedKind: "never_listed" });
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -1646,7 +1663,21 @@ it.effect("a background wait does not read the provider threads of the thread's 
                       taskIds,
                     }: {
                       readonly taskIds: ReadonlyArray<string>;
-                    }) => Effect.succeed({ matched: taskIds }),
+                    }) => {
+                      const finished = taskIds.filter((taskId) => taskId.startsWith("done-"));
+                      if (finished.length > 0) {
+                        return Effect.succeed({
+                          matched: [],
+                          unmatchedKind: "finished" as const,
+                          finished,
+                        });
+                      }
+                      return Effect.succeed(
+                        taskIds.includes("never-listed")
+                          ? { matched: [], unmatchedKind: "never_listed" as const }
+                          : { matched: taskIds },
+                      );
+                    },
                   }) as unknown as ProviderAdapter.ProviderAdapterSessionRuntime,
               ),
           },

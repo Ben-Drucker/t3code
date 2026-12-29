@@ -1134,6 +1134,8 @@ export interface ProviderAdapterSessionRuntime {
        * whether this session ever listed one of the ids.
        */
       readonly unmatchedKind?: "finished" | "never_listed" | "foreground_subagent";
+      /** The requested ids this session listed that already ended. The agent reads their output instead of waiting. */
+      readonly finished?: ReadonlyArray<string>;
     },
     ProviderAdapterError
   >;

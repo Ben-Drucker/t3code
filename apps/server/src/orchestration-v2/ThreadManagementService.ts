@@ -667,7 +667,12 @@ export interface ThreadManagementServiceShape {
     /** Only a person can end the awaited work; ignored when unmarking. */
     readonly needsUserAction?: boolean;
   }) => Effect.Effect<
-    { readonly matched: ReadonlyArray<string>; readonly unmatched: ReadonlyArray<string> },
+    {
+      readonly matched: ReadonlyArray<string>;
+      readonly unmatched: ReadonlyArray<string>;
+      /** Requested tasks that already ended. Nothing waits on them. */
+      readonly finished: ReadonlyArray<string>;
+    },
     ThreadManagementBackgroundWaitError
   >;
   readonly stopDelegatedTasks: (input: {
@@ -2515,7 +2520,7 @@ const make = Effect.gen(function* () {
     const ownMatched = input.taskIds.filter((taskId) => ownCommands.has(taskId));
     const providerTaskIds = input.taskIds.filter((taskId) => !ownCommands.has(taskId));
     if (providerTaskIds.length === 0 && ownMatched.length > 0) {
-      return { matched: ownMatched, unmatched: [] };
+      return { matched: ownMatched, unmatched: [], finished: [] };
     }
     const runtime = yield* sessions.get(providerSessionId).pipe(Effect.mapError(unavailable));
     if (Option.isNone(runtime)) {
@@ -2534,7 +2539,11 @@ const make = Effect.gen(function* () {
         reason: "user_action_unsupported",
       });
     }
-    const { matched: providerMatched, unmatchedKind } = yield* runtime.value
+    const {
+      matched: providerMatched,
+      unmatchedKind,
+      finished: finishedIds,
+    } = yield* runtime.value
       .awaitBackgroundTasks({
         providerThread,
         taskIds: providerTaskIds,
@@ -2553,15 +2562,24 @@ const make = Effect.gen(function* () {
         ),
       );
     const matched = [...ownMatched, ...providerMatched];
-    if (input.awaited && matched.length === 0) {
+    const finished = finishedIds ?? [];
+    if (input.awaited && matched.length === 0 && finished.length === 0) {
       return yield* new ThreadManagementBackgroundWaitError({
         threadId: input.threadId,
         reason: "unmatched",
         ...(unmatchedKind === undefined ? {} : { unmatchedKind }),
       });
     }
-    const matchedIds = new Set(matched);
-    return { matched, unmatched: input.taskIds.filter((taskId) => !matchedIds.has(taskId)) };
+    // Asking after the work ended is a plain result, so the agent reads the output instead of retrying.
+    const finishedSet = new Set(finished);
+    const matchedSet = new Set(matched);
+    return {
+      matched,
+      unmatched: input.taskIds.filter(
+        (taskId) => !matchedSet.has(taskId) && !finishedSet.has(taskId),
+      ),
+      finished,
+    };
   });
 
   // Mirrors what Orchestrator's thread.stop would change; a clause missing here leaves that work running.

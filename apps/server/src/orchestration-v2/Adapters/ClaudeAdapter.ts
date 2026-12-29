@@ -3044,7 +3044,7 @@ const LISTED_BACKGROUND_TASK_IDS_MAX = 256;
 const CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS = `
 ### Waiting
 
-To wait for background work (not dev servers), call \`t3_background_wait\` before your turn ends. If only the user can end it (sign-in), add \`needsUserAction: true\`.
+To wait for background work (not dev servers), call \`t3_background_wait\` with the ids of tasks still running before your turn ends. Tasks that already finished come back in \`finished\`: read their output and end the turn without calling again. If only the user can end it (sign-in), add \`needsUserAction: true\`.
 `;
 
 // Claude Code words every `Query.backgroundTasks` move as the user's, and only T3 calls it.
@@ -20117,8 +20117,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const matched = [...new Set(taskIds)].filter((taskId) => roster.has(taskId));
               if (matched.length === 0) {
                 const listed = yield* Ref.get(listedBackgroundTaskIds);
-                if (taskIds.some((taskId) => listed.has(taskId))) {
-                  return { matched, unmatchedKind: "finished" as const };
+                const finished = taskIds.filter((taskId) => listed.has(taskId));
+                if (finished.length > 0) {
+                  return { matched, unmatchedKind: "finished" as const, finished };
                 }
                 // A full history has dropped ids, so an absent one may still have been listed.
                 return listed.size < LISTED_BACKGROUND_TASK_IDS_MAX

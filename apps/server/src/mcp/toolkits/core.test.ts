@@ -968,19 +968,25 @@ it.effect(
           Effect.provideService(McpSchema.McpServerClient, client),
         );
       const result = yield* callWait(["checks"]);
-      expect(result.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
+      expect(result.structuredContent).toEqual({
+        matched: ["checks"],
+        unmatched: [],
+        finished: [],
+      });
       const analytics: { code?: string } = {};
       const missing = yield* callWait(["missing"]).pipe(
         Effect.provideService(ToolFailures.ToolCallFailure, analytics),
       );
       expect(declaredFailure(missing)).toMatchObject({ code: "task_not_found" });
       expect(analytics.code).toBe("task_not_found");
-      const finished = yield* callWait(["finished"]).pipe(
-        Effect.provideService(ToolFailures.ToolCallFailure, analytics),
-      );
-      // The agent reads the same failure either way; only analytics tells the two apart.
-      expect(declaredFailure(finished)).toEqual(declaredFailure(missing));
-      expect(analytics.code).toBe("task_not_found_finished");
+      // Work that already ended is a plain result, so the agent reads the output instead of retrying.
+      const finished = yield* callWait(["finished"]);
+      expect(declaredFailure(finished)).toBeUndefined();
+      expect(finished.structuredContent).toEqual({
+        matched: [],
+        unmatched: [],
+        finished: ["finished"],
+      });
     }).pipe(
       Effect.provide(
         layerOrchestratorServer({
@@ -988,16 +994,15 @@ it.effect(
           wrapThreads: () => ({
             awaitBackgroundTasks: ({ threadId, taskIds }) =>
               taskIds.includes("checks")
-                ? Effect.succeed({ matched: taskIds, unmatched: [] })
-                : Effect.fail(
-                    new ThreadManagement.ThreadManagementBackgroundWaitError({
-                      threadId,
-                      reason: "unmatched",
-                      ...(taskIds.includes("finished")
-                        ? { unmatchedKind: "finished" as const }
-                        : {}),
-                    }),
-                  ),
+                ? Effect.succeed({ matched: taskIds, unmatched: [], finished: [] })
+                : taskIds.includes("finished")
+                  ? Effect.succeed({ matched: [], unmatched: [], finished: ["finished"] })
+                  : Effect.fail(
+                      new ThreadManagement.ThreadManagementBackgroundWaitError({
+                        threadId,
+                        reason: "unmatched",
+                      }),
+                    ),
           }),
         }),
       ),

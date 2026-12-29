@@ -158,18 +158,26 @@ const WorkflowStopTool = Tool.make("t3_workflow_stop", {
 
 const BackgroundWaitTool = Tool.make("t3_background_wait", {
   description:
-    "Keep thread Working for background shells/Monitors (not subagents, dev servers). `waiting=false` clears.",
+    "Keep thread Working for background shells/Monitors (not subagents, dev servers). Tasks that already finished come back in `finished` and nothing waits on them: read their output and end the turn instead of calling again. `unmatched` lists ids this thread never ran as background work. `waiting=false` clears.",
   parameters: Schema.Struct({
-    taskIds: Schema.Array(TrimmedNonEmptyString).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(20),
-    ),
-    waiting: Schema.optional(Schema.Boolean),
-    needsUserAction: Schema.optional(Schema.Boolean),
+    taskIds: Schema.Array(TrimmedNonEmptyString)
+      .check(Schema.isMinLength(1), Schema.isMaxLength(20))
+      .annotate({
+        description:
+          'Task ids that t3_terminal_run (background) or a Monitor returned, as an array, e.g. ["terminal:0f3c…"]. Pass only tasks still running; to clear, pass the same ids with waiting=false.',
+      }),
+    waiting: Schema.optional(Schema.Boolean).annotate({
+      description: "Default true. false removes the wait mark from these tasks.",
+    }),
+    needsUserAction: Schema.optional(Schema.Boolean).annotate({
+      description:
+        "Set only when a person must act before the work can finish, such as signing in.",
+    }),
   }),
   success: Schema.Struct({
     matched: Schema.Array(Schema.String),
     unmatched: Schema.Array(Schema.String),
+    finished: Schema.Array(Schema.String),
   }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
