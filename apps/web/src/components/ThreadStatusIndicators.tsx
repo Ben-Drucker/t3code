@@ -1302,6 +1302,7 @@ export function ThreadRowLeadingStatus({
       lastVisitedAt,
     },
     isOpen,
+    goal: thread.goal?.status === "active",
   });
 
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);

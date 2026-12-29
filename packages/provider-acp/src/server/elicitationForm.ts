@@ -327,6 +327,8 @@ export function parseElicitationForm(
     }
   }
   const folded = new Set(companions.values());
+  const severalQuestions = fields.size - folded.size > 1;
+  let messageShown = false;
   const questions: OrchestrationV2UserInputQuestion[] = [];
   for (const { id, property, options } of parsedFields) {
     if (folded.has(id)) continue;
@@ -335,11 +337,26 @@ export function parseElicitationForm(
     const customAnswerId = writeInIds.get(id);
     const title = text(property.title);
     const description = text(property.description);
+    // The message introduces the whole form, so a title asks its own field and only the first
+    // field without a description also carries the message. It follows the title, since clients
+    // truncate or scroll long question text.
+    const titleAsks = severalQuestions && title !== undefined && description === undefined;
+    const intro = messageShown || text(message) === title ? undefined : text(message);
+    if (description === undefined && customAnswerId === undefined) messageShown = true;
     questions.push({
       id,
       header:
-        (customAnswerId === undefined ? title : description) ?? `Question ${questions.length + 1}`,
-      question: (customAnswerId === undefined ? description : title) ?? message,
+        customAnswerId !== undefined
+          ? (description ?? `Question ${questions.length + 1}`)
+          : titleAsks || title === undefined
+            ? `Question ${questions.length + 1}`
+            : title,
+      question:
+        customAnswerId !== undefined
+          ? (title ?? message)
+          : titleAsks
+            ? [title, intro].filter((part) => part !== undefined).join("\n\n")
+            : (description ?? message),
       options,
       ...(kind === "text" ||
       kind === "number" ||

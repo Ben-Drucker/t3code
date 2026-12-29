@@ -6,11 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import * as browserDefaults from "~/browser/browserDefaults";
-import {
-  BrowserSettingsReadError,
-  openFileInPreview,
-  openUrlInPreview,
-} from "~/browser/openFileInPreview";
+import { BrowserSettingsReadError, openUrlInPreview } from "~/browser/openFileInPreview";
 import * as previewRuntime from "~/browser/previewRuntime";
 import * as localHtmlFile from "~/browser/localHtmlFile";
 import * as localApi from "~/localApi";
@@ -190,21 +186,7 @@ describe("openUrlInPreview from a link", () => {
         return browserDefaults.getBrowserDefaults();
       });
 
-      if (entryPoint === "link") {
-        await openUrlInPreview({ openPreview, threadRef: sideChatRef, url: "https://t3.chat/" });
-      } else {
-        await openFileInPreview({
-          threadRef: sideChatRef,
-          filePath: "/repo/index.html",
-          workspaceRoot: "/repo",
-          httpBaseUrl: "http://localhost:3000",
-          createAssetUrl: async () => {
-            unhost();
-            return AsyncResult.success({ relativeUrl: "/assets/index.html", expiresAt: 0 });
-          },
-          openPreview,
-        });
-      }
+    await openUrlInPreview({ openPreview, threadRef: sideChatRef, url: "https://t3.chat/" });
 
       expect(openPreview).toHaveBeenCalledWith(
         expect.objectContaining({

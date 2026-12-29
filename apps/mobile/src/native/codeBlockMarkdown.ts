@@ -63,9 +63,9 @@ export function codeFenceRenderer(
   mathRenderingEnabled: boolean,
   hasShellRunner = false,
 ): CodeFenceRenderer {
-  if (fence === "mermaid") return { kind: "mermaid" };
-  if (fence === "math" && mathRenderingEnabled) return { kind: "math" };
   const name = fence.toLowerCase();
+  if (name === "mermaid") return { kind: "mermaid" };
+  if (fence === "math" && mathRenderingEnabled) return { kind: "math" };
   if (hasShellRunner && (name === "" || RUNNABLE_SHELL_FENCES.has(name))) {
     return {
       kind: "highlight",

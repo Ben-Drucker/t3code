@@ -49,11 +49,17 @@ const providerSessionId = ProviderSessionId.make("provider-session:mcp-tool-use-
 const providerInstanceId = ProviderInstanceId.make("claudeAgent");
 const driver = ProviderDriverKind.make("claudeAgent");
 
-/** Calls T3's `t3_background_wait` with `running` as the session's running background task IDs and `finished` as the ones it listed that already ended. */
+/**
+ * Calls T3's `t3_background_wait` with `running` as the session's running background task IDs and
+ * `finished` as the ones it listed that already ended. The session is too busy to answer the first
+ * `stalled` calls, so T3's own timeout fails them.
+ */
 export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWait")(function* (
   running: ReadonlyArray<string>,
   finished: ReadonlyArray<string> = [],
+  stalled = 0,
 ) {
+  let calls = 0;
   const now = yield* DateTime.now;
   const providerThread = {
     id: providerThreadId,
@@ -69,17 +75,19 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
   const runtime = {
     driver,
     providerSessionId,
-    awaitBackgroundTasks: (input: { readonly taskIds: ReadonlyArray<string> }) => {
-      // As in Claude's adapter: ids that match nothing are finished when the session listed them.
-      const ids = [...new Set(input.taskIds)];
-      const matched = ids.filter((id) => running.includes(id));
-      const ended = matched.length === 0 ? ids.filter((id) => finished.includes(id)) : [];
-      return Effect.succeed(
-        ended.length > 0
-          ? { matched, unmatchedKind: "finished" as const, finished: ended }
-          : { matched },
-      );
-    },
+    awaitBackgroundTasks: (input: { readonly taskIds: ReadonlyArray<string> }) =>
+      Effect.suspend(() => {
+        if (calls++ < stalled) return Effect.never;
+        // As in Claude's adapter: ids that match nothing are finished when the session listed them.
+        const ids = [...new Set(input.taskIds)];
+        const matched = ids.filter((id) => running.includes(id));
+        const ended = matched.length === 0 ? ids.filter((id) => finished.includes(id)) : [];
+        return Effect.succeed(
+          ended.length > 0
+            ? { matched, unmatchedKind: "finished" as const, finished: ended }
+            : { matched },
+        );
+      }),
   } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
   const real = yield* Layer.build(
     ThreadManagementService.layer.pipe(
