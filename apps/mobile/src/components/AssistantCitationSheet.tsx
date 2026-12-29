@@ -36,6 +36,7 @@ function contextAfter(suffix: string) {
 
 export function AssistantCitationSheet(props: {
   readonly citation: AssistantCitation;
+  readonly autoFocusComment?: boolean;
   readonly onClose: () => void;
   readonly onRemove?: () => void;
   readonly onCommentChange?: (comment: string) => void;
@@ -83,6 +84,7 @@ export function AssistantCitationSheet(props: {
         {props.onCommentChange ? (
           <ListSection title={gt({ context: "noun" })`Comment`}>
             <TextInput
+              autoFocus={props.autoFocusComment === true}
               accessibilityLabel={gt`Comment on quote`}
               placeholder={gt`Add an optional comment…`}
               placeholderTextColorClassName="accent-foreground-muted"

@@ -44,6 +44,25 @@ describe("Pi subscription usage", () => {
     ]);
   });
 
+  it("reads monthly quotas without turning the legacy allowance into a weekly quota", () => {
+    const resetTime = "2027-01-04T00:00:00Z";
+    const windows = parseKimiCodeUsage({
+      usage: { limit: "100", remaining: "100", resetTime: "2026-12-29T18:38:33Z" },
+      usages: {
+        limit_5h: { used_ratio: 0.0705 },
+        limit_month_total: { used_ratio: 0.8432, reset_time: resetTime },
+        limit_month_code: { used_ratio: 0.6444, reset_time: resetTime },
+      },
+    });
+    expect(windows.map(({ id, kind }) => [id, kind])).toEqual([
+      ["kimi-session", "session"],
+      ["kimi-monthly", "monthly"],
+    ]);
+    expect(windows[0]?.usedPercent).toBeCloseTo(7.05);
+    expect(windows[1]?.usedPercent).toBeCloseTo(84.32);
+    expect(windows[1]?.resetsAt).toBe("2027-01-04T00:00:00.000Z");
+  });
+
   it("reads Z.ai's token windows and monthly tool allowance", () => {
     const windows = parseZaiCodingUsage({
       code: 200,

@@ -70,7 +70,7 @@ export function insertAssistantCitationIntoPrompt(
   prompt: string,
   cursorInput: number,
   citation: AssistantCitation,
-): { text: string; cursor: number } {
+): { text: string; cursor: number; citationStart: number } {
   const boundedCursor = clampCursor(prompt, cursorInput);
   const containingCitation = collectAssistantCitations(prompt).find(
     (entry) => boundedCursor > entry.start && boundedCursor < entry.end,
@@ -84,11 +84,10 @@ export function insertAssistantCitationIntoPrompt(
   const trailingNewline = hasTrailingNewline ? "" : "\n";
   const inserted = `${leadingNewline}${serialized}${trailingNewline}`;
   const text = `${prompt.slice(0, cursor)}${inserted}${prompt.slice(skipSpacesEnd)}`;
+  const citationStart = cursor + leadingNewline.length;
   const nextCursor =
-    cursor +
-    leadingNewline.length +
-    citationCommentOffsets(serialized, citation.comment ?? "").at(-1)!;
-  return { text, cursor: nextCursor };
+    citationStart + citationCommentOffsets(serialized, citation.comment ?? "").at(-1)!;
+  return { text, cursor: nextCursor, citationStart };
 }
 
 export function removeAssistantCitationRange(
@@ -223,18 +222,6 @@ export function composerSubmissionIntentForKey(input: {
 function clampCursor(text: string, cursor: number): number {
   if (!Number.isFinite(cursor)) return text.length;
   return Math.max(0, Math.min(text.length, Math.floor(cursor)));
-}
-
-function isWhitespace(char: string): boolean {
-  return /\s/.test(char);
-}
-
-function tokenStartForCursor(text: string, cursor: number): number {
-  let index = cursor - 1;
-  while (index >= 0 && !isWhitespace(text[index] ?? "")) {
-    index -= 1;
-  }
-  return index + 1;
 }
 
 // URLSearchParams encodes spaces as + and counts astral characters as one UTF-8 sequence.

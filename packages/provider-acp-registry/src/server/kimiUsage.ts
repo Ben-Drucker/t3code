@@ -6,6 +6,7 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts/providerUsageLimits";
+import { readKimiUsageRatios } from "@t3tools/provider-core/server/kimiUsage";
 import {
   makeUnavailableUsageLimits,
   makeUsageLimits,
@@ -17,7 +18,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { resolveKimiShareDirectory } from "./kimiSession.ts";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 /** The ACP registry agent id this applies to. */
 const KIMI_REGISTRY_AGENT_ID = "kimi";
@@ -145,10 +149,6 @@ function windowFromQuota(
   };
 }
 
-/**
- * Windows from a `/usages` response: the account-level `usage` block is the weekly allowance and
- * each `limits[]` entry is a rolling window (the 5-hour one in practice).
- */
 export function parseKimiUsagePayload(
   payload: unknown,
   nowMs: number,
@@ -163,7 +163,10 @@ export function parseKimiUsagePayload(
       windows.set(window.id, window);
     }
   };
-  add(windowFromQuota(root.usage, WEEKLY_WINDOW_MINS, nowMs));
+  const { windows: ratios, hasMonthlyQuota } = readKimiUsageRatios(payload);
+  if (!hasMonthlyQuota) {
+    add(windowFromQuota(root.usage, WEEKLY_WINDOW_MINS, nowMs));
+  }
   const limits = Array.isArray(root.limits) ? root.limits : [];
   for (const entry of limits) {
     const record = asRecord(entry);
@@ -175,6 +178,11 @@ export function parseKimiUsagePayload(
         nowMs,
       ),
     );
+  }
+  for (const ratio of ratios) {
+    const reset = windows.get(ratio.id)?.resetsAt ?? ratio.resetsAt;
+    const id = ratio.kind === "monthly" ? "kimi-monthly" : ratio.id;
+    windows.set(id, { ...ratio, id, ...(reset === undefined ? {} : { resetsAt: reset }) });
   }
   return makeUsageLimits({ checkedAt: isoFromMillis(nowMs), windows: windows.values() }).windows;
 }

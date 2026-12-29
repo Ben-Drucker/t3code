@@ -146,7 +146,7 @@ import {
   composerStateAtPromptEnd,
   detectComposerTrigger,
   expandCollapsedComposerCursor,
-  formatAssistantCitationForComposer,
+  insertAssistantCitationIntoPrompt,
   isComposerMenuShown,
   isPathSuggestionCurrent,
   extendReplacementRangeForTrailingSpace,
@@ -255,7 +255,6 @@ import {
   shouldUseCompactComposerFooter,
 } from "../composerFooterLayout";
 import {
-  type ComposerCitationCommentRequest,
   type ComposerPromptEditorHandle,
   ComposerPromptEditorTiptap as ComposerPromptEditor,
 } from "../ComposerPromptEditorTiptap";
@@ -2454,8 +2453,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusEditorAfterReplace?: boolean;
       citationComment?: {
         start: number;
-        sourceAnchor: AssistantCitationSourceAnchor;
-        insertedSpaces: ComposerCitationCommentRequest["insertedSpaces"];
       };
     },
   ): boolean => {
@@ -2487,11 +2484,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (selection) composerEditorRef.current?.requestSelectionRange(next.text, selection);
     if (options?.citationComment) {
       composerEditorRef.current?.requestCitationComment({
-        previousValue: currentText,
         value: next.text,
         citationStart: options.citationComment.start,
-        sourceAnchor: options.citationComment.sourceAnchor,
-        insertedSpaces: options.citationComment.insertedSpaces,
       });
     }
     promptRef.current = next.text;
@@ -4055,13 +4049,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return { start: cursor, end: cursor };
   };
 
+  const citeAssistantTextStable = useStableCallback((citation: AssistantCitation) => {
+    if (!acceptsComposerText || speechInput.freezesEditor || !composerEditorRef.current)
+      return false;
+    const prompt = promptRef.current;
+    const next = insertAssistantCitationIntoPrompt(
+      prompt,
+      readLiveComposerSelection().start,
+      citation,
+    );
+    return applyPromptReplacement(0, prompt.length, next.text, {
+      expandedCursorAfterReplace: next.cursor,
+      ...(isLiteralPendingAnswer
+        ? {}
+        : { citationComment: { start: next.citationStart }, focusEditorAfterReplace: false }),
+    });
+  });
+
   const insertComposerText = (
     text: string,
     /** A number is an expanded prompt offset. */
     position: "cursor" | "start" | "end" | number,
     options?: {
       ensureLeadingBoundary?: boolean;
-      citationCommentAnchor?: AssistantCitationSourceAnchor;
       reservedDraftKey?: string;
       clipboardPaste?: PastedComposerClipboard;
       preserveUserCursor?: boolean;
@@ -4071,8 +4081,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (
       text.length === 0 ||
       !acceptsComposerText ||
-      (speechInput.freezesEditor && options?.reservedDraftKey !== attachmentTargetKey) ||
-      (options?.citationCommentAnchor && !composerEditorRef.current)
+      (speechInput.freezesEditor && options?.reservedDraftKey !== attachmentTargetKey)
     ) {
       return false;
     }
@@ -4101,22 +4110,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       cursor,
       rangeEnd,
       `${boundary}${text}`,
-      options?.citationCommentAnchor
+      expandedCursorAfterReplace !== undefined || options?.focus === false
         ? {
-            citationComment: {
-              start: cursor + boundary.length,
-              sourceAnchor: options.citationCommentAnchor,
-              insertedSpaces: { before: boundary !== "", after: rangeEnd === cursor },
-            },
-            focusEditorAfterReplace: false,
             ...(expandedCursorAfterReplace !== undefined ? { expandedCursorAfterReplace } : {}),
+            ...(options?.focus === false ? { focusEditorAfterReplace: false } : {}),
           }
-        : expandedCursorAfterReplace !== undefined || options?.focus === false
-          ? {
-              ...(expandedCursorAfterReplace !== undefined ? { expandedCursorAfterReplace } : {}),
-              ...(options?.focus === false ? { focusEditorAfterReplace: false } : {}),
-            }
-          : undefined,
+        : undefined,
     );
   };
   const insertComposerTextStable = useStableCallback(insertComposerText);
@@ -5124,15 +5123,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
       },
-      citeAssistantText: (citation, sourceAnchor) =>
-        insertComposerTextStable(
-          formatAssistantCitationForComposer(citation, citation.comment),
-          "cursor",
-          {
-            ensureLeadingBoundary: true,
-            ...(sourceAnchor ? { citationCommentAnchor: sourceAnchor } : {}),
-          },
-        ),
+      citeAssistantText: citeAssistantTextStable,
       replyToResponse: (response) => {
         // An open question owns the composer, and its answer would not carry the reply.
         if (speechInput.freezesEditor || pendingUserInputs.length > 0 || projectSelectionRequired)
@@ -5375,6 +5366,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerTerminalContexts,
       insertComposerDraftTerminalContext,
       setComposerDraftReplyTo,
+      citeAssistantTextStable,
       insertComposerTextStable,
       insertComposerTextAtEndStable,
       promptRef,

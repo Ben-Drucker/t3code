@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   paceRemainingPercent,
   remainingPercent,
-  weeklyUsageSummary,
+  longWindowUsageSummary,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { useGT } from "gt-react-native";
@@ -28,7 +28,7 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
     const kind = usageProviderKind(provider.driver);
     const color =
       normalizeProviderAccentColor(provider.accentColor) ?? (kind ? colors[kind] : null);
-    return weeklyUsageSummary(limits.windows, provider.driver).map(({ family, window }) => ({
+    return longWindowUsageSummary(limits.windows, provider.driver).map(({ family, window }) => ({
       key: `${provider.instanceId}:${family}`,
       label: family || provider.displayName || provider.driver,
       window,

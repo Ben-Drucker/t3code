@@ -130,8 +130,6 @@ import {
   surroundSelectionWithMark,
   stepCaretAcrossStyledEdge,
   type IsKnownModel,
-  type RichDocMap,
-  type RichRun,
   type SkillMeta,
 } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import {
@@ -158,13 +156,11 @@ import { isThreadNavigationShortcut } from "~/keybindings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
-import { fileDisplayName } from "@t3tools/shared/path";
 import { WorkspaceEntryTooltip } from "./chat/WorkspaceEntryIcon";
 import { SavedSecretChip } from "./chat/SavedSecretChip";
 import { FileTagChipContent } from "./chat/FileTagChip";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
-import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationCommentEditor";
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import {
   restoreComposerDraftEditorState,
@@ -187,10 +183,7 @@ import {
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { ComposerCodeBlockNodeView } from "./chat/ComposerCodeBlockNodeView";
 import {
-  findAssistantCitationOccurrence,
-  readStoredAssistantCitationComment,
   resolveAssistantCitationCommentDismissal,
-  writeStoredAssistantCitationComment,
   type AssistantCitationOccurrence,
 } from "./chat/assistantCitationCommentDismissal";
 import { composerCodeBlockHighlight } from "./composerCodeBlockHighlight";
@@ -288,11 +281,8 @@ export interface ComposerPromptEditorProps {
 }
 
 export type ComposerCitationCommentRequest = {
-  previousValue: string;
   value: string;
   citationStart: number;
-  sourceAnchor: AssistantCitationSourceAnchor;
-  insertedSpaces: CitationInsertedSpaces;
 };
 
 type ComposerCitationVoiceDraft = {
@@ -330,43 +320,6 @@ const ComposerCitationCommentContext = createContext<{
   onDraftChange: () => {},
   onSubmitAndSend: () => false,
 });
-
-// A run's mdStart includes any formatting delimiters opened before the citation.
-function resolveCitationVoiceIdentityAtRun(
-  map: RichDocMap,
-  run: Readonly<RichRun>,
-  citation: AssistantCitation | undefined,
-): AssistantCitationOccurrence | undefined {
-  if (!citation) return undefined;
-  return (
-    findAssistantCitationOccurrence(map.value, run.mdStart + run.openLen, citation) ?? undefined
-  );
-}
-
-function resolveAssistantCitationOccurrence(
-  doc: ProseMirrorNode,
-  citeKey: string,
-): AssistantCitationOccurrence | undefined {
-  const [target] = findChildren(
-    doc,
-    (candidate) =>
-      candidate.type.name === "composer-citation" && candidate.attrs.citeKey === citeKey,
-  );
-  if (!target) return undefined;
-  const map = serializeEditorDoc(doc);
-  const run = map.runs.find(
-    (entry) =>
-      entry.kind === "token" &&
-      entry.nodeName === "composer-citation" &&
-      entry.pmPos === target.pos,
-  );
-  if (!run) return undefined;
-  return resolveCitationVoiceIdentityAtRun(
-    map,
-    run,
-    target.node.attrs.citation as AssistantCitation,
-  );
-}
 
 const RichComposerSkillsContext = createContext<ReadonlyArray<ServerProviderSkill>>([]);
 
@@ -2550,7 +2503,6 @@ function ComposerPromptEditorTiptapInner(
       );
     }
     selectMarkdownOffset(editor, value, start, end);
-    const map = serializeEditorDoc(editor.state.doc);
     if (isFocused) scrollTiptapCaretIntoView(editor);
     // A redraw later in this commit drops the editor's scroll offset, so reveal on the next frame.
     else if (initialSelection) {
@@ -2560,25 +2512,7 @@ function ComposerPromptEditorTiptapInner(
     }
     if (pendingCitation) {
       citationRequestRef.current = null;
-      const target = map.runs.find(
-        (run) =>
-          run.kind === "token" &&
-          run.nodeName === "composer-citation" &&
-          run.mdStart === pendingCitation.citationStart,
-      );
-      if (target) {
-        const node = editor.state.doc.nodeAt(target.pmPos);
-        const citeKey = (node?.attrs as { citeKey?: string } | undefined)?.citeKey;
-        const citation = (node?.attrs as { citation?: AssistantCitation } | undefined)?.citation;
-        if (citeKey) {
-          setOpenCitation({
-            key: citeKey,
-            sourceAnchor: pendingCitation.sourceAnchor,
-            removeOnCancel: pendingCitation.insertedSpaces,
-            voiceIdentity: resolveCitationVoiceIdentityAtRun(map, target, citation),
-          });
-        }
-      }
+      focusCitationComment(editor, pendingCitation);
     }
     queueMicrotask(() => {
       isApplyingControlledUpdateRef.current = false;
@@ -2767,27 +2701,9 @@ function ComposerPromptEditorTiptapInner(
       },
       requestCitationComment: (request) => {
         citationRequestRef.current = request;
-        if (!editor) return;
-        const map = serializeEditorDoc(editor.state.doc);
-        if (map.value !== request.value) return;
-        const target = map.runs.find(
-          (run) =>
-            run.kind === "token" &&
-            run.nodeName === "composer-citation" &&
-            run.mdStart === request.citationStart,
-        );
-        if (!target) return;
-        const node = editor.state.doc.nodeAt(target.pmPos);
-        const citeKey = (node?.attrs as { citeKey?: string } | undefined)?.citeKey;
-        const citation = (node?.attrs as { citation?: AssistantCitation } | undefined)?.citation;
-        if (citeKey) {
+        if (editor && serializeEditorDoc(editor.state.doc).value === request.value) {
           citationRequestRef.current = null;
-          setOpenCitation({
-            key: citeKey,
-            sourceAnchor: request.sourceAnchor,
-            removeOnCancel: request.insertedSpaces,
-            voiceIdentity: resolveCitationVoiceIdentityAtRun(map, target, citation),
-          });
+          focusCitationComment(editor, request);
         }
       },
       readSnapshot,
@@ -2987,6 +2903,16 @@ function indentListItems(node: JSONContent, indent: string): JSONContent {
       ? { content: node.content.map((child) => indentListItems(child, indent)) }
       : {}),
   };
+}
+
+function focusCitationComment(editor: TiptapEditor, request: ComposerCitationCommentRequest) {
+  const map = serializeEditorDoc(editor.state.doc);
+  const start = serializedMarkdownOffset(request.value, map.value, request.citationStart);
+  const target = map.runs.find((run) => run.citationComment && run.mdStart === start);
+  if (!target?.citationComment) return;
+  editor.commands.setTextSelection(target.citationComment.pmEnd - 1);
+  editor.view.focus();
+  revealCaretInEditor(editor);
 }
 
 /** Placing the caret can show Markdown markers, so place it again in the shown source. */

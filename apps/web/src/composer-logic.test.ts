@@ -75,6 +75,7 @@ describe("assistant citation draft helpers", () => {
     expect(first).toEqual({
       text: `${firstToken}\n`,
       cursor: firstToken.length,
+      citationStart: 0,
     });
 
     const commented = { ...citation, comment: "Check **this** in @app.ts" };
@@ -88,6 +89,7 @@ describe("assistant citation draft helpers", () => {
     expect(second).toEqual({
       text: `${serializeAssistantCitation(commented)}\n${secondToken}\n`,
       cursor: `${serializeAssistantCitation(commented)}\n${secondToken}`.length,
+      citationStart: withComment.length,
     });
 
     const parsed = collectAssistantCitations(second.text);

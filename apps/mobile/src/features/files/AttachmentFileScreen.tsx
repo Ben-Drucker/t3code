@@ -304,7 +304,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
                     gt`Could not add quote`,
                     gt`This quote would make the message too long to send. Shorten the draft or select less text.`,
                   );
-                return inserted;
+                return inserted !== null;
               }
             : undefined
         }

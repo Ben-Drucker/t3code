@@ -1,4 +1,5 @@
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { buildCitationInsertion } from "@t3tools/client-runtime/composer-editor/citation-insertion";
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatComposerModelMention,
@@ -585,17 +586,17 @@ export function queueComposerDraft(
   writeDraft(key, key, text);
 }
 
-/** Inserts an assistant citation chip into the thread's composer and focuses it. */
+/** Inserts an assistant citation and opens its comment when the composer is mounted. */
 export function insertComposerCitation(ref: ScopedThreadRef, citation: AssistantCitation): boolean {
   const key = draftKeyOf(ref);
   if (hasQueuedDictationSend(key)) return false;
   const inserter = citationInserters.get(key);
   if (inserter) return inserter(citation);
   const current = readComposerDraft(key).text;
-  const prefix = leadingBoundary(current, current.length);
-  const next = `${current}${prefix}${serializeAssistantCitation(citation)} `;
-  if (!assistantCitationDraftWithinLimit(next)) return false;
-  setComposerDraftText(key, next);
+  const range = { start: current.length, end: current.length };
+  const inserted = buildCitationInsertion(current, range, citation);
+  if (!assistantCitationDraftWithinLimit(inserted.original)) return false;
+  setComposerDraftText(key, inserted.original);
   return true;
 }
 
@@ -1672,38 +1673,8 @@ export const Composer = memo(function Composer(props: {
     }
   };
 
-  const insertCitation = (citation: AssistantCitation) => {
-    if (!editable) {
-      void showAlert(m(msg("Could not add quote")), m(msg("Try again in a moment.")));
-      return false;
-    }
-    const current = draftRef.current;
-    const range = selection.current ?? { start: current.length, end: current.length };
-    const prefix = leadingBoundary(current, range.start);
-    const inserted = `${prefix}${serializeAssistantCitation(citation)} `;
-    const next = current.slice(0, range.start) + inserted + current.slice(range.end);
-    if (!assistantCitationDraftWithinLimit(next)) {
-      void showAlert(
-        m(msg("Could not add quote")),
-        m(
-          msg(
-            "This quote would make the message too long to send. Shorten the draft or select less text.",
-          ),
-        ),
-      );
-      return false;
-    }
-    replaceDraft(next, range.start + inserted.length);
-    editor.current?.focus();
-    return true;
-  };
-  const latestInsertCitation = useRef(insertCitation);
-  useLayoutEffect(() => {
-    latestInsertCitation.current = insertCitation;
-  });
-
   // A citation chip opens AssistantCitationSheet; file/thread chips open their target.
-  const openChip = (source: string, start: number, end: number) => {
+  const openChip = (source: string, start: number, end: number, autoFocusComment = false) => {
     const [secret] = pastedSecretReferenceFiles(source);
     if (secret !== undefined) {
       void showAlert(secret.name, secretRequestPrivacyNote({ delivery: "file" }, m));
@@ -1734,6 +1705,7 @@ export const Composer = memo(function Composer(props: {
       };
       openAssistantCitationSheet({
         citation,
+        autoFocusComment,
         onRemove: () => {
           const range = liveRange();
           if (!range) return;
@@ -1773,6 +1745,34 @@ export const Composer = memo(function Composer(props: {
       navigation.push("ThreadFile", { ...props.threadRef, path });
     }
   };
+
+  const insertCitation = (citation: AssistantCitation) => {
+    if (!editable) {
+      void showAlert(m(msg("Could not add quote")), m(msg("Try again in a moment.")));
+      return false;
+    }
+    const current = draftRef.current;
+    const range = selection.current ?? { start: current.length, end: current.length };
+    const inserted = buildCitationInsertion(current, range, citation);
+    if (!assistantCitationDraftWithinLimit(inserted.original)) {
+      void showAlert(
+        m(msg("Could not add quote")),
+        m(
+          msg(
+            "This quote would make the message too long to send. Shorten the draft or select less text.",
+          ),
+        ),
+      );
+      return false;
+    }
+    replaceDraft(inserted.original, inserted.end + 1);
+    openChip(inserted.source, inserted.start, inserted.end, true);
+    return true;
+  };
+  const latestInsertCitation = useRef(insertCitation);
+  useLayoutEffect(() => {
+    latestInsertCitation.current = insertCitation;
+  });
 
   const attachButton = (
     <AttachButton

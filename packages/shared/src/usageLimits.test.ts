@@ -21,7 +21,7 @@ import {
   paceRemainingPercent,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
-  weeklyUsageSummary,
+  longWindowUsageSummary,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
@@ -36,7 +36,7 @@ const window = {
   resetsAt: "2026-09-03T14:00:00.000Z",
 } as const;
 
-describe("weekly usage summary", () => {
+describe("long-window usage summary", () => {
   const week = {
     ...window,
     id: "seven_day",
@@ -47,21 +47,22 @@ describe("weekly usage summary", () => {
 
   it("uses the account-wide week even with tighter session and model-specific limits", () => {
     expect(
-      weeklyUsageSummary(
+      longWindowUsageSummary(
         [window, { ...week, id: "seven_day_fable", usedPercent: 80 }, week],
         ProviderDriverKind.make("claudeAgent"),
       ),
     ).toEqual([{ family: "", window: week }]);
-    expect(weeklyUsageSummary([window])).toEqual([]);
+    expect(longWindowUsageSummary([window])).toEqual([]);
   });
 
   it("keeps weekly quotas for GLM, Kimi, Gemini, and Antigravity's shared Claude pool separate", () => {
     const glm = { ...week, id: "glm-weekly" };
     const kimi = { ...week, id: "kimi-weekly" };
+    const kimiMonth = { ...week, id: "kimi-monthly", kind: "monthly" } as const;
     const gemini = { ...week, id: "gemini-weekly" };
     const claude = { ...week, id: "3p-weekly" };
     expect(
-      weeklyUsageSummary(
+      longWindowUsageSummary(
         [{ ...window, id: "kimi-session" }, glm, kimi],
         ProviderDriverKind.make("pi"),
       ),
@@ -69,8 +70,12 @@ describe("weekly usage summary", () => {
       { family: "GLM", window: glm },
       { family: "Kimi", window: kimi },
     ]);
+    expect(longWindowUsageSummary([glm, kimi, kimiMonth], ProviderDriverKind.make("pi"))).toEqual([
+      { family: "GLM", window: glm },
+      { family: "Kimi monthly", window: kimiMonth },
+    ]);
     expect(
-      weeklyUsageSummary(
+      longWindowUsageSummary(
         [claude, { ...window, id: "gemini-5h" }, gemini],
         ProviderDriverKind.make("antigravity"),
       ),

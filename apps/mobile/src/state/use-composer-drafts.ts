@@ -1,5 +1,5 @@
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import { buildCitationInsertion } from "@t3tools/client-runtime/composer-editor/citation-insertion";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { withoutVoiceReferences } from "@t3tools/client-runtime/user-message";
 import {
@@ -1637,11 +1637,10 @@ export function setComposerDraftText(draftKey: string, value: string): void {
 
 export function insertComposerCitation(draftKey: string, citation: AssistantCitation) {
   const target = captureComposerDraftInsertion(draftKey);
-  const value = `${leadingBoundary(target.text, target.start)}${serializeAssistantCitation(citation)} `;
-  const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
-  if (!assistantCitationDraftWithinLimit(text)) return false;
-  insertComposerDraftText(draftKey, value, target);
-  return true;
+  const inserted = buildCitationInsertion(target.text, target, citation);
+  if (!assistantCitationDraftWithinLimit(inserted.original)) return null;
+  insertComposerDraftText(draftKey, inserted.value, target);
+  return inserted;
 }
 
 export function insertComposerDraftText(

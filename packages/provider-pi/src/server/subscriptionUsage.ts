@@ -9,6 +9,7 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts/providerUsageLimits";
+import { readKimiUsageRatios } from "@t3tools/provider-core/server/kimiUsage";
 import {
   clampPercent,
   makeUnavailableUsageLimits,
@@ -19,7 +20,9 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { readPiEnabledModels } from "./piEnabledModels.ts";
 
@@ -43,36 +46,18 @@ const isoFrom = (value: unknown): string | undefined => {
   return millis === undefined || !Number.isFinite(millis) ? undefined : isoFromMillis(millis);
 };
 
-/**
- * `usages.limit_5h` and `usages.limit_7d` of Kimi Code's `/usages`, each `{ used_ratio, reset_time }`.
- * Plans that omit `limit_7d` report the week as the top-level `usage` `{ limit, remaining, resetTime }`.
- */
 export function parseKimiCodeUsage(payload: unknown): ReadonlyArray<ServerProviderUsageWindow> {
-  const usages = asRecord(asRecord(payload)?.usages);
-  const windows: Array<ServerProviderUsageWindow> = [];
-  for (const [key, id, kind, label, mins] of [
-    ["limit_5h", "kimi-session", "session", "Kimi 5-hour", 5 * HOUR_MINS],
-    ["limit_7d", "kimi-weekly", "weekly", "Kimi weekly", WEEK_MINS],
-  ] as const) {
-    const limit = asRecord(usages?.[key]);
-    const ratio = asNumber(limit?.used_ratio);
-    if (limit === undefined || ratio === undefined) continue;
-    const resetsAt = isoFrom(limit.reset_time);
-    windows.push({
-      id,
-      kind,
-      label,
-      usedPercent: clampPercent(ratio * 100),
-      ...(resetsAt === undefined ? {} : { resetsAt }),
-      windowDurationMins: mins,
-    });
-  }
-  if (!windows.some((window) => window.id === "kimi-weekly")) {
+  const { windows: ratios, hasMonthlyQuota } = readKimiUsageRatios(payload);
+  const windows = ratios.map((window) => ({
+    ...window,
+    id: `kimi-${window.id}`,
+    label: `Kimi ${window.label.toLowerCase()}`,
+  }));
+  if (!hasMonthlyQuota && !ratios.some((window) => window.kind === "weekly")) {
     const week = asRecord(asRecord(payload)?.usage);
-    // The counts arrive as strings.
-    const limit = Number(week?.limit);
-    const remaining = Number(week?.remaining);
-    if (limit > 0 && Number.isFinite(remaining)) {
+    const limit = asNumber(week?.limit);
+    const remaining = asNumber(week?.remaining);
+    if (limit !== undefined && limit > 0 && remaining !== undefined) {
       const resetsAt = isoFrom(week?.resetTime);
       windows.push({
         id: "kimi-weekly",

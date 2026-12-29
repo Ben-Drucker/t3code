@@ -18,6 +18,7 @@
     "./server/IdAllocator": "./src/server/IdAllocator.ts",
     "./server/instanceEnvironment": "./src/server/instanceEnvironment.ts",
     "./server/instanceIdentity": "./src/server/instanceIdentity.ts",
+    "./server/kimiUsage": "./src/server/kimiUsage.ts",
     "./server/lazyAdapter": "./src/server/lazyAdapter.ts",
     "./server/maintenance": "./src/server/maintenance.ts",
     "./server/maintenanceResolver": "./src/server/maintenanceResolver.ts",

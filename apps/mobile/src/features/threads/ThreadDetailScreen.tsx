@@ -1775,14 +1775,15 @@ function ThreadDetailBody(
     canCiteInThread && !props.isSavingQueuedEdit && pendingSendOwnerKey !== props.composerDraftKey;
   const handleCiteAssistantText = useStableCallback((citation: AssistantCitation) => {
     if (!canCiteAssistantText || props.composerDraftKey === null) return false;
-    if (!insertComposerCitation(props.composerDraftKey, citation)) {
+    const inserted = insertComposerCitation(props.composerDraftKey, citation);
+    if (!inserted) {
       Dialog.alert(
         gt`Could not add quote`,
         gt`This quote would make the message too long to send. Shorten the draft or select less text.`,
       );
       return false;
     }
-    composerEditorRef.current?.focus();
+    composerEditorRef.current?.openCitationComment(inserted);
     return true;
   });
 

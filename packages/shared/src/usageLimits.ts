@@ -1056,7 +1056,7 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
-export function weeklyUsageSummary(
+export function longWindowUsageSummary(
   windows: readonly ServerProviderUsageWindow[],
   driver?: ServerProvider["driver"],
 ) {
@@ -1065,6 +1065,9 @@ export function weeklyUsageSummary(
     driver === "claudeAgent" ? weekly.find((window) => window.id === "seven_day") : undefined;
   if (accountWeek) return [{ family: "", window: accountWeek }];
 
+  const kimiMonth = windows.find(
+    (window) => window.id === "kimi-monthly" && window.kind === "monthly",
+  );
   const byFamily = new Map<string, ServerProviderUsageWindow>();
   for (const window of weekly) {
     let family = "";
@@ -1085,11 +1088,15 @@ export function weeklyUsageSummary(
       }
     } else if (driver === "pi") {
       if (window.id.startsWith("glm-")) family = "GLM";
-      if (window.id.startsWith("kimi-")) family = "Kimi";
+      if (window.id.startsWith("kimi-")) {
+        if (kimiMonth) continue;
+        family = "Kimi";
+      }
     }
     const current = byFamily.get(family);
     if (!current || window.usedPercent > current.usedPercent) byFamily.set(family, window);
   }
+  if (kimiMonth) byFamily.set("Kimi monthly", kimiMonth);
   return Array.from(byFamily, ([family, window]) => ({ family, window }));
 }
 

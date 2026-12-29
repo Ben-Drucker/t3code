@@ -19,7 +19,15 @@ import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useMemo, useState } from "react";
 import type { StackNavigationProp } from "nitro-ui-navigation";
-import { MaskedView, renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
+import {
+  MaskedView,
+  renderRoot,
+  Text,
+  TextInput,
+  View,
+  ViewController,
+  type TextInputRef,
+} from "nitro-ui-renderer";
 
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { currentFormattingLocale, m as mNow, useMessages } from "../../i18n/messages.ts";
@@ -67,6 +75,7 @@ type CitationSheetTarget =
       readonly kind: "view";
       readonly session: number;
       readonly citation: AssistantCitation;
+      readonly autoFocusComment?: boolean;
       readonly onRemove?: () => void;
       readonly onCommentChange?: (comment: string) => void;
       readonly canChangeComment?: (comment: string) => boolean;
@@ -121,6 +130,7 @@ function dismissCitationSheet(session: number) {
 /** Opens apps/mobile's AssistantCitationSheet for an existing citation chip or link. */
 export function openAssistantCitationSheet(input: {
   readonly citation: AssistantCitation;
+  readonly autoFocusComment?: boolean;
   readonly onRemove?: () => void;
   readonly onCommentChange?: (comment: string) => void;
   readonly canChangeComment?: (comment: string) => boolean;
@@ -282,6 +292,7 @@ function CitationSheetHost() {
       <AssistantCitationSheetContent
         key={target.session}
         citation={target.citation}
+        autoFocusComment={target.autoFocusComment === true}
         onClose={() => dismissCitationSheet(target.session)}
         onRemove={
           target.onRemove
@@ -341,8 +352,13 @@ function ActionRow(props: {
   );
 }
 
+function focusCommentOnMount(input: TextInputRef | null) {
+  if (input && !input.focus()) requestAnimationFrame(() => input.focus());
+}
+
 function AssistantCitationSheetContent(props: {
   readonly citation: AssistantCitation;
+  readonly autoFocusComment?: boolean;
   readonly onClose: () => void;
   readonly onRemove?: (() => void) | undefined;
   readonly onCommentChange?: ((comment: string) => void) | undefined;
@@ -399,6 +415,7 @@ function AssistantCitationSheetContent(props: {
         <GroupedSection title={m(msg({ context: "noun" })`Comment`)}>
           <View layout={{ padding: 12, gap: 8 }}>
             <TextInput
+              ref={props.autoFocusComment ? focusCommentOnMount : undefined}
               multiline
               defaultValue={comment}
               placeholder={m(msg("Add an optional comment…"))}

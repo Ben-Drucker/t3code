@@ -56,7 +56,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
-  resolveThreadWeeklyUsage,
+  resolveThreadSummaryUsage,
 } from "./ThreadDetailsUsage.logic";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
@@ -169,14 +169,14 @@ export function ThreadDetailsUsage({
     ]);
   }
   const collapsed = collapsedGroups(saved);
-  // Every provider's weekly allowance, aligned in one column grid.
-  const weeklyRows = providers.flatMap((entry) => {
+  // Each provider's longer-term allowance, aligned in one column grid.
+  const summaryRows = providers.flatMap((entry) => {
     const name = entry.displayName ?? entry.driver;
     const color = normalizeProviderAccentColor(entry.accentColor) ?? barColor(entry.driver);
-    return resolveThreadWeeklyUsage(entry, providers, sources, now).map(
+    return resolveThreadSummaryUsage(entry, providers, sources, now).map(
       ({ key, label, window }) => (
-        <WeeklyRow
-          key={`weekly:${key}`}
+        <SummaryRow
+          key={`summary:${key}`}
           label={label}
           accountLabel={label === name ? name : `${name} · ${label}`}
           color={color}
@@ -186,7 +186,7 @@ export function ThreadDetailsUsage({
       ),
     );
   });
-  if (weeklyRows.length === 0 && !resolved && quotas.length === 0) return null;
+  if (summaryRows.length === 0 && !resolved && quotas.length === 0) return null;
 
   return (
     <ThreadDetailsSection
@@ -201,7 +201,7 @@ export function ThreadDetailsUsage({
         ref={limitsRef}
         className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
       >
-        {weeklyRows}
+        {summaryRows}
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow
             environmentId={environmentId}
@@ -672,7 +672,7 @@ function LimitRow({
   );
 }
 
-function WeeklyRow({
+function SummaryRow({
   label,
   accountLabel,
   color,

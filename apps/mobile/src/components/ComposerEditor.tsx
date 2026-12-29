@@ -11,7 +11,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { resolveComposerChipRange } from "@t3tools/shared/composerInlineTokens";
@@ -22,7 +22,10 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { AssistantCitationSheet } from "./AssistantCitationSheet";
 import { ComposerEditor as NativeComposerEditor } from "../native/T3ComposerEditor";
-import type { ComposerEditorProps as NativeComposerEditorProps } from "../native/T3ComposerEditor";
+import type {
+  ComposerEditorHandle as NativeComposerEditorHandle,
+  ComposerEditorProps as NativeComposerEditorProps,
+} from "../native/T3ComposerEditor";
 import {
   appendComposerDraftAttachments,
   composerContextImportsAtom,
@@ -56,7 +59,14 @@ import {
   type ComposerDocumentAttachment,
 } from "../lib/composerContext";
 
-export type ComposerEditorProps = NativeComposerEditorProps & {
+type CitationDraftRange = { source: string; start: number; end: number; original: string };
+
+export interface ComposerEditorHandle extends NativeComposerEditorHandle {
+  openCitationComment: (range: CitationDraftRange) => void;
+}
+
+export type ComposerEditorProps = Omit<NativeComposerEditorProps, "ref"> & {
+  readonly ref?: Ref<ComposerEditorHandle>;
   readonly acceptPendingContextPaste?: boolean;
   readonly onContextPasteStart?: () => (success: boolean) => void;
   readonly draftKey?: string | null;
@@ -78,6 +88,7 @@ export function ComposerEditor({
   onOpenAttachment,
   chipsInert,
   onInertChipPress,
+  ref,
   ...props
 }: ComposerEditorProps) {
   const m = useMessages();
@@ -102,13 +113,18 @@ export function ComposerEditor({
       appendComposerDraftAttachments(draftKey, restored.attachments, { restore: true });
     }
   };
-  const [opened, setOpened] = useState<{
-    source: string;
-    start: number;
-    end: number;
-    original: string;
-    generation: number;
-  } | null>(null);
+  const [opened, setOpened] = useState<
+    (CitationDraftRange & { generation: number; focusComment?: boolean }) | null
+  >(null);
+  const nativeRef = useRef<NativeComposerEditorHandle>(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => nativeRef.current?.focus(),
+    blur: () => nativeRef.current?.blur(),
+    setSelection: (selection) => nativeRef.current?.setSelection(selection),
+    flushPendingInput: () => nativeRef.current?.flushPendingInput() ?? Promise.resolve(true),
+    openCitationComment: (range) =>
+      setOpened({ ...range, generation: readResetGeneration(), focusComment: true }),
+  }));
   const selected = opened && opened.generation === readResetGeneration() ? opened : null;
   const linkedEnvironments = useLinkedEnvironments(environmentId ?? null);
   const models = useModelMentions(environmentId ?? draft.project?.environmentId, props.value);
@@ -287,6 +303,7 @@ export function ComposerEditor({
       <NativeComposerEditor
         key={hidden ? "hidden" : "visible"}
         {...props}
+        ref={nativeRef}
         models={models}
         enterBehavior={props.enterBehavior ?? preferredEnterBehavior}
         onChangeText={changeText}
@@ -341,6 +358,7 @@ export function ComposerEditor({
       {selectedCitation ? (
         <AssistantCitationSheet
           citation={selectedCitation}
+          autoFocusComment={selected?.focusComment === true}
           onClose={() => setOpened(null)}
           onRemove={removeSelected}
           onCommentChange={commentSelectedCitation}
@@ -398,8 +416,4 @@ export function ComposerEditor({
     </>
   );
 }
-export type {
-  ComposerEditorHandle,
-  ComposerEditorSelection,
-  ComposerTextPaste,
-} from "../native/T3ComposerEditor";
+export type { ComposerEditorSelection, ComposerTextPaste } from "../native/T3ComposerEditor";
