@@ -15,9 +15,7 @@ import { agentConfigToolsetName } from "@t3tools/shared/composerInlineTokens";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import type { ComposerTools } from "./ComposerTools.ts";
@@ -36,7 +34,6 @@ const CODEX_DRIVER = "codex";
 const T3_PREFIX = "mcp__t3-code__";
 const DEFAULT_TOOLSET = "Default";
 const TOOLSETS_FILE = "toolsets.json";
-const MCP_LIST_TIMEOUT = "4 seconds";
 
 const CLAUDE_BUILTINS = [
   "Agent",
@@ -161,30 +158,23 @@ const t3PickerTools = (
 const mcpPickerTools = Effect.fn("PiTools.mcpPickerTools")(function* (
   input: PiToolsInput,
   composerTools: ComposerTools["Service"],
+  wait: boolean,
 ) {
-  const latest = yield* Ref.make<ReadonlyArray<PiTool>>([]);
-  yield* composerTools
-    .list({ threadId: input.threadId, driver: input.driver ?? null, cwd: null })
-    .pipe(
-      Stream.runForEach((snapshot) =>
-        Ref.set(
-          latest,
-          snapshot.groups
-            .filter((group) => group.kind === "mcp" && /^[A-Za-z0-9_-]+$/.test(group.source))
-            .flatMap((group) =>
-              group.tools.map((tool) => ({
-                name: `mcp__${group.source}__${tool.name}`,
-                description: tool.description?.split("\n")[0] ?? null,
-                loaded: true,
-                deferrable: false,
-              })),
-            ),
-        ),
-      ),
-      Effect.timeoutOption(MCP_LIST_TIMEOUT),
-      Effect.ignore,
+  const { groups, checking } = yield* composerTools.mcpTools(
+    { threadId: input.threadId, driver: input.driver ?? null, cwd: null },
+    { wait },
+  );
+  const tools = groups
+    .filter((group) => /^[A-Za-z0-9_-]+$/.test(group.source))
+    .flatMap((group) =>
+      group.tools.map((tool): PiTool => ({
+        name: `mcp__${group.source}__${tool.name}`,
+        description: tool.description?.split("\n")[0] ?? null,
+        loaded: true,
+        deferrable: false,
+      })),
     );
-  return yield* Ref.get(latest);
+  return { tools, checking };
 });
 
 const builtinPickerTools = (driver: string): ReadonlyArray<PiTool> => {
@@ -240,19 +230,25 @@ const toolsetSummaries = Effect.fn("PiTools.toolsetSummaries")(function* () {
 const getTools = Effect.fn("PiTools.getTools")(function* (
   input: PiToolsInput,
   composerTools: ComposerTools["Service"],
+  wait: boolean,
 ) {
   const driver = input.driver ?? "pi";
   if (driver !== "pi") {
     const choices = yield* ToolChoices.choicesFor(input.threadId, driver);
-    const tools =
+    const mcp =
       driver === ToolChoices.ANTIGRAVITY_DRIVER
-        ? t3PickerTools(composerTools.t3Tools, driver)
-        : [
-            ...t3PickerTools(composerTools.t3Tools, driver),
-            ...builtinPickerTools(driver),
-            ...(yield* mcpPickerTools(input, composerTools)),
-          ];
-    return { tools, choices, started: false };
+        ? undefined
+        : yield* mcpPickerTools(input, composerTools, wait);
+    const tools = [
+      ...t3PickerTools(composerTools.t3Tools, driver),
+      ...(mcp === undefined ? [] : [...builtinPickerTools(driver), ...mcp.tools]),
+    ];
+    return {
+      tools,
+      choices,
+      started: false,
+      ...(mcp === undefined || mcp.checking.length === 0 ? {} : { checking: mcp.checking }),
+    };
   }
   const config = yield* ServerConfig.ServerConfig;
   const files = piToolsFiles(config.providerStatusCacheDir, input.threadId);
@@ -276,7 +272,7 @@ export const get = Effect.fn("PiTools.get")(function* (
   input: PiToolsInput,
   composerTools: ComposerTools["Service"],
 ) {
-  const snapshot = yield* getTools(input, composerTools);
+  const snapshot = yield* getTools(input, composerTools, false);
   return { ...snapshot, toolsets: yield* toolsetSummaries() };
 });
 
@@ -297,7 +293,7 @@ export const saveToolset = Effect.fn("PiTools.saveToolset")(function* (
 ) {
   const name = input.name.trim();
   if (name === "" || name === DEFAULT_TOOLSET) return;
-  const { tools, choices } = yield* getTools(input, composerTools);
+  const { tools, choices } = yield* getTools(input, composerTools, true);
   const toolsets = yield* readToolsets();
   const current = Object.fromEntries(
     tools.map((tool) => [tool.name, effectiveChoice(tool, choices)]),
@@ -310,7 +306,7 @@ export const applyToolset = Effect.fn("PiTools.applyToolset")(function* (
   input: ToolsetApplyInput,
   composerTools: ComposerTools["Service"],
 ) {
-  const { tools, choices } = yield* getTools(input, composerTools);
+  const { tools, choices } = yield* getTools(input, composerTools, true);
   const next: Record<string, PiToolChoice> = { ...choices };
   if (input.name === DEFAULT_TOOLSET) {
     for (const tool of tools) next[tool.name] = defaultToolsetChoice(tool);

@@ -1,3 +1,5 @@
+import { composerFloatingLayerProps } from "./composerEventScope";
+import { useRefreshWhileChecking } from "./useRefreshWhileChecking";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   PiTool,
@@ -71,7 +73,13 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
         <WrenchIcon aria-hidden="true" className="size-3.5" />
         {gt({ context: "button, opens the thread's tool choices" })`Tools`}
       </PopoverTrigger>
-      <PopoverPopup side="top" align="start" width="lg" padding="none">
+      <PopoverPopup
+        {...composerFloatingLayerProps}
+        side="top"
+        align="start"
+        width="lg"
+        padding="none"
+      >
         {open ? (
           <PiToolsPanel
             environmentId={props.environmentId}
@@ -99,6 +107,7 @@ function PiToolsPanel(props: {
   });
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  useRefreshWhileChecking(query.data, query.refresh);
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
 
@@ -135,6 +144,7 @@ function PiToolsPanel(props: {
         </div>
       ) : null}
       <ToolChoicesTree
+        checking={query.data?.checking}
         className={cn(locked && "pointer-events-none opacity-40")}
         locked={locked}
         tools={tools}
@@ -190,7 +200,13 @@ export function AgentConfigToolsButton(props: {
         <WrenchIcon aria-hidden="true" className="size-3.5" />
         {label}
       </PopoverTrigger>
-      <PopoverPopup side="top" align="start" width="lg" padding="none">
+      <PopoverPopup
+        {...composerFloatingLayerProps}
+        side="top"
+        align="start"
+        width="lg"
+        padding="none"
+      >
         {open ? <AgentConfigToolsPanel {...props} /> : null}
       </PopoverPopup>
     </Popover>
@@ -213,6 +229,7 @@ function AgentConfigToolsPanel(props: {
       input: { threadId: props.threadId, driver: props.driver },
     }),
   );
+  useRefreshWhileChecking(query.data, query.refresh);
   const tools = query.data?.tools ?? [];
   if (!query.data && query.isPending) {
     return <p className="px-3 py-3 text-secondary-label text-xs">{gt`Loading tools…`}</p>;
@@ -223,6 +240,7 @@ function AgentConfigToolsPanel(props: {
   return (
     <div className="flex max-h-96 flex-col">
       <ToolChoicesTree
+        checking={query.data?.checking}
         tools={tools}
         driver={props.driver}
         choices={props.choices}
@@ -233,7 +251,7 @@ function AgentConfigToolsPanel(props: {
               <MenuTrigger render={<Button size="xs" variant="outline" />}>
                 {props.toolset ?? gt`Toolset`}
               </MenuTrigger>
-              <MenuPopup align="start">
+              <MenuPopup {...composerFloatingLayerProps} align="start">
                 <MenuItem onClick={() => props.onToolsetChange(null)}>
                   {gt({ context: "menu item, pick tools one by one" })`No toolset`}
                 </MenuItem>
@@ -268,6 +286,7 @@ function ToolChoicesTree(props: {
   choices: PiToolChoices;
   onChange: (next: PiToolChoices) => void;
   header: ReactNode;
+  checking?: ReadonlyArray<string> | undefined;
   className?: string;
   locked?: boolean;
 }) {
@@ -316,6 +335,11 @@ function ToolChoicesTree(props: {
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+        {props.checking?.map((server) => (
+          <p key={server} className="px-3 py-1 text-secondary-label text-xs">
+            {server}: {gt`Checking…`}
+          </p>
+        ))}
         {tree.length === 0 ? (
           <p className="px-3 py-2 text-secondary-label text-xs">{gt`No matching tools.`}</p>
         ) : null}
@@ -507,7 +531,7 @@ function ToolsetMenu(props: {
   return (
     <Menu>
       <MenuTrigger render={<Button size="xs" variant="outline" />}>{gt`Toolsets`}</MenuTrigger>
-      <MenuPopup align="start">
+      <MenuPopup {...composerFloatingLayerProps} align="start">
         {props.toolsets.map((toolset) => (
           <MenuItem
             key={toolset.name}

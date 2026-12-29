@@ -75,6 +75,8 @@ export const PiToolsSnapshot = Schema.Struct({
   /** Pi has reported this thread's own tools, so the session has run and has cached context. */
   started: Schema.Boolean,
   toolsets: Schema.optionalKey(Schema.Array(ToolsetSummary)),
+  /** MCP servers whose tools are still to come; ask again shortly. */
+  checking: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type PiToolsSnapshot = typeof PiToolsSnapshot.Type;
 

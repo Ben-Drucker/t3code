@@ -23,6 +23,8 @@ const stringList = (value: unknown): ReadonlyArray<string> =>
 export function claudeDeferredToolNames(lines: Iterable<string>): ReadonlyArray<string> {
   const names = new Set<string>();
   for (const line of lines) {
+    // A transcript can pass 100 MB, so only parse the lines that can match.
+    if (!line.includes("deferred_tools_delta")) continue;
     const record = parseRecord(line);
     const attachment = asRecord(record?.attachment);
     if (record?.type !== "attachment" || attachment?.type !== "deferred_tools_delta") continue;
@@ -53,6 +55,7 @@ const descriptionOf = (value: Record<string, unknown>) =>
 export function codexAdditionalTools(lines: Iterable<string>): ReadonlyArray<TranscriptTool> {
   const tools = new Map<string, TranscriptTool>();
   for (const line of lines) {
+    if (!line.includes("additional_tools")) continue;
     const record = parseRecord(line);
     const payload = asRecord(record?.payload);
     if (record?.type !== "response_item" || payload?.type !== "additional_tools") continue;

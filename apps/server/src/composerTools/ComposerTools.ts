@@ -8,20 +8,29 @@ import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import type * as Scope from "effect/Scope";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a synchronous cache key, no service needed
+import * as NodeCrypto from "node:crypto";
+
+import * as ServerConfig from "../config.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { CODEX_DRIVER_KIND } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import {
@@ -50,6 +59,15 @@ export class ComposerTools extends Context.Service<
   {
     /** Emits the whole list when the menu opens and again as each server reports. */
     readonly list: (input: ComposerToolsListInput) => Stream.Stream<Snapshot>;
+    /** The MCP groups, from the last probe where there is one; only unprobed servers are waited for. */
+    readonly mcpTools: (
+      input: ComposerToolsListInput,
+      options: { readonly wait: boolean },
+    ) => Effect.Effect<{
+      readonly groups: ReadonlyArray<Group>;
+      /** Servers still being asked for their tools for the first time. */
+      readonly checking: ReadonlyArray<string>;
+    }>;
     /** T3's own MCP tools, as its /mcp endpoint lists them. */
     readonly t3Tools: ReadonlyArray<{ readonly name: string; readonly description: string | null }>;
   }
@@ -92,11 +110,65 @@ const applyProbe = (
     };
   });
 
+const ProbeCacheFile = Schema.fromJsonString(
+  Schema.Record(
+    Schema.String,
+    Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("ready"),
+        tools: Schema.Array(
+          Schema.Struct({ name: Schema.String, description: Schema.NullOr(Schema.String) }),
+        ),
+      }),
+      Schema.Struct({ status: Schema.Literals(["down", "needs-auth"]) }),
+    ]),
+  ),
+);
+const decodeProbeCache = Schema.decodeUnknownEffect(ProbeCacheFile);
+const encodeProbeCache = Schema.encodeEffect(ProbeCacheFile);
+
+// A server config can carry tokens, so only its hash is written to disk.
+const probeKey = (server: ConfiguredMcpServer) =>
+  NodeCrypto.createHash("sha256").update(JSON.stringify(server)).digest("hex");
+
+const REFRESH_AFTER_MS = 30_000;
+const PROBE_WAIT = "4 seconds";
+
+/** Starting every MCP server and reading a long transcript take seconds, so answer from the last
+ * run and redo the work in the background for next time. */
+const makeCache = <A>(scope: Scope.Scope) => {
+  const values = new Map<string, { readonly value: A; readonly at: number }>();
+  const running = new Map<string, Fiber.Fiber<A>>();
+  const refresh = <R>(key: string, compute: Effect.Effect<A, never, R>) =>
+    Effect.suspend(() => {
+      const current = running.get(key);
+      if (current !== undefined) return Effect.succeed(current);
+      return compute.pipe(
+        Effect.tap((value) =>
+          Effect.map(Clock.currentTimeMillis, (at) => values.set(key, { value, at })),
+        ),
+        Effect.ensuring(Effect.sync(() => running.delete(key))),
+        Effect.forkIn(scope),
+        Effect.tap((fiber) => Effect.sync(() => running.set(key, fiber))),
+      );
+    });
+  /** The cached value, refreshing it in the background when old; computed only when missing. */
+  const get = Effect.fnUntraced(function* <R>(key: string, compute: Effect.Effect<A, never, R>) {
+    const hit = values.get(key);
+    if (hit === undefined) return yield* Fiber.join(yield* refresh(key, compute));
+    if ((yield* Clock.currentTimeMillis) - hit.at >= REFRESH_AFTER_MS) yield* refresh(key, compute);
+    return hit.value;
+  });
+  return { values, refresh, get };
+};
+
 const make = Effect.gen(function* () {
+  const scope = yield* Effect.scope;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const home = yield* HostProcess.HomeDirectory;
+  const projects = yield* ProjectStore.ProjectStoreV2;
   const t3Tools = yield* McpHttpServer.t3ToolSummaries;
   // Captured once so the stream the RPC returns needs nothing from its caller.
   const services = yield* Effect.context<
@@ -112,6 +184,40 @@ const make = Effect.gen(function* () {
 
   const codexHomeFor = (env: NodeJS.ProcessEnv) =>
     env.CODEX_HOME ? expandHomePath(env.CODEX_HOME, home) : path.join(home, ".codex");
+
+  const probes = makeCache<McpProbeResult>(scope);
+  const sessions = makeCache<ReadonlyArray<Entry>>(scope);
+  const config = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig.ServerConfig));
+  const probeCacheFile =
+    config === undefined ? undefined : path.join(config.stateDir, "mcp-tools-cache.json");
+  if (probeCacheFile !== undefined) {
+    const saved = yield* fileSystem.readFileString(probeCacheFile).pipe(
+      Effect.flatMap(decodeProbeCache),
+      Effect.orElseSucceed(() => ({})),
+    );
+    // At time zero, so the first use shows them and checks them again.
+    for (const [key, value] of Object.entries(saved)) probes.values.set(key, { value, at: 0 });
+  }
+  const saveProbes = Effect.suspend(() => {
+    if (probeCacheFile === undefined) return Effect.void;
+    const saved = Object.fromEntries(
+      [...probes.values].map(([key, entry]) => [key, entry.value] as const),
+    );
+    return encodeProbeCache(saved).pipe(
+      Effect.flatMap((text) => fileSystem.writeFileString(probeCacheFile, text)),
+      Effect.ignore,
+    );
+  });
+  const probe = (server: ConfiguredMcpServer) =>
+    probeMcpServer(server).pipe(
+      Effect.provideContext(services),
+      Effect.tap((result) =>
+        Effect.suspend(() => {
+          probes.values.set(probeKey(server), { value: result, at: 0 });
+          return saveProbes;
+        }),
+      ),
+    );
 
   const readConfiguredServers = Effect.fn("ComposerTools.readConfiguredServers")(function* (
     cwd: string | null,
@@ -224,57 +330,72 @@ const make = Effect.gen(function* () {
     return text?.split("\n");
   });
 
-  const nativeIdFor = Effect.fn("ComposerTools.nativeIdFor")(function* (
+  /** The session id the thread's harness writes under, and the checkout it runs in. */
+  const threadContext = Effect.fn("ComposerTools.threadContext")(function* (
     threadId: ThreadId | null,
     driver: ProviderDriverKind | null,
   ) {
-    if (threadId === null || driver === null) return null;
+    const none = { nativeId: null, cwd: null };
+    if (threadId === null) return none;
     const records = yield* threads
       .getThreadRecords(threadId, ["providerThreads"])
       .pipe(Effect.option);
-    if (Option.isNone(records)) return null;
-    const providerThread = records.value.providerThreads.find(
+    if (Option.isNone(records)) return none;
+    const { thread, providerThreads } = records.value;
+    const providerThread = providerThreads.find(
       (candidate) => candidate.driver === driver && candidate.nativeThreadRef !== null,
     );
-    return providerThread?.nativeThreadRef?.nativeId ?? null;
+    const project =
+      thread.worktreePath === null
+        ? yield* projects.get(thread.projectId).pipe(Effect.orElseSucceed(() => Option.none()))
+        : Option.none();
+    return {
+      nativeId: providerThread?.nativeThreadRef?.nativeId ?? null,
+      cwd: thread.worktreePath ?? Option.getOrUndefined(project)?.workspaceRoot ?? null,
+    };
   });
 
   const planList = Effect.fn("ComposerTools.list")(function* (input: ComposerToolsListInput) {
     const env = process.env;
-    const nativeId = yield* nativeIdFor(input.threadId, input.driver);
+    const context = yield* threadContext(input.threadId, input.driver);
+    const nativeId = context.nativeId;
 
     // What the session itself reports, so it needs a session id, not a probe.
+    const sessionEntries =
+      nativeId === null
+        ? undefined
+        : input.driver === CLAUDE_PROVIDER
+          ? claudeTranscriptLines(nativeId, env).pipe(
+              Effect.map((lines) => (lines === undefined ? [] : claudeDeferredEntries(lines))),
+            )
+          : input.driver === CODEX_DRIVER_KIND
+            ? codexRolloutLines(nativeId, env).pipe(
+                Effect.map((lines) => (lines === undefined ? [] : codexAdditionalTools(lines))),
+              )
+            : undefined;
     let providerGroup: Group | undefined;
     const mcpToolsFromSession: Array<{ readonly server: string; readonly tool: string }> = [];
-    if (nativeId !== null && input.driver === CLAUDE_PROVIDER) {
-      const lines = yield* claudeTranscriptLines(nativeId, env);
-      if (lines !== undefined) {
-        const tools: Entry[] = [];
-        for (const entry of claudeDeferredEntries(lines)) {
-          const mcp = splitClaudeMcpToolName(entry.name);
-          if (mcp === null) tools.push(entry);
-          else mcpToolsFromSession.push(mcp);
-        }
+    if (sessionEntries !== undefined) {
+      const tools: Entry[] = [];
+      for (const entry of yield* sessions.get(
+        `${input.driver}:${nativeId}`,
+        sessionEntries.pipe(Effect.provideContext(services)),
+      )) {
+        const mcp = input.driver === CLAUDE_PROVIDER ? splitClaudeMcpToolName(entry.name) : null;
+        if (mcp === null) tools.push(entry);
+        else mcpToolsFromSession.push(mcp);
+      }
+      if (tools.length > 0) {
         providerGroup = {
-          source: "Claude",
+          source: input.driver === CLAUDE_PROVIDER ? "Claude" : "Codex",
           kind: "provider",
           status: "ready",
           tools: sortEntries(tools),
         };
       }
-    } else if (nativeId !== null && input.driver === CODEX_DRIVER_KIND) {
-      const lines = yield* codexRolloutLines(nativeId, env);
-      if (lines !== undefined) {
-        providerGroup = {
-          source: "Codex",
-          kind: "provider",
-          status: "ready",
-          tools: sortEntries(codexAdditionalTools(lines)),
-        };
-      }
     }
 
-    const configured = yield* readConfiguredServers(input.cwd, env, input.driver);
+    const configured = yield* readConfiguredServers(input.cwd ?? context.cwd, env, input.driver);
     const mcpGroups = new Map<string, Group>();
     const groupFor = (server: string): Group => {
       const existing = mcpGroups.get(server);
@@ -305,6 +426,9 @@ const make = Effect.gen(function* () {
       const key = [...mcpGroups.keys()].find(
         (name) => claudeServerKey(name) === claudeServerKey(item.server),
       );
+      // A transcript remembers servers that have since been removed. Only account connectors and
+      // plugins have no config file entry to check against.
+      if (key === undefined && !/^(claude_ai_|plugin_)/.test(item.server)) continue;
       const group = groupFor(key ?? item.server);
       mcpGroups.set(group.source, {
         ...group,
@@ -331,27 +455,75 @@ const make = Effect.gen(function* () {
       ...(providerGroup === undefined ? [] : [providerGroup]),
       ...mcpGroups.values(),
     ];
-    const state = yield* Ref.make<ReadonlyArray<Group>>(initial);
-    const probes = Stream.fromIterable(configured).pipe(
+    const known = configured.reduce<ReadonlyArray<Group>>((groups, server) => {
+      const hit = probes.values.get(probeKey(server));
+      return hit === undefined ? groups : applyProbe(groups, server, hit.value);
+    }, initial);
+    return { initial, known, configured };
+  });
+
+  const list = Effect.fnUntraced(function* (input: ComposerToolsListInput) {
+    const { initial, known, configured } = yield* planList(input);
+    // Fresh results go onto the unprobed groups, so a tool a server dropped disappears.
+    const fresh = yield* Ref.make(new Map<ConfiguredMcpServer, McpProbeResult>());
+    const updates = Stream.fromIterable(configured).pipe(
       Stream.mapEffect(
         (server) =>
-          probeMcpServer(server).pipe(
-            Effect.provideContext(services),
+          probes.refresh(probeKey(server), probe(server)).pipe(
+            Effect.flatMap(Fiber.join),
             Effect.flatMap((result) =>
-              Ref.updateAndGet(state, (groups) => applyProbe(groups, server, result)),
+              Ref.updateAndGet(fresh, (results) => new Map(results).set(server, result)),
             ),
           ),
         { concurrency: "unbounded" },
       ),
+      Stream.map((results) =>
+        configured.reduce<ReadonlyArray<Group>>((groups, server) => {
+          const result = results.get(server) ?? probes.values.get(probeKey(server))?.value;
+          return result === undefined ? groups : applyProbe(groups, server, result);
+        }, initial),
+      ),
     );
-    return Stream.make(sortGroups(initial)).pipe(
-      Stream.concat(probes.pipe(Stream.map(sortGroups))),
-      Stream.map((groups): Snapshot => ({ groups })),
+    return Stream.make(known).pipe(
+      Stream.concat(updates),
+      Stream.map((groups): Snapshot => ({ groups: sortGroups(groups) })),
     );
   });
 
+  const mcpTools = Effect.fn("ComposerTools.mcpTools")(function* (
+    input: ComposerToolsListInput,
+    options: { readonly wait: boolean },
+  ) {
+    const { initial, configured } = yield* planList(input);
+    const results = yield* Effect.forEach(
+      configured,
+      (server) => {
+        const key = probeKey(server);
+        const result =
+          options.wait || probes.values.has(key)
+            ? probes.get(key, probe(server)).pipe(Effect.timeoutOption(PROBE_WAIT))
+            : probes.refresh(key, probe(server)).pipe(Effect.as(Option.none<McpProbeResult>()));
+        return Effect.map(result, (value) => ({ server, result: value }));
+      },
+      { concurrency: "unbounded" },
+    );
+    return {
+      groups: results
+        .reduce<ReadonlyArray<Group>>(
+          (groups, { server, result }) =>
+            Option.isNone(result) ? groups : applyProbe(groups, server, result.value),
+          initial,
+        )
+        .filter((group) => group.kind === "mcp"),
+      checking: results.flatMap(({ server, result }) =>
+        Option.isNone(result) ? [server.name] : [],
+      ),
+    };
+  }, Effect.provideContext(services));
+
   return ComposerTools.of({
-    list: (input) => Stream.unwrap(planList(input).pipe(Effect.provideContext(services))),
+    list: (input) => Stream.unwrap(list(input).pipe(Effect.provideContext(services))),
+    mcpTools,
     t3Tools,
   });
 });

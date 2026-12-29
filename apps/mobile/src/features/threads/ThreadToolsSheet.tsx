@@ -13,7 +13,7 @@ import {
   type PiToolNode,
 } from "@t3tools/shared/piToolTree";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -58,6 +58,13 @@ export function ThreadToolsSheet({
   const [edited, setEdited] = useState<PiToolChoices | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(["T3"]));
   const [acknowledged, setAcknowledged] = useState(false);
+  const checking = query.data?.checking;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server until probes finish
+  useEffect(() => {
+    if (!checking?.length) return;
+    const timer = setInterval(query.refresh, 500);
+    return () => clearInterval(timer);
+  }, [checking, query.refresh]);
   const tools = query.data?.tools ?? [];
   const choices = edited ?? query.data?.choices ?? {};
   const tree = buildPiToolTree(tools, builtinToolSource(driver));
@@ -179,6 +186,11 @@ export function ThreadToolsSheet({
           contentContainerClassName="gap-3 px-4 pt-3"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
         >
+          {checking?.map((server) => (
+            <Text key={server} className="text-sm text-foreground-muted">
+              {server}: {gt`Checking…`}
+            </Text>
+          ))}
           {query.data !== null && tools.length === 0 ? (
             <Text className="text-sm text-foreground-muted">{gt`No tools to choose from.`}</Text>
           ) : locked ? (
