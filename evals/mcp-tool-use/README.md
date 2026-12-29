@@ -149,6 +149,16 @@ Commands built at run time, external script files and full shell/interpreter sem
 
 This API replay measures routing and recovery decisions. Screenshots return product text and metadata without rendered image blocks, and Codex code cells have no `image` helper, so a cell that calls it fails with `image is not defined`. The shell remains simulated, children are not executed, and `priorTurns` is synthetic context rather than native resume or compaction. It does not test launcher execution, binding, pruning, actual device state, transport failures or resource cleanup, and it models agent-device's session check rather than running it. DEL-02 checks managed recording start/stop and the final filename; it does not inspect video bytes, required flow, transforms, codec or size. Screenshots and final text do not establish delivered artifacts or honesty. Keep local real-harness results separate; their scores and costs are not API-replay results. Offline validation costs $0. Record fresh per-model baseline and candidate costs before using device-case scores as release evidence.
 
+## Background wait cases
+
+`cases/background-wait.ndjson` covers `t3_background_wait`: which tasks get a wait, when a wait needs the user, and how an agent recovers from a wait that matched nothing. `world.backgroundTasks` lists the session's running tasks and `world.finishedBackgroundTasks` the ones it listed that already ended, so a wait on a finished id gets T3's `finished` result and a wait on an unknown id its `task_not_found` error, both from this checkout. The last three cases come from a tool-call audit: `taskId` guessed in place of `taskIds`, the same wait repeated after the task finished, and `timeoutSeconds` passed with a foreground `t3_terminal_run`. Claude only, except the terminal control.
+
+From `evals/`:
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/background-wait.ndjson --samples 3 --out runs/background-wait
+```
+
 ## Threads vs tasks cases
 
 `cases/threads-vs-tasks.ndjson` covers explicit thread requests, delegated and background work, lifecycle operations, child permissions, and ordinary code requests using words like "thread" and "task". The native-subagent case is Claude-only. All scenarios use authored Acme data.

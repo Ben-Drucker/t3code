@@ -242,7 +242,7 @@ const PreviewEvaluateTool = browserTool(
 const PreviewWaitForTool = readonlyBrowserTool(
   Tool.make("preview_wait_for", {
     description:
-      "Wait until all given locator, selector, text, and URL conditions match in the chosen tab.",
+      "Wait until all given locator, selector, text, and URL conditions match in the chosen tab. If a waitFor times out, inspect the page (preview_snapshot or preview_evaluate) before waiting again; do not repeat the same unchanged waitFor.",
     parameters: PreviewAutomationWaitForInput,
     success: PreviewActionResult,
     failure: PreviewToolFailure,
