@@ -14,6 +14,7 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
@@ -183,7 +184,13 @@ function AccountLimits(props: {
         </Text>
       ) : (
         account.limits.windows.map((window) => (
-          <WindowRow key={window.id} window={window} color={color} now={now} />
+          <WindowRow
+            key={window.id}
+            driver={account.driver}
+            window={window}
+            color={color}
+            now={now}
+          />
         ))
       )}
       {account.limits.externalUsage ? (
@@ -219,12 +226,18 @@ function InstanceLabel(props: { readonly value: string }) {
 }
 
 function WindowRow(props: {
+  readonly driver: string;
   readonly window: ServerProviderUsageWindow;
   readonly color: string;
   readonly now: number;
 }) {
   const { window, now } = props;
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
+  const providerColors = useAtomValue(
+    preferencesAtom,
+    (preferences) => preferences.usageBarProviderColors,
+  );
+  const barColors = useAtomValue(preferencesAtom, (preferences) => preferences.usageBarColors);
   const theme = useTheme();
   const m = useMessages();
   const remaining = remainingPercent(window);
@@ -235,8 +248,15 @@ function WindowRow(props: {
   );
   const pace = paceOf(window, now);
   const resetsIn = resetLabels(window, now, m)?.full;
-  // apps/mobile's fixed bg-red-500 / bg-amber-500, the same in light and dark.
-  const fill = remaining <= 10 ? "#fb2c36" : remaining <= 30 ? "#fe9a00" : props.color;
+  const color =
+    usageBarColorOverride(
+      barColors,
+      props.driver,
+      props.driver === "pi" ? piUsageFamily(window.id) : null,
+    ) ?? props.color;
+  // apps/mobile's fixed bg-red-500 / bg-amber-500, the same in light and dark. Provider colors
+  // keep the bar in its provider's color when usage runs low.
+  const fill = providerColors || remaining > 30 ? color : remaining <= 10 ? "#fb2c36" : "#fe9a00";
   return (
     <View layout={{ gap: 4 }}>
       <View layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>

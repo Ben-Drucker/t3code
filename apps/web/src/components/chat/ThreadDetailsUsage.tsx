@@ -17,6 +17,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
@@ -115,6 +116,9 @@ export function ThreadDetailsUsage({
     cwd,
   );
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  // Off keeps each provider's color on its bars when usage runs low, instead of warning colors.
+  const warningColors = useClientSettings((settings) => !settings.usageBarProviderColors);
+  const barColors = useClientSettings((settings) => settings.usageBarColors);
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
@@ -172,14 +176,22 @@ export function ThreadDetailsUsage({
   // Each provider's longer-term allowance, aligned in one column grid.
   const summaryRows = providers.flatMap((entry) => {
     const name = entry.displayName ?? entry.driver;
-    const color = normalizeProviderAccentColor(entry.accentColor) ?? barColor(entry.driver);
     return resolveThreadSummaryUsage(entry, providers, sources, now).map(
       ({ key, label, window }) => (
         <SummaryRow
           key={`summary:${key}`}
           label={label}
           accountLabel={label === name ? name : `${name} · ${label}`}
-          color={color}
+          color={
+            usageBarColorOverride(
+              barColors,
+              entry.driver,
+              entry.driver === "pi" ? piUsageFamily(window.id) : null,
+            ) ??
+            normalizeProviderAccentColor(entry.accentColor) ??
+            barColor(entry.driver)
+          }
+          warningColors={warningColors}
           reading={limitReading(window, now, showUsed)}
           showUsed={showUsed}
         />
@@ -279,7 +291,7 @@ export function ThreadDetailsUsage({
                     )}
                   >
                     {summary.map(({ key, reading: { window, displayed, tone } }) => (
-                      <span key={key} className={limitValueColor(tone)}>
+                      <span key={key} className={limitValueColor(warningColors ? tone : null)}>
                         {!weekly && <span className="sr-only">{window.label} </span>}
                         {displayed}%
                       </span>
@@ -306,7 +318,7 @@ export function ThreadDetailsUsage({
                 <div className="mx-px flex flex-wrap gap-x-3 gap-y-1 px-2.5 pt-0.5">
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
-                    const props = { anchor: limitsRef, now, showUsed, accountLabel };
+                    const props = { anchor: limitsRef, now, showUsed, accountLabel, warningColors };
                     if (!weeklyMembers) {
                       return <LimitRow key={key} {...props} reading={reading} />;
                     }
@@ -546,6 +558,7 @@ function LimitRow({
   now,
   accountLabel,
   showUsed,
+  warningColors,
 }: {
   readonly anchor: RefObject<HTMLDivElement | null>;
   readonly reading: ReturnType<typeof limitReading>;
@@ -553,11 +566,13 @@ function LimitRow({
   readonly now: number;
   readonly accountLabel: string | undefined;
   readonly showUsed: boolean;
+  readonly warningColors: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
-  const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone } = reading;
+  const { window, pool, left, displayed, pace, timeLeft, next, ahead } = reading;
+  const tone = warningColors ? reading.tone : null;
   const accounts = pool?.members.length ?? 1;
   const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
   const name = member?.account.displayName ?? member?.account.email;
@@ -676,12 +691,14 @@ function SummaryRow({
   label,
   accountLabel,
   color,
+  warningColors,
   reading,
   showUsed,
 }: {
   readonly label: string;
   readonly accountLabel: string;
   readonly color: string | undefined;
+  readonly warningColors: boolean;
   readonly reading: ReturnType<typeof limitReading>;
   readonly showUsed: boolean;
 }) {
@@ -695,7 +712,7 @@ function SummaryRow({
       label={label}
       color={color}
       fill={displayed}
-      tone={tone}
+      tone={warningColors ? tone : null}
       tick={tick}
       value={`${displayed}%`}
       ariaValue={value}

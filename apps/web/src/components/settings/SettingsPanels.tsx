@@ -40,6 +40,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
+import { UsageBarColorsSetting } from "./UsageBarColorsSetting";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
@@ -1232,6 +1233,41 @@ export function GeneralSettingsPanel() {
               aria-label={gt`Show usage consumed`}
             />
           }
+        />
+        <SettingsRow
+          {...setting("usage-bar-provider-colors")}
+          description={
+            <T>
+              Keeps each provider's color on its usage bars when usage runs low, instead of
+              switching to warning colors.
+            </T>
+          }
+          resetAction={
+            settings.usageBarProviderColors !== DEFAULT_UNIFIED_SETTINGS.usageBarProviderColors ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset provider colors on usage bars to default`}
+                onClick={() =>
+                  updateSettings({
+                    usageBarProviderColors: DEFAULT_UNIFIED_SETTINGS.usageBarProviderColors,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.usageBarProviderColors}
+              onCheckedChange={(checked) =>
+                updateSettings({ usageBarProviderColors: Boolean(checked) })
+              }
+              aria-label={gt`Use provider colors on usage bars`}
+            />
+          }
+        />
+        <UsageBarColorsSetting
+          setting={setting}
+          settings={settings}
+          updateSettings={updateSettings}
         />
         <SettingsRow
           {...setting("language")}

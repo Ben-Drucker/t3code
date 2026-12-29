@@ -159,6 +159,8 @@ describe("decodePreferences", () => {
       resizeImageAttachments: false,
       openThreadsAtLastUserMessage: true,
       usageLimitsShowUsed: true,
+      usageBarProviderColors: true,
+      usageBarColors: { codex: "#112233", "pi/glm": "#4d9f8a" },
     } as const;
     expect(decodePreferences(encodePreferences(preferences))).toEqual(preferences);
   });

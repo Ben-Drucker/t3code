@@ -4,6 +4,7 @@ import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -203,6 +204,13 @@ function PoolWindowRow(props: {
 }) {
   const { pool, now } = props;
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
+  const barColors = useAtomValue(preferencesAtom, (preferences) => preferences.usageBarColors);
+  const poolDriver = pool.columns[0]?.account.driver ?? "";
+  const override = usageBarColorOverride(
+    barColors,
+    poolDriver,
+    poolDriver === "pi" ? piUsageFamily(pool.id) : null,
+  );
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<UsageRoutes>>();
@@ -249,7 +257,8 @@ function PoolWindowRow(props: {
           const { account, window } = member;
           const remaining = remainingPercent(window);
           const displayed = usageLimitDisplayPercent(remaining, showUsed);
-          const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
+          const color =
+            override ?? normalizeProviderAccentColor(account.accentColor) ?? props.color;
           const refillPercent = window.resetsAt
             ? Math.min(100 - remaining, member.refillPercent)
             : 0;
@@ -358,7 +367,8 @@ function PoolWindowRow(props: {
       <View>
         {pool.columns.map(({ account, window }, index) => {
           if (!window) return null;
-          const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
+          const color =
+            override ?? normalizeProviderAccentColor(account.accentColor) ?? props.color;
           const reset = resetLabels(window, now, m);
           return (
             <Pressable
@@ -426,6 +436,7 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
   const { pool, group, now, environmentIds } = props;
   const theme = useTheme();
   const colors = useProviderColors();
+  const barColors = useAtomValue(preferencesAtom, (preferences) => preferences.usageBarColors);
   const m = useMessages();
   const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
   const mark = group.family ? piModelFamilyMarks[group.family] : null;
@@ -478,7 +489,10 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
           <PoolWindowRow
             key={`${window.kind}:${window.id}`}
             pool={window}
-            color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+            color={
+              usageBarColorOverride(barColors, pool.driver, group.family) ??
+              colors[usageProviderKind(pool.driver) ?? "codex"]
+            }
             now={now}
             environmentIds={environmentIds}
             heading={inlineHeading ? heading : null}

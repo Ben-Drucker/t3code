@@ -12,6 +12,8 @@ import { normalizeProviderAccentColor } from "../../providerInstances";
 
 const FALLBACK_ACCENT_COLOR = "#2563eb";
 
+type ColorPurpose = "accent" | "usageBar";
+
 function ProviderCustomColorPanel(props: {
   readonly value: string;
   readonly onPreview: (value: string) => void;
@@ -109,6 +111,7 @@ function ProviderCustomColorPanel(props: {
 function ProviderCustomColorPicker(props: {
   readonly displayName: string;
   readonly value: string | undefined;
+  readonly purpose: ColorPurpose;
   readonly onPreview: (value: string) => void;
   readonly onCommit: (value: string) => void;
   readonly onClear: () => void;
@@ -123,7 +126,7 @@ function ProviderCustomColorPicker(props: {
       }}
     >
       <SharedTooltipTrigger
-        label={gt`Accent color`}
+        label={props.purpose === "usageBar" ? gt`Usage bar color` : gt`Accent color`}
         render={
           <PopoverTrigger
             render={
@@ -132,9 +135,13 @@ function ProviderCustomColorPicker(props: {
                 size="icon-sm"
                 variant="outline"
                 aria-label={
-                  normalized
-                    ? gt`Change accent color for ${{ provider: props.displayName }}`
-                    : gt`Add accent color for ${{ provider: props.displayName }}`
+                  props.purpose === "usageBar"
+                    ? normalized
+                      ? gt`Change usage bar color for ${{ provider: props.displayName }}`
+                      : gt`Set usage bar color for ${{ provider: props.displayName }}`
+                    : normalized
+                      ? gt`Change accent color for ${{ provider: props.displayName }}`
+                      : gt`Add accent color for ${{ provider: props.displayName }}`
                 }
               >
                 {normalized ? (
@@ -187,8 +194,10 @@ export function ProviderAccentColorPicker(props: {
   readonly onCommit: (value: string) => void;
   readonly description?: string;
   readonly layout?: "stacked" | "inline";
+  /** Names the picker's labels for a usage bar instead of a provider's accent. */
+  readonly purpose?: ColorPurpose;
 }) {
-  const { description, displayName, layout = "stacked", onCommit } = props;
+  const { description, displayName, layout = "stacked", onCommit, purpose = "accent" } = props;
   const value = props.value ?? "";
   // The draft shows a dragged or just-committed color only while `value` is
   // still the one it was picked against, so the persisted value (or any outside
@@ -212,6 +221,7 @@ export function ProviderAccentColorPicker(props: {
   const picker = (
     <ProviderCustomColorPicker
       displayName={displayName}
+      purpose={purpose}
       value={normalizeProviderAccentColor(shownValue)}
       onPreview={(color) =>
         setDraft({

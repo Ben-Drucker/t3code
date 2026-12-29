@@ -317,6 +317,10 @@ const Preferences = Schema.Struct({
   openThreadsAtLastUserMessage: Schema.Boolean,
   /** Fill usage limit bars from 0% to 100% used instead of draining remaining allowance. */
   usageLimitsShowUsed: Schema.Boolean,
+  /** Keeps each provider's own color on usage bars when usage runs low instead of warning colors. */
+  usageBarProviderColors: Schema.Boolean,
+  /** Usage bar fill colors by bar key, as `usageBarColorKey` in `@t3tools/shared/usageBarColors` names them. */
+  usageBarColors: Schema.Record(Schema.String, Schema.String),
 });
 export type Preferences = typeof Preferences.Type;
 
@@ -380,6 +384,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   resizeImageAttachments: true,
   openThreadsAtLastUserMessage: false,
   usageLimitsShowUsed: false,
+  usageBarProviderColors: false,
+  usageBarColors: {},
 };
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -659,6 +665,17 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.usageLimitsShowUsed,
       DEFAULT_PREFERENCES.usageLimitsShowUsed,
     ),
+    usageBarProviderColors: boolOr(
+      record.usageBarProviderColors,
+      DEFAULT_PREFERENCES.usageBarProviderColors,
+    ),
+    usageBarColors:
+      typeof record.usageBarColors === "object" &&
+      record.usageBarColors !== null &&
+      !Array.isArray(record.usageBarColors) &&
+      Object.values(record.usageBarColors).every((v) => typeof v === "string")
+        ? (record.usageBarColors as Record<string, string>)
+        : DEFAULT_PREFERENCES.usageBarColors,
   };
 }
 

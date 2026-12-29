@@ -7,12 +7,14 @@ import {
   longWindowUsageSummary,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
 import { environmentServerConfigsAtom } from "../../state/server";
+import { usageBarColorsAtom, usageBarProviderColorsAtom } from "../../state/preferences";
 import { usageProviderKind, useProviderColors } from "../usage/usageProviders";
 
 export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | null }) {
@@ -20,6 +22,8 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
   const colors = useProviderColors();
   const now = useNowMinuteMs();
   const configs = useAtomValue(environmentServerConfigsAtom);
+  const barColors = useAtomValue(usageBarColorsAtom);
+  const providerColors = useAtomValue(usageBarProviderColorsAtom) === true;
   const providers =
     props.environmentId === null ? [] : (configs.get(props.environmentId)?.providers ?? []);
   const rows = providers.flatMap((provider) => {
@@ -32,7 +36,14 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
       key: `${provider.instanceId}:${family}`,
       label: family || provider.displayName || provider.driver,
       window,
-      color,
+      color:
+        (barColors &&
+          usageBarColorOverride(
+            barColors,
+            provider.driver,
+            provider.driver === "pi" ? piUsageFamily(window.id) : null,
+          )) ??
+        color,
     }));
   });
   if (rows.length === 0) return null;
@@ -41,7 +52,8 @@ export function ThreadAllUsage(props: { readonly environmentId: EnvironmentId | 
       {rows.map((row) => {
         const left = remainingPercent(row.window);
         const tick = paceRemainingPercent(row.window, now);
-        const low = left <= 10;
+        // Provider colors keep the bar in its provider's color when usage runs low.
+        const low = !providerColors && left <= 10;
         return (
           <View
             key={row.key}

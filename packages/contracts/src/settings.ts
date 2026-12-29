@@ -364,6 +364,9 @@ export const LoadBalancingWeights = Schema.Record(
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
 );
 
+/** Usage bar fill colors by bar key, as `usageBarColorKey` in `@t3tools/shared/usageBarColors` names them. */
+export const UsageBarColors = Schema.Record(TrimmedNonEmptyString, Schema.String);
+
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange", "lime-rust"]);
 
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
@@ -482,6 +485,9 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
   usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Keeps each provider's own color on usage bars when usage runs low instead of warning colors. */
+  usageBarProviderColors: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  usageBarColors: UsageBarColors.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   effortDisplay: EffortDisplay.pipe(Schema.withDecodingDefault(Effect.succeed("label" as const))),
   loadBalancingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   loadBalancingWeights: LoadBalancingWeights.pipe(Schema.withDecodingDefault(Effect.succeed({}))),

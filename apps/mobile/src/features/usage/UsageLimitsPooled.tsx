@@ -1,10 +1,11 @@
-import { usageLimitsShowUsedAtom } from "../../state/preferences";
+import { usageLimitsShowUsedAtom, usageBarColorsAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -26,6 +27,7 @@ import { type ReactNode, use, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { useUsageBarColorOverride } from "./usageBarColors";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -233,6 +235,11 @@ function PoolWindowRow({
   const gt = useGT();
   const m = useMessages();
   const [barWidth, setBarWidth] = useState(0);
+  const poolDriver = pool.columns[0]?.account.driver ?? "";
+  const override = useUsageBarColorOverride(
+    poolDriver,
+    poolDriver === "pi" ? piUsageFamily(pool.id) : null,
+  );
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
   const inlineLabels = wide && segmentWidth >= 96;
@@ -282,7 +289,9 @@ function PoolWindowRow({
             <View className="absolute inset-0 overflow-hidden rounded-full bg-subtle">
               <AccountSegment
                 remaining={pool.remainingPercent}
-                color={normalizeProviderAccentColor(single.account.accentColor) ?? color}
+                color={
+                  override ?? normalizeProviderAccentColor(single.account.accentColor) ?? color
+                }
                 refillPercent={single.window.resetsAt ? single.refillPercent : 0}
                 solid
               />
@@ -369,7 +378,7 @@ function PoolWindowRow({
               <View className="absolute inset-0 overflow-hidden rounded-md">
                 <AccountSegment
                   remaining={remainingPercent(window)}
-                  color={normalizeProviderAccentColor(account.accentColor) ?? color}
+                  color={override ?? normalizeProviderAccentColor(account.accentColor) ?? color}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
                 />
               </View>
@@ -440,7 +449,7 @@ function PoolWindowRow({
     <View>
       {pool.columns.map(({ account, window }, index) => {
         if (!window) return null;
-        const segmentColor = normalizeProviderAccentColor(account.accentColor) ?? color;
+        const segmentColor = override ?? normalizeProviderAccentColor(account.accentColor) ?? color;
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
@@ -588,6 +597,7 @@ export function UsageLimitsSection({
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
+  const barColors = useAtomValue(usageBarColorsAtom);
   const isDarkMode = useAppearancePreferences().themeAppearance === "dark";
   const foreground = isDarkMode ? "#e5e5e5" : "#171717";
   const gt = useGT();
@@ -692,7 +702,10 @@ export function UsageLimitsSection({
                 <PoolWindowRow
                   key={`${window.kind}:${window.id}`}
                   pool={window}
-                  color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                  color={
+                    (barColors && usageBarColorOverride(barColors, pool.driver, family)) ??
+                    colors[usageProviderKind(pool.driver) ?? "codex"]
+                  }
                   now={now}
                   environmentIds={
                     selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]

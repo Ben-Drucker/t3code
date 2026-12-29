@@ -943,6 +943,24 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Display"), msg("usage limits bars direction used remaining quota percent")],
   },
   {
+    id: "usage-bar-provider-colors",
+    title: msg("Use provider colors on usage bars"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("Display"),
+      msg("usage limits bars warning colors low red amber provider original"),
+    ],
+  },
+  {
+    id: "usage-bar-colors",
+    title: msg("Usage bar colors"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("Display"),
+      msg("usage limits bars color picker custom provider glm kimi codex claude"),
+    ],
+  },
+  {
     id: "time-format",
     title: msg("Time format"),
     to: "/settings/general",

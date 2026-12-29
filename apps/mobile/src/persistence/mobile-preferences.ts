@@ -158,6 +158,10 @@ export interface Preferences {
   readonly codeFontSize?: number | null;
   readonly codeWordBreak?: boolean;
   readonly usageLimitsShowUsed?: boolean;
+  /** Keeps each provider's own color on usage bars when usage runs low instead of warning colors. */
+  readonly usageBarProviderColors?: boolean;
+  /** Usage bar fill colors by bar key, as `usageBarColorKey` in `@t3tools/shared/usageBarColors` names them. */
+  readonly usageBarColors?: Readonly<Record<string, string>>;
   readonly mathRenderingEnabled?: boolean;
   /** Unset means on: crash reports are sent unless the user turns them off. */
   readonly crashReportsEnabled?: boolean;
@@ -293,6 +297,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     codeFontSize?: number | null;
     codeWordBreak?: boolean;
     usageLimitsShowUsed?: boolean;
+    usageBarProviderColors?: boolean;
+    usageBarColors?: Readonly<Record<string, string>>;
     mathRenderingEnabled?: boolean;
     crashReportsEnabled?: boolean;
     connectionTracesEnabled?: boolean;
@@ -430,6 +436,15 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.codeWordBreak === "boolean") preferences.codeWordBreak = parsed.codeWordBreak;
   if (typeof parsed.usageLimitsShowUsed === "boolean")
     preferences.usageLimitsShowUsed = parsed.usageLimitsShowUsed;
+  if (typeof parsed.usageBarProviderColors === "boolean")
+    preferences.usageBarProviderColors = parsed.usageBarProviderColors;
+  if (typeof parsed.usageBarColors === "object" && parsed.usageBarColors !== null) {
+    preferences.usageBarColors = Object.fromEntries(
+      Object.entries(parsed.usageBarColors).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
   if (typeof parsed.crashReportsEnabled === "boolean") {

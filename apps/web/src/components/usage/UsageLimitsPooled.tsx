@@ -15,6 +15,7 @@ import {
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
+import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { piModelFamilyMarks } from "@t3tools/shared/piModelFamilyMarks";
@@ -650,6 +651,7 @@ function PoolBar({
   readonly color: string;
   readonly now: number;
 }) {
+  const barColors = useClientSettings((settings) => settings.usageBarColors);
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
   const gt = useGT();
   return (
@@ -666,7 +668,15 @@ function PoolBar({
               window={member.window}
               reset={restores.get(member.account.key)}
               refillPercent={member.refillPercent}
-              color={normalizeProviderAccentColor(member.account.accentColor) ?? color}
+              color={
+                usageBarColorOverride(
+                  barColors,
+                  member.account.driver,
+                  member.account.driver === "pi" ? piUsageFamily(member.window.id) : null,
+                ) ??
+                normalizeProviderAccentColor(member.account.accentColor) ??
+                color
+              }
               now={now}
               index={position + 1}
               showAccountName={pool.columns.length > 1}
@@ -815,7 +825,9 @@ function PoolSection({
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
-  const color = barColor(pool.driver);
+  const barColors = useClientSettings((settings) => settings.usageBarColors);
+  const color =
+    usageBarColorOverride(barColors, pool.driver, group.family) ?? barColor(pool.driver);
   const [onlyAccount] = pool.accounts;
   const label =
     (group.family ? piModelFamilyMarks[group.family].label : null) ||

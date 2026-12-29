@@ -1,4 +1,4 @@
-import { usageLimitsShowUsedAtom } from "../../state/preferences";
+import { usageLimitsShowUsedAtom, usageBarProviderColorsAtom } from "../../state/preferences";
 import { environmentIdsKey, resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -21,11 +21,13 @@ import {
   resetCountdown,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import { piUsageFamily } from "@t3tools/shared/usageBarColors";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
 import * as Atom from "effect/reactivity/Atom";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { useUsageBarColorOverride } from "./usageBarColors";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -59,12 +61,19 @@ function useBarColor(driver: Driver): string | null {
 }
 
 function WindowRow(props: {
+  readonly driver: Driver;
   readonly window: ServerProviderUsageWindow;
   readonly color: string | null;
   readonly now: number;
 }) {
   const { window, now } = props;
+  const color =
+    useUsageBarColorOverride(
+      props.driver,
+      props.driver === "pi" ? piUsageFamily(window.id) : null,
+    ) ?? props.color;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const providerColors = useAtomValue(usageBarProviderColorsAtom) === true;
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
@@ -84,15 +93,16 @@ function WindowRow(props: {
     >
       <View
         className={
-          remaining <= 10
-            ? "h-full rounded-full bg-red-500"
-            : remaining <= 30
-              ? "h-full rounded-full bg-amber-500"
-              : "h-full rounded-full bg-foreground"
+          // Provider colors keep the bar in its provider's color when usage runs low.
+          providerColors || remaining > 30
+            ? "h-full rounded-full bg-foreground"
+            : remaining <= 10
+              ? "h-full rounded-full bg-red-500"
+              : "h-full rounded-full bg-amber-500"
         }
         style={[
           { flex: displayed },
-          remaining > 30 && props.color ? { backgroundColor: props.color } : null,
+          (providerColors || remaining > 30) && color ? { backgroundColor: color } : null,
         ]}
       />
       <View style={{ flex: 100 - displayed }} />
@@ -229,7 +239,13 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} color={color} now={now} />
+            <WindowRow
+              key={window.id}
+              driver={props.driver}
+              window={window}
+              color={color}
+              now={now}
+            />
           ))}
         </View>
       )}
