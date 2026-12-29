@@ -255,6 +255,10 @@ export class ServerBrowserContexts {
       headless: false,
       executablePath: chromePath,
       ignoreDefaultArgs: ["--enable-automation", "--disable-extensions"],
+      // Playwright adds --no-sandbox by default, which makes Chrome show an unsupported-flag warning.
+      chromiumSandbox: true,
+      // Playwright's kill leaves the profile marked as crashed; this suppresses the "Restore pages?" bubble.
+      args: ["--hide-crash-restore-bubble"],
       viewport: null,
     });
     const pid = await readProfileOwnerPid(directory);

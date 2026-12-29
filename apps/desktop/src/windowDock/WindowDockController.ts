@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off -- Retries run at helper callback boundaries outside Effect fibers.
 import type { WindowDockClient } from "./WindowDockClient.ts";
-import { panelToScreenFrame, sameFrame } from "./WindowDockGeometry.ts";
+
+import { panelWidthToDips, sameFrame, sideFrame } from "./WindowDockGeometry.ts";
 import type { ScreenRect } from "./WindowDockProtocol.ts";
 
 export interface DockKey {
@@ -17,10 +18,12 @@ export type DockEvent =
     };
 
 export interface DockWindow {
-  readonly getContentBounds: () => ScreenRect;
+  readonly getBounds: () => ScreenRect;
+  readonly setBounds: (bounds: ScreenRect) => void;
   readonly getZoomFactor: () => number;
   readonly isVisible: () => boolean;
   readonly isMinimized: () => boolean;
+  readonly isMaximized: () => boolean;
   readonly isFullScreen: () => boolean;
   readonly isFocused: () => boolean;
   /** Returns the function that removes the listeners. */
@@ -37,8 +40,10 @@ interface DockDeps {
 interface Dock {
   readonly key: DockKey;
   readonly pid: number;
-  panel: ScreenRect | null;
-  panelSerial: number;
+  /** Width the T3 window gave up to Chrome, once the first panel measurement arrived. */
+  side: number | null;
+  /** Chrome's share of the combined width, kept when the window is maximized. */
+  ratio: number;
 }
 
 interface PidState {
@@ -50,12 +55,16 @@ const idOf = ({ threadId, tabId }: DockKey) => `${threadId}\u0000${tabId}`;
 const FIND_ATTEMPTS = 15;
 const FIND_DELAY_MS = 200;
 
+/**
+ * Chrome sits beside the T3 window, in the width the preview panel used to take. The panel's
+ * first measurement sets that width; after that the renderer closes the panel and the window
+ * itself is the layout.
+ */
 export class WindowDockController {
   private readonly docks = new Map<string, Dock>();
-  /** Reports can precede the dock command, since Chrome takes a moment to open. */
-  private readonly earlyPanels = new Map<string, ScreenRect | null>();
+  /** The panel can be measured before the dock command arrives, since Chrome takes a moment to open. */
+  private readonly earlyWidths = new Map<string, number>();
   private readonly pids = new Map<number, PidState>();
-  private serial = 0;
   private unsubscribeWindow: (() => void) | undefined;
   private readonly unsubscribeClosed: () => void;
 
@@ -68,7 +77,8 @@ export class WindowDockController {
 
   async dock(key: DockKey, pid: number): Promise<void> {
     const { helper } = this.deps;
-    if (!(await helper.checkTrusted(false))) {
+    const trusted = await helper.checkTrusted(false);
+    if (!trusted) {
       return this.deps.emit({ type: "failed", key, reason: "no-permission" });
     }
     const sleep = this.deps.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
@@ -79,9 +89,11 @@ export class WindowDockController {
     }
     if (!found) return this.deps.emit({ type: "failed", key, reason: "no-window" });
     const id = idOf(key);
-    const early = this.earlyPanels.get(id) ?? null;
-    this.earlyPanels.delete(id);
-    this.docks.set(id, { key, pid, panel: early, panelSerial: early ? ++this.serial : 0 });
+    const dock: Dock = { key, pid, side: null, ratio: 0 };
+    this.docks.set(id, dock);
+    const early = this.earlyWidths.get(id);
+    this.earlyWidths.delete(id);
+    if (early !== undefined) this.enterSide(dock, early);
     if (!this.pids.has(pid)) {
       this.pids.set(pid, { frame: null, minimized: false });
       helper.watch(pid);
@@ -95,34 +107,62 @@ export class WindowDockController {
 
   undock(key: DockKey): void {
     const id = idOf(key);
-    this.earlyPanels.delete(id);
+    this.earlyWidths.delete(id);
     const dock = this.docks.get(id);
     if (!dock) return;
+    this.release(id, dock);
+  }
+
+  /** Returns true once the T3 window has made room for Chrome, so the panel can close. */
+  setPanelRect(key: DockKey, panel: ScreenRect | null): boolean {
+    const id = idOf(key);
+    const dock = this.docks.get(id);
+    if (dock?.side) return true;
+    if (!panel) {
+      this.earlyWidths.delete(id);
+      return false;
+    }
+    const width = panelWidthToDips(panel.width, this.deps.mainWindow()?.getZoomFactor() ?? 1);
+    if (!dock) {
+      this.earlyWidths.set(id, width);
+      return false;
+    }
+    this.enterSide(dock, width);
+    this.apply(dock.pid);
+    return dock.side !== null;
+  }
+
+  dispose(): void {
+    for (const [id, dock] of this.docks) this.release(id, dock);
+    this.detachWindow();
+    this.unsubscribeClosed();
+    this.docks.clear();
+    this.pids.clear();
+  }
+
+  private enterSide(dock: Dock, width: number) {
+    const window = this.deps.mainWindow();
+    if (!window || width < 1) return;
+    const before = window.getBounds();
+    window.setBounds({ ...before, width: before.width - width });
+    // The window may refuse to shrink all the way, so Chrome takes what was actually freed.
+    const freed = before.width - window.getBounds().width;
+    dock.side = freed >= 1 ? freed : width;
+    dock.ratio = dock.side / (before.width || 1);
+  }
+
+  private release(id: string, dock: Dock) {
     this.docks.delete(id);
+    const window = this.deps.mainWindow();
+    if (window && dock.side && !window.isFullScreen()) {
+      const bounds = window.getBounds();
+      window.setBounds({ ...bounds, width: bounds.width + dock.side });
+    }
     if (![...this.docks.values()].some((other) => other.pid === dock.pid)) {
       this.pids.delete(dock.pid);
       this.deps.helper.unwatch(dock.pid);
     } else this.apply(dock.pid);
     if (this.docks.size === 0) this.detachWindow();
-  }
-
-  setPanelRect(key: DockKey, panel: ScreenRect | null): void {
-    const id = idOf(key);
-    const dock = this.docks.get(id);
-    if (!dock) {
-      this.earlyPanels.set(id, panel);
-      return;
-    }
-    dock.panel = panel;
-    if (panel) dock.panelSerial = ++this.serial;
-    this.apply(dock.pid);
-  }
-
-  dispose(): void {
-    this.detachWindow();
-    this.unsubscribeClosed();
-    this.docks.clear();
-    this.pids.clear();
   }
 
   private detachWindow() {
@@ -131,23 +171,42 @@ export class WindowDockController {
   }
 
   private windowClosed(pid: number) {
-    for (const [id, dock] of this.docks) {
+    for (const [id, dock] of [...this.docks]) {
       if (dock.pid !== pid) continue;
-      this.docks.delete(id);
       this.deps.emit({ type: "closed", key: dock.key });
+      this.release(id, dock);
     }
     this.pids.delete(pid);
-    if (this.docks.size === 0) this.detachWindow();
+  }
+
+  /** A maximized window has no room beside it, so the split is redrawn inside the same width. */
+  private fitMaximized() {
+    const window = this.deps.mainWindow();
+    if (!window?.isMaximized() || window.isFullScreen()) return;
+    for (const dock of this.docks.values()) {
+      if (!dock.side) continue;
+      const bounds = window.getBounds();
+      const chrome = Math.round(bounds.width * dock.ratio);
+      window.setBounds({ ...bounds, width: bounds.width - chrome });
+      dock.side = chrome;
+    }
   }
 
   private applyAll() {
+    this.fitMaximized();
     for (const pid of this.pids.keys()) this.apply(pid);
   }
 
   private raiseAll() {
-    for (const pid of this.pids.keys()) {
-      if (this.pids.get(pid)?.minimized === false) this.deps.helper.raise(pid);
-    }
+    const raise = () => {
+      for (const pid of this.pids.keys()) {
+        if (this.pids.get(pid)?.minimized === false) this.deps.helper.raise(pid);
+      }
+    };
+    raise();
+    // macOS reorders T3's windows after the focus event, so the first raise can land underneath.
+    setTimeout(raise, 60);
+    setTimeout(raise, 250);
   }
 
   private apply(pid: number) {
@@ -155,16 +214,10 @@ export class WindowDockController {
     if (!state) return;
     const { helper } = this.deps;
     const window = this.deps.mainWindow();
-    const panel = [...this.docks.values()]
-      .filter((dock) => dock.pid === pid && dock.panel !== null)
-      .sort((a, b) => b.panelSerial - a.panelSerial)[0]?.panel;
+    const side = [...this.docks.values()].find((dock) => dock.pid === pid && dock.side)?.side;
     const frame =
-      panel && window && window.isVisible() && !window.isMinimized() && !window.isFullScreen()
-        ? panelToScreenFrame({
-            panel,
-            contentBounds: window.getContentBounds(),
-            zoomFactor: window.getZoomFactor(),
-          })
+      side && window && window.isVisible() && !window.isMinimized() && !window.isFullScreen()
+        ? sideFrame(window.getBounds(), side)
         : null;
     if (!frame) {
       if (!state.minimized) helper.setMinimized(pid, true);
@@ -172,8 +225,8 @@ export class WindowDockController {
       state.frame = null;
       return;
     }
-    const reveal = state.minimized;
-    if (reveal) helper.setMinimized(pid, false);
+    const reveal = state.minimized || state.frame === null;
+    if (state.minimized) helper.setMinimized(pid, false);
     state.minimized = false;
     if (!sameFrame(state.frame, frame)) helper.setFrame(pid, frame);
     state.frame = frame;

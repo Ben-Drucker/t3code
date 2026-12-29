@@ -34,15 +34,18 @@ export class WindowDock extends Context.Service<
     readonly status: Effect.Effect<DesktopPreviewDockStatus>;
     /** Shows the system Accessibility prompt when T3 Code is not trusted yet. */
     readonly requestPermission: Effect.Effect<boolean>;
-    readonly setPanelRect: (input: DesktopPreviewDockRectInput) => Effect.Effect<void>;
+    /** True once the T3 window has made room for Chrome, so the renderer can close the panel. */
+    readonly setPanelRect: (input: DesktopPreviewDockRectInput) => Effect.Effect<boolean>;
   }
 >()("@t3tools/desktop/windowDock/WindowDock") {}
 
 const toDockWindow = (window: Electron.BrowserWindow): DockWindow => ({
-  getContentBounds: () => window.getContentBounds(),
+  getBounds: () => window.getBounds(),
+  setBounds: (bounds) => window.setBounds(bounds),
   getZoomFactor: () => window.webContents.getZoomFactor(),
   isVisible: () => window.isVisible(),
   isMinimized: () => window.isMinimized(),
+  isMaximized: () => window.isMaximized(),
   isFullScreen: () => window.isFullScreen(),
   isFocused: () => window.isFocused(),
   subscribe: (listener) => {
@@ -187,7 +190,9 @@ export const layer = Layer.effect(
       setPanelRect: Effect.fn("WindowDock.setPanelRect")(function* (input) {
         yield* refreshMain;
         const docks = yield* Effect.promise(getController);
-        docks?.setPanelRect({ threadId: input.threadId, tabId: input.tabId }, input.rect);
+        return (
+          docks?.setPanelRect({ threadId: input.threadId, tabId: input.tabId }, input.rect) ?? false
+        );
       }),
     });
   }),

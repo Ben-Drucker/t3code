@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 
 import type { WindowDockClient } from "./WindowDockClient.ts";
 import { WindowDockController, type DockEvent, type DockWindow } from "./WindowDockController.ts";
-import { panelToScreenFrame } from "./WindowDockGeometry.ts";
+import { panelWidthToDips, sideFrame } from "./WindowDockGeometry.ts";
 
 function setup(options: { trusted?: boolean; findsAfter?: number } = {}) {
   const calls: unknown[][] = [];
@@ -34,12 +34,16 @@ function setup(options: { trusted?: boolean; findsAfter?: number } = {}) {
   } satisfies WindowDockClient;
   const events: DockEvent[] = [];
   let listener: Parameters<DockWindow["subscribe"]>[0] | undefined;
-  const state = { visible: true, bounds: { x: 100, y: 50, width: 800, height: 600 } };
+  const state = { visible: true, maximized: false, bounds: { x: 100, y: 50, width: 800, height: 600 } };
   const window: DockWindow = {
-    getContentBounds: () => state.bounds,
+    getBounds: () => state.bounds,
+    setBounds: (bounds) => {
+      state.bounds = bounds;
+    },
     getZoomFactor: () => 1,
     isVisible: () => state.visible,
     isMinimized: () => false,
+    isMaximized: () => state.maximized,
     isFullScreen: () => false,
     isFocused: () => true,
     subscribe: (next) => {
@@ -65,31 +69,24 @@ function setup(options: { trusted?: boolean; findsAfter?: number } = {}) {
 const key = { threadId: "t", tabId: "a" };
 const panel = { x: 400, y: 40, width: 300, height: 500 };
 
-it("converts panel CSS pixels through zoom and content bounds only", () => {
-  assert.deepStrictEqual(
-    panelToScreenFrame({
-      panel: { x: 10.4, y: 20, width: 100, height: 50 },
-      contentBounds: { x: 100, y: 50, width: 800, height: 600 },
-      zoomFactor: 1.5,
-    }),
-    { x: 116, y: 80, width: 150, height: 75 },
-  );
-  assert.isNull(
-    panelToScreenFrame({
-      panel: { x: 0, y: 0, width: 0, height: 10 },
-      contentBounds: { x: 0, y: 0, width: 1, height: 1 },
-      zoomFactor: 1,
-    }),
-  );
+it("scales the panel width by zoom and puts Chrome beside the window", () => {
+  assert.strictEqual(panelWidthToDips(100.4, 1.5), 151);
+  assert.deepStrictEqual(sideFrame({ x: 100, y: 50, width: 500, height: 600 }, 300), {
+    x: 600,
+    y: 50,
+    width: 300,
+    height: 600,
+  });
 });
 
-it("applies a panel reported before Chrome finished opening, and follows window moves", async () => {
+it("shrinks the window by the panel width, places Chrome beside it, and follows moves", async () => {
   const t = setup({ findsAfter: 2 });
-  t.controller.setPanelRect(key, panel);
+  assert.isFalse(t.controller.setPanelRect(key, panel));
   await t.controller.dock(key, 9);
+  assert.deepStrictEqual(t.state.bounds, { x: 100, y: 50, width: 500, height: 600 });
   assert.deepStrictEqual(
     t.calls.filter((c) => c[0] === "setFrame"),
-    [["setFrame", 9, { x: 500, y: 90, width: 300, height: 500 }]],
+    [["setFrame", 9, { x: 600, y: 50, width: 300, height: 600 }]],
   );
   t.state.bounds = { ...t.state.bounds, x: 110 };
   t.emitWindow("bounds");
@@ -97,21 +94,41 @@ it("applies a panel reported before Chrome finished opening, and follows window 
   assert.deepStrictEqual(t.calls.filter((c) => c[0] === "setFrame").at(-1), [
     "setFrame",
     9,
-    { x: 510, y: 90, width: 300, height: 500 },
+    { x: 610, y: 50, width: 300, height: 600 },
   ]);
   assert.strictEqual(t.calls.filter((c) => c[0] === "setFrame").length, 2);
+  assert.isTrue(t.controller.setPanelRect(key, null));
 });
 
-it("minimizes Chrome while the panel is hidden and raises it on reveal and focus", async () => {
+it("restores the window width when Chrome closes", async () => {
   const t = setup();
   await t.controller.dock(key, 9);
-  t.controller.setPanelRect(key, null);
-  assert.deepStrictEqual(t.calls.at(-1), ["minimize", 9, true]);
+  assert.isTrue(t.controller.setPanelRect(key, panel));
+  assert.strictEqual(t.state.bounds.width, 500);
+  t.closeChrome(9);
+  assert.strictEqual(t.state.bounds.width, 800);
+  assert.deepStrictEqual(t.events, [{ type: "closed", key }]);
+});
+
+it("keeps the split when the window is maximized", async () => {
+  const t = setup();
+  await t.controller.dock(key, 9);
   t.controller.setPanelRect(key, panel);
-  assert.deepStrictEqual(
-    t.calls.slice(-3).map((c) => c[0]),
-    ["minimize", "setFrame", "raise"],
-  );
+  t.state.bounds = { x: 0, y: 0, width: 1600, height: 900 };
+  t.state.maximized = true;
+  t.emitWindow("bounds");
+  assert.deepStrictEqual(t.state.bounds, { x: 0, y: 0, width: 1000, height: 900 });
+  assert.deepStrictEqual(t.calls.filter((c) => c[0] === "setFrame").at(-1), [
+    "setFrame",
+    9,
+    { x: 1000, y: 0, width: 600, height: 900 },
+  ]);
+});
+
+it("raises Chrome when the window takes focus", async () => {
+  const t = setup();
+  await t.controller.dock(key, 9);
+  t.controller.setPanelRect(key, panel);
   t.calls.length = 0;
   t.emitWindow("focus");
   assert.deepStrictEqual(t.calls, [["raise", 9]]);

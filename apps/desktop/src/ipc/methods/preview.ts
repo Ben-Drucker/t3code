@@ -211,10 +211,10 @@ const setShown = DesktopIpc.makeIpcMethod({
 const setDockRect = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_SET_DOCK_RECT_CHANNEL,
   payload: DesktopPreviewDockRectInputSchema,
-  result: Schema.Void,
+  result: Schema.Boolean,
   handler: Effect.fn("desktop.ipc.preview.setDockRect")(function* (input) {
     const dock = yield* WindowDock.WindowDock;
-    yield* dock.setPanelRect(input);
+    return yield* dock.setPanelRect(input);
   }),
 });
 const getDockStatus = DesktopIpc.makeIpcMethod({

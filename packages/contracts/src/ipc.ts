@@ -1273,7 +1273,7 @@ export interface DesktopPreviewBridge {
   /** Tells the tab's server whether its webview is on screen. */
   setShown: (tabId: string, shown: boolean) => Promise<void>;
   openDevTools: (tabId: string) => Promise<void>;
-  setDockRect: (input: DesktopPreviewDockRectInput) => Promise<void>;
+  setDockRect: (input: DesktopPreviewDockRectInput) => Promise<boolean>;
   getDockStatus: () => Promise<DesktopPreviewDockStatus>;
   /** Shows the system Accessibility prompt when T3 Code is not yet trusted. */
   requestDockPermission: () => Promise<boolean>;
