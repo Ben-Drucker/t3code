@@ -645,11 +645,14 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
           ),
         ),
       );
+      // macOS hides the environment of its own binaries such as `sleep`, which carries the marker
+      // that finds a detached job, so the job is Node.
+      const node = yield* HostProcess.ExecutablePath;
       const command = "/bin/sh";
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh -c '"$0" -e "setTimeout(()=>{},600000)" > alive & echo $! > pid' '${node}'
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -813,10 +816,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
   // re-parented, in the dead shell's group, before a poll records it.
   it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
     Effect.gen(function* () {
+      const node = yield* HostProcess.ExecutablePath;
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          // Node: macOS hides the environment of its own binaries, which carries the marker.
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$2" -e "setTimeout(()=>{},600000)" > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir" '${node}'`,
           "cat > /dev/null",
         ].join("\n"),
       );

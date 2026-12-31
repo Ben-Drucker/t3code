@@ -12549,7 +12549,11 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const realGit = (env.PATH ?? "")
           .split(NodePath.delimiter)
           .map((directory) => NodePath.join(directory, "git"))
-          .find((candidate) => NodeFS.existsSync(candidate));
+          // A PATH directory may hold a `git` that is not a program.
+          .find((candidate) => {
+            const stat = NodeFS.statSync(candidate, { throwIfNoEntry: false });
+            return stat?.isFile() === true && (stat.mode & 0o111) !== 0;
+          });
         assert.isDefined(realGit);
         const bin = yield* makeTmpDir("git-without-config-env-");
         NodeFS.writeFileSync(
@@ -12652,7 +12656,11 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const realGit = (env.PATH ?? "")
           .split(NodePath.delimiter)
           .map((directory) => NodePath.join(directory, "git"))
-          .find((candidate) => NodeFS.existsSync(candidate));
+          // A PATH directory may hold a `git` that is not a program.
+          .find((candidate) => {
+            const stat = NodeFS.statSync(candidate, { throwIfNoEntry: false });
+            return stat?.isFile() === true && (stat.mode & 0o111) !== 0;
+          });
         assert.isDefined(realGit);
         const bin = yield* makeTmpDir("git-wrapper-");
         NodeFS.writeFileSync(
