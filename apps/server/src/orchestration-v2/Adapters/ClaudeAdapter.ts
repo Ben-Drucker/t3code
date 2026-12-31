@@ -396,8 +396,6 @@ function claudePromptCacheTtlMs(
 // Below that, the setting is the context window and Claude compacts 33,000 tokens short of it:
 // Claude Code 2.1.352's getContextUsage reports a 400,000 setting on a 1M model as a 400,000
 // maxTokens and a 367,000 threshold.
-const CLAUDE_AUTO_COMPACT_RESERVE_TOKENS = 33_000;
-
 // Copying or compacting a large session can take minutes; either one still running after this is stuck.
 const CLAUDE_SESSION_COPY_TIMEOUT = "20 minutes";
 
@@ -421,7 +419,7 @@ function claudeContextWindowUsage(
     return { maxTokens: modelWindow };
   }
   return {
-    maxTokens: modelWindow === null ? null : windowTokens,
+    maxTokens: windowTokens,
     autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS,
   };
 }
@@ -11855,7 +11853,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ? parentTurn?.autoCompactWindow
             : subagentAutoCompactWindows.get(childThreadId);
           if (autoCompactWindow === undefined && live !== null) {
-            autoCompactWindow = yield* resolveAutoCompactWindow(
+            autoCompactWindow = yield* resolveConfiguredAutoCompactWindow(
               live.settingsCwd,
               selection,
               live.launchArgSettings,
@@ -15527,6 +15525,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 const stop = yield* Deferred.make<void>();
                 const fiber = yield* tailClaudeTaskOutput({
                   root: liveQuery.taskOutputRoot,
+                  fallbackRoots: liveQuery.fallbackTaskOutputRoots,
                   sessionId: message.session_id,
                   taskId: message.task_id,
                   stop,

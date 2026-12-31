@@ -428,59 +428,36 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     </div>
                   );
                 })}
-              <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={disabled || isResponding}
-                      onClick={() => {
-                        handleOptionSelection(activeQuestion.id, optionValue);
-                      }}
-                      className={className}
-                    >
-                      {content}
-                    </button>
-                    {option.preview ? (
-                      <ChatMarkdown
-                        text={option.preview}
-                        cwd={cwd}
-                        threadRef={threadRef}
-                        lineBreaks
-                        className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
-              <button
-                type="button"
-                aria-pressed={customAnswerActive}
-                disabled={disabled || isResponding}
-                data-pending-user-input-custom
-                onClick={() => onFocusCustomAnswer?.()}
-                className={cn(
-                  questionTextAlign,
-                  "group flex w-full items-start gap-2.5 rounded-md bg-transparent py-1.5 ps-2 sm:ps-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
-                  customAnswerActive ? "text-foreground" : "text-foreground/70 hover:bg-muted/30",
-                  (disabled || isResponding) && "opacity-50 cursor-not-allowed",
-                  !disabled && !isResponding && "cursor-pointer",
-                )}
-              >
-                <span className="pointer-events-none flex h-5 shrink-0 items-center">
-                  {activeQuestion.multiSelect ? (
-                    <CheckboxMark checked={customAnswerActive} />
-                  ) : (
-                    <OptionRadio checked={customAnswerActive} />
+                <button
+                  type="button"
+                  aria-pressed={customAnswerActive}
+                  disabled={disabled || isResponding}
+                  data-pending-user-input-custom
+                  onClick={() => onFocusCustomAnswer?.()}
+                  className={cn(
+                    questionTextAlign,
+                    "group flex w-full items-start gap-2.5 rounded-md bg-transparent py-1.5 ps-2 sm:ps-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+                    customAnswerActive ? "text-foreground" : "text-foreground/70 hover:bg-muted/30",
+                    (disabled || isResponding) && "opacity-50 cursor-not-allowed",
+                    !disabled && !isResponding && "cursor-pointer",
                   )}
-                </span>
-                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                  <span className="text-sm font-medium">
-                    <T>Custom answer</T>
+                >
+                  <span className="pointer-events-none flex h-5 shrink-0 items-center">
+                    {activeQuestion.multiSelect ? (
+                      <CheckboxMark checked={customAnswerActive} />
+                    ) : (
+                      <OptionRadio checked={customAnswerActive} />
+                    )}
                   </span>
-                  <span className="text-secondary-label text-2xs">
-                    <T>Type your own answer in the message box below</T>
-                  </span>
-                </div>
-              </button>
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span className="text-sm font-medium">
+                      <T>Custom answer</T>
+                    </span>
+                    <span className="text-secondary-label text-2xs">
+                      <T>Type your own answer in the message box below</T>
+                    </span>
+                  </div>
+                </button>
               </div>
             </ComposerBanner.Body>
           </ComposerBanner.Scroll>

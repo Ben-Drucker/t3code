@@ -157,7 +157,7 @@ export const make = Effect.gen(function* () {
       const key = commandKey(input);
       if (detached) {
         setBounded(background, key, true, MAX_LIVE_COMMANDS + MAX_FINISHED_COMMANDS);
-        if (!tails.has(key)) setBounded(tails, key, EMPTY_TERMINAL_OUTPUT, MAX_LIVE_COMMANDS);
+        if (!tails.has(key)) setBounded(tails, key, new TerminalOutputBuffer(), MAX_LIVE_COMMANDS);
       }
       if (input.chunk.length === 0 && !input.replace) return wakeAll(key, "");
       const previous = tails.get(key);
@@ -291,7 +291,7 @@ export const make = Effect.gen(function* () {
             if (live === undefined) {
               return {
                 kind: "replace",
-                text: tail?.text ?? "",
+                text: tail?.read().text ?? "",
                 truncated: tail?.truncated ?? false,
                 running: false,
               };

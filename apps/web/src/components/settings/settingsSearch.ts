@@ -1980,7 +1980,7 @@ const SETTINGS_SUBSECTIONS = {
   },
   "providers-advanced": {
     title: msg("Advanced"),
-    rows: ["provider-auto-update", "provider-health-check-interval", "compact-idle-threads"],
+    rows: ["provider-auto-update", "provider-health-check-interval"],
   },
   "device-sources": {
     title: msg("Device sources"),
@@ -2054,7 +2054,6 @@ const SETTINGS_SUBSECTIONS = {
       "guest-links",
       "workflows-beta",
       "workflow-skipped-runs",
-      "background-compaction-beta",
       "worktree-fast-checkout",
       "keep-running-in-tray",
       "delete-old-tool-calls",

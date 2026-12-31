@@ -28,7 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { LegendList } from "@legendapp/list/react";
-import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import {
   memo,
   useEffect,

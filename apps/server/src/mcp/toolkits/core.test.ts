@@ -71,6 +71,7 @@ import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../McpHttpServer.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../McpToolAccess.testkit.ts";
@@ -1373,6 +1374,11 @@ it.effect("searches linked transcripts once with the caller's access and one dea
             }),
           ),
         ),
+      ),
+      Layer.provide(
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(local),
+        }),
       ),
       Layer.provide(NodeCrypto.layer),
       Layer.provide(McpToolAccessTestkit.liveThreadsLayer),

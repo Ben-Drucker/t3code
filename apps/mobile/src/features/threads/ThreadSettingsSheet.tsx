@@ -22,10 +22,7 @@ import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
-import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
@@ -73,7 +70,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { RadioIndicator } from "../../components/ui/RadioIndicator";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
@@ -345,8 +341,9 @@ type ThreadSettingsSessionProps = {
   readonly onPromptChange: (prompt: string) => void;
   readonly reportedModelSelection?: ModelSelection | null;
   readonly onSelectModel: (option: ModelOption) => void;
+  readonly onClose: () => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
-  readonly optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
+  readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor>;
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   /** Left out where only a model is chosen. */
   readonly runtimeMode?: RuntimeMode;
@@ -671,7 +668,13 @@ function ThreadSettingsSessionProvider(
         capabilities: pendingModel.capabilities,
         selections: pendingModel.selection.options,
       })
-    : props.optionDescriptors;
+    : (props.optionDescriptors ??
+      resolveProviderOptionDescriptors({
+        capabilities: props.providerGroups
+          .flatMap((group) => group.models)
+          .find((option) => isApplied(option))?.capabilities,
+        selections: props.selectedModel?.options,
+      }));
   const promptTraits = getPromptControlledTraits(displayedDescriptors, displayedPrompt);
   const displayedModel =
     pendingModel ??
@@ -1220,7 +1223,7 @@ function buildThreadSettingsCatalogItems(
 
   return [
     ...(session.noModel && !session.searchQuery.trim()
-      ? [{ kind: "noModel" as const, key: "noModel", choice: session.noModel }]
+      ? [{ kind: "noModel" as const, key: "noModel" as const, choice: session.noModel }]
       : []),
     ...favoritesItems,
     ...session.providerGroups.flatMap((group) => {
@@ -1659,7 +1662,7 @@ function ThreadSettingsChoiceContent(props: {
             selected: choice.mode === session.runtimeMode,
             onPress: () => {
               void Haptics.selectionAsync();
-              session.onUpdateRuntimeMode(choice.mode);
+              session.onUpdateRuntimeMode?.(choice.mode);
               props.onSelected();
             },
           })),

@@ -6,7 +6,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import * as browserDefaults from "~/browser/browserDefaults";
-import { BrowserSettingsReadError, openUrlInPreview } from "~/browser/openFileInPreview";
+import {
+  BrowserSettingsReadError,
+  openFileInPreview,
+  openUrlInPreview,
+} from "~/browser/openFileInPreview";
 import * as previewRuntime from "~/browser/previewRuntime";
 import * as localHtmlFile from "~/browser/localHtmlFile";
 import * as localApi from "~/localApi";
@@ -186,7 +190,7 @@ describe("openUrlInPreview from a link", () => {
         return browserDefaults.getBrowserDefaults();
       });
 
-    await openUrlInPreview({ openPreview, threadRef: sideChatRef, url: "https://t3.chat/" });
+      await openUrlInPreview({ openPreview, threadRef: sideChatRef, url: "https://t3.chat/" });
 
       expect(openPreview).toHaveBeenCalledWith(
         expect.objectContaining({

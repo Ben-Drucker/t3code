@@ -316,8 +316,6 @@ export function antigravityRuntimeModeForSessionMode(modeId: string): RuntimeMod
       return "auto-accept-edits";
     case "accept-edits":
       return "auto-accept-edits";
-    case "auto":
-      return "auto";
     case "default":
       return "approval-required";
     default:

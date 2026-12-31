@@ -9691,7 +9691,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               // Through the helper, so the resume below can wait for thread/closed.
               yield* unsubscribeNativeThread(threadId);
               loadedConfig.delete(threadId);
-              yield* resumeNativeThread(threadId, resumeServerNames, {
+              yield* resumeNativeThread(threadId, resumeServerNames, mcpSession, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   threadId: turnInput.threadId,

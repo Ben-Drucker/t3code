@@ -17,6 +17,7 @@ import {
   composerSubmissionIntentForKey,
   sendAndNextChordMeanings,
   composerStateAtPromptEnd,
+  detectComposerTrigger,
   expandCollapsedComposerCursor,
   canOpenAgentConfigTrigger,
   formatAssistantCitationForComposer,

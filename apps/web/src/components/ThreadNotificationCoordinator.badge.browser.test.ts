@@ -737,7 +737,7 @@ it("notifies when a side chat finishes", async () => {
 });
 
 it.each([
-  ["completed", "Thread completed"],
+  ["completed", "Done"],
   ["error", "Thread failed"],
 ])("notifies once when a finished side chat's follow-up is %s offline", async (result, title) => {
   await using app = setup();

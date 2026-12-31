@@ -2103,14 +2103,14 @@ export function serializeSelection(doc: ProseMirrorNode, from: number, to: numbe
   const { runs, value } = serializeEditorDoc(doc.type.create(null, content));
   // Nothing of the first block is selected when the selection starts at its end, so skip its markers.
   const { parent, parentOffset } = $from;
-  const start =
+  const skip =
     parent.isTextblock && parentOffset > 0 && parentOffset === parent.content.size
       ? (runs.find((run) => run.kind === "break")?.mdStart ?? 0)
       : 0;
-  if (!endsBeforeMarkedText(doc.resolve(to))) return value.slice(start);
+  if (!endsBeforeMarkedText(doc.resolve(to))) return value.slice(skip);
   // Nothing of the last block is selected, so keep the line break before it but not its markers.
   const lineBreak = runs.findLast((run) => run.kind === "break");
-  return value.slice(start, lineBreak ? lineBreak.mdStart + lineBreak.mdLen : undefined);
+  return value.slice(skip, lineBreak ? lineBreak.mdStart + lineBreak.mdLen : undefined);
 }
 
 function endsBeforeMarkedText($to: ResolvedPos): boolean {
@@ -2378,7 +2378,7 @@ export function removeComposerQqChips(
   });
   if (ranges.length === 0) return false;
   const transaction = state.tr;
-  for (const range of ranges.toReversed()) transaction.delete(range.from, range.to);
+  for (const range of [...ranges].reverse()) transaction.delete(range.from, range.to);
   dispatch(transaction.scrollIntoView());
   return true;
 }
