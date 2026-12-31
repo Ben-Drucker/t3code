@@ -28,6 +28,7 @@ import * as NodeCrypto from "node:crypto";
 
 import * as ServerConfig from "../config.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
+import * as ToolChoices from "./AntigravityToolChoices.ts";
 import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import { CODEX_DRIVER_KIND } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -354,6 +355,39 @@ const make = Effect.gen(function* () {
       cwd: thread.worktreePath ?? Option.getOrUndefined(project)?.workspaceRoot ?? null,
     };
   });
+
+  // Codex has no call that lists its tools, but its session files record them.
+  const reportCodexBuiltins = Effect.gen(function* () {
+    let budget = 20;
+    const visit: (dir: string, depth: number) => Effect.Effect<ReadonlyArray<Entry>> = Effect.fn(
+      "ComposerTools.newestCodexTools",
+    )(function* (dir: string, depth: number) {
+      const entries = yield* fileSystem
+        .readDirectory(dir)
+        .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+      for (const entry of entries.toSorted().toReversed()) {
+        if (budget <= 0) break;
+        const full = path.join(dir, entry);
+        if (depth === 3) budget -= 1;
+        const found =
+          depth < 3
+            ? yield* visit(full, depth + 1)
+            : codexAdditionalTools((yield* readText(full))?.split("\n") ?? []);
+        if (found.length > 0) return found;
+      }
+      return [];
+    });
+    const found = yield* visit(path.join(codexHomeFor(process.env), "sessions"), 0);
+    if (found.length === 0 || config === undefined) return;
+    yield* ToolChoices.reportBuiltins(
+      CODEX_DRIVER_KIND,
+      found.map((tool) => tool.name),
+    ).pipe(
+      Effect.provideService(ServerConfig.ServerConfig, config),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+  });
+  yield* Effect.forkIn(reportCodexBuiltins, scope);
 
   const planList = Effect.fn("ComposerTools.list")(function* (input: ComposerToolsListInput) {
     const env = process.env;

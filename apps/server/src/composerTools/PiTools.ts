@@ -212,6 +212,10 @@ const builtinPickerTools = (
     return [
       ...CODEX_FIXED_BUILTINS.map((name) => builtin(name, false)),
       ...Object.keys(CODEX_REMOVABLE_BUILTINS).map((name) => builtin(name, true)),
+      // The rest Codex loaded. It has no switch for them, so they are listed as always on.
+      ...reported
+        .filter((name) => !Object.hasOwn(CODEX_REMOVABLE_BUILTINS, name.split(".").at(-1)!))
+        .map((name) => builtin(name, false)),
     ];
   }
   return [];

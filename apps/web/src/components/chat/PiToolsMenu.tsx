@@ -58,8 +58,22 @@ export const PiToolsMenu = memo(function PiToolsMenu(props: {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const label = gt`Tools: on, deferred, or off`;
+  // Asked as soon as the chat or harness is picked, so tool servers are started before the menu opens.
+  const prefetch = useEnvironmentQuery(
+    composerToolsEnvironment.piTools({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId, driver: props.driver },
+    }),
+  );
+  useRefreshWhileChecking(prefetch.data, prefetch.refresh);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) prefetch.refresh();
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger
         render={
           <Button
