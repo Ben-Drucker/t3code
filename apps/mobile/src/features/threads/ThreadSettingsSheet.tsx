@@ -122,6 +122,7 @@ import {
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
 import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import {
   compatibleRuntimeModeForChoices,
   runtimeModeChoicesForSupportedModes,

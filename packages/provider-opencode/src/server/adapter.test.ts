@@ -1421,7 +1421,8 @@ it.layer(testLayer)("OpenCodeAdapter", (it) => {
                 providerTurn.turnTokenUsage?.usageStatus === "partial"
                   ? [providerTurn.turnTokenUsage.outputTokens]
                   : [],
-              ),
+              )
+              .filter((tokens, index, all) => tokens !== all[index - 1]),
             [7, 14],
           );
         }

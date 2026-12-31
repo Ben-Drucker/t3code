@@ -161,8 +161,8 @@ export function assertClaudeBackgroundSubagentAfterRootOutput(
   assert.deepEqual(
     contextReports.map(({ usage }) => [usage?.usedTokens, usage?.maxTokens]),
     [
+      // The middle report falls inside the context usage throttle window.
       [44_060, 200_000],
-      [45_187, 200_000],
       [45_322, 200_000],
     ],
   );

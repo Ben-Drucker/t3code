@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Deferred from "effect/Deferred";
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
+import * as RemoteDelegation from "../../peer/RemoteDelegation.ts";
 import * as PeerForwarding from "../../peer/PeerForwarding.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import { expect, it } from "@effect/vitest";
@@ -32,6 +33,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { formatAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -45,6 +47,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
 
+import { makeTestAnalytics } from "../../../testkit/AnalyticsFixtures.ts";
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import {
   makeRun,
@@ -71,6 +74,7 @@ import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
+import * as AnalyticsService from "../../telemetry/AnalyticsService.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../McpHttpServer.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
@@ -411,6 +415,65 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
     ),
   ),
 );
+
+it.effect("only the invocation event distinguishes an HTML preview install failure", () => {
+  const recorded = Deferred.makeUnsafe<Readonly<Record<string, unknown>>>();
+  const error = new PreviewBrowser.PreviewBrowserInstallError({
+    detail: "Cannot write /private/browser.",
+    cause: new Error("https://private.invalid/download"),
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const feedback = yield* ToolFailures.ToolFailures;
+    const result = yield* server
+      .callTool({
+        name: "html_preview",
+        arguments: { html: "<p>Private page</p>" },
+      })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: "text", text: error.message }]);
+    const event = yield* Deferred.await(recorded);
+    expect(event.errorCode).toBe("orchestration_error_local_browser_install_failed");
+    expect(JSON.stringify(event)).not.toMatch(/private/i);
+    expect(feedback.latest(threadId, "html_preview", yield* Clock.currentTimeMillis)).toBe(
+      "orchestration_error",
+    );
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerHtmlToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(ToolFailures.layer),
+        Layer.provide(
+          Layer.succeed(
+            AnalyticsService.AnalyticsService,
+            makeTestAnalytics((event, properties) =>
+              event === "mcp.tool.invoked" && properties
+                ? Deferred.succeed(recorded, properties)
+                : Effect.succeed(false),
+            ),
+          ),
+        ),
+        Layer.provide(McpProviderSessions.layer),
+        Layer.provide(ThreadViewers.layer),
+        Layer.provide(
+          Layer.succeed(PreviewBrowser.PreviewBrowser, {
+            executable: Effect.fail(error),
+            installed: Effect.succeedNone,
+          }),
+        ),
+        Layer.provide(
+          layerCoreSupport({
+            seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+          }),
+        ),
+      ),
+    ),
+  );
+});
 
 it.effect("captures send_to_user results for providers that drop MCP outputs", () =>
   Effect.gen(function* () {
@@ -1384,6 +1447,7 @@ it.effect("searches linked transcripts once with the caller's access and one dea
       Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
       Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
+      Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
       Layer.provide(
         Layer.mock(ThreadSearch.ThreadSearch)({
           searchConversations: ({ order, limit }) =>
