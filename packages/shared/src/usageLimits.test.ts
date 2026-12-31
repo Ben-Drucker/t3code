@@ -55,6 +55,14 @@ describe("long-window usage summary", () => {
     expect(longWindowUsageSummary([window])).toEqual([]);
   });
 
+  it("uses Copilot's monthly plan, which has no weekly limit", () => {
+    const plan = { ...week, id: "premium_interactions", kind: "monthly" } as const;
+    const chat = { ...plan, id: "chat", usedPercent: 90 };
+    expect(longWindowUsageSummary([plan, chat], ProviderDriverKind.make("githubCopilot"))).toEqual([
+      { family: "", window: plan },
+    ]);
+  });
+
   it("keeps weekly quotas for GLM, Kimi, Gemini, and Antigravity's shared Claude pool separate", () => {
     const glm = { ...week, id: "glm-weekly" };
     const kimi = { ...week, id: "kimi-weekly" };
@@ -80,7 +88,7 @@ describe("long-window usage summary", () => {
         ProviderDriverKind.make("antigravity"),
       ),
     ).toEqual([
-      { family: "Claude (agy)", window: claude },
+      { family: "Antigravity (Claude)", window: claude },
       { family: "Gemini", window: gemini },
     ]);
   });

@@ -52,7 +52,13 @@ in_node() {
   [ -f "$VP_ENV" ] || die "Vite+ is not installed. Run: scripts/fork.sh deploy"
   # shellcheck disable=SC1090
   . "$VP_ENV"
-  (cd "$REPO" && vp env exec --node "$NODE_VERSION" bash -c "$1")
+  # node-gyp uses Apple's Python without the user's Python paths: an unreadable directory in PYTHONPATH or
+  # in a Homebrew .pth file fails the native module build.
+  (
+    unset PYTHONPATH
+    export PYTHONNOUSERSITE=1 NODE_GYP_FORCE_PYTHON=/usr/bin/python3
+    cd "$REPO" && vp env exec --node "$NODE_VERSION" bash -c "$1"
+  )
 }
 
 # ---------------------------------------------------------------- status
@@ -362,6 +368,8 @@ cmd_deploy() {
     deploy_detached
     return
   fi
+  # The relaunched app would inherit this and run the next deploy inside itself, where quitting kills it.
+  unset T3_FORK_DETACHED
   local log="$OUT/deploy.log" total=0 spent=0 idx=0 count=${#STEPS[@]} entry name fn fallback est
   : >"$log"
   for entry in "${STEPS[@]}"; do

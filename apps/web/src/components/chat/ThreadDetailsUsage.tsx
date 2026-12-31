@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
@@ -17,6 +17,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
   httpUsageAccountId,
+  isAntigravityClaudeWindow,
   usageAccountId,
 } from "@t3tools/shared/usageLimits";
 import { piUsageFamily, usageBarColorOverride } from "@t3tools/shared/usageBarColors";
@@ -70,6 +71,8 @@ const CollapsedLimitGroups = Schema.Union([
   LegacyCollapsedLimitGroups,
   Schema.Record(Schema.String, Schema.Boolean),
 ]);
+
+const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),
@@ -206,7 +209,7 @@ export function ThreadDetailsUsage({
         <SummaryRow
           key={`summary:${key}`}
           label={label}
-          accountLabel={label === name ? name : `${name} · ${label}`}
+          accountLabel={label.startsWith(name) ? label : `${name} · ${label}`}
           color={
             usageBarColorOverride(
               barColors,
@@ -215,6 +218,11 @@ export function ThreadDetailsUsage({
             ) ??
             normalizeProviderAccentColor(entry.accentColor) ??
             barColor(entry.driver)
+          }
+          stripeColor={
+            isAntigravityClaudeWindow(entry.driver, window)
+              ? (usageBarColorOverride(barColors, CLAUDE_DRIVER) ?? barColor(CLAUDE_DRIVER))
+              : undefined
           }
           warningColors={warningColors}
           reading={limitReading(window, now, showUsed)}
@@ -720,6 +728,7 @@ function SummaryRow({
   label,
   accountLabel,
   color,
+  stripeColor,
   warningColors,
   reading,
   showUsed,
@@ -727,6 +736,7 @@ function SummaryRow({
   readonly label: string;
   readonly accountLabel: string;
   readonly color: string | undefined;
+  readonly stripeColor: string | undefined;
   readonly warningColors: boolean;
   readonly reading: ReturnType<typeof limitReading>;
   readonly showUsed: boolean;
@@ -740,6 +750,7 @@ function SummaryRow({
     <UsageRow
       label={label}
       color={color}
+      stripeColor={stripeColor}
       fill={displayed}
       tone={warningColors ? tone : null}
       tick={tick}
@@ -778,6 +789,7 @@ export function UsageRow({
   onClick,
   expanded,
   color,
+  stripeColor,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -796,6 +808,8 @@ export function UsageRow({
   readonly expanded?: boolean | undefined;
   /** Fill color, as a provider's on the usage page; low limits keep their warning colors. */
   readonly color?: string | undefined;
+  /** Alternates with `color` in diagonal stripes, for a limit two providers share. */
+  readonly stripeColor?: string | undefined;
 }) {
   const gt = useGT();
   // A description is only read on focus, so NVDA browse mode would skip these details.
@@ -824,7 +838,7 @@ export function UsageRow({
           )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+        <span className="max-w-32 truncate text-muted-foreground group-hover:text-foreground">
           {label}
         </span>
         {fill !== null ? (
@@ -845,6 +859,13 @@ export function UsageRow({
                 style={{
                   width: `max(${fill}%, 6px)`,
                   ...(color !== undefined && tone === null ? { backgroundColor: color } : {}),
+                  ...(stripeColor !== undefined && tone === null
+                    ? {
+                        // A whole-pixel tile keeps every stripe the same width.
+                        backgroundImage: `linear-gradient(135deg, transparent 25%, ${stripeColor} 25% 50%, transparent 50% 75%, ${stripeColor} 75%)`,
+                        backgroundSize: "12px 12px",
+                      }
+                    : {}),
                 }}
               />
             ) : null}

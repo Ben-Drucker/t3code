@@ -1071,6 +1071,8 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
+const COPILOT_MONTHLY_WINDOWS = new Set(["premium_interactions", "chat", "copilot-plan"]);
+
 export function longWindowUsageSummary(
   windows: readonly ServerProviderUsageWindow[],
   driver?: ServerProvider["driver"],
@@ -1098,7 +1100,7 @@ export function longWindowUsageSummary(
           family = "Gemini";
           break;
         case "shared":
-          family = "Claude (agy)";
+          family = "Antigravity (Claude)";
           break;
       }
     } else if (driver === "pi") {
@@ -1112,6 +1114,9 @@ export function longWindowUsageSummary(
     if (!current || window.usedPercent > current.usedPercent) byFamily.set(family, window);
   }
   if (kimiMonth) byFamily.set("Kimi monthly", kimiMonth);
+  // Copilot has no weekly limit. Other providers' monthly windows can be spend caps, so they stay out.
+  const copilotMonth = windows.find((window) => COPILOT_MONTHLY_WINDOWS.has(window.id));
+  if (byFamily.size === 0 && copilotMonth) byFamily.set("", copilotMonth);
   return Array.from(byFamily, ([family, window]) => ({ family, window }));
 }
 
@@ -1269,6 +1274,14 @@ export function instanceHubs(
 function antigravityQuotaFamily(id: string) {
   if (!id.startsWith("gemini")) return "shared";
   return id.includes("argon") ? "argon" : id.includes("carbon") ? "carbon" : "gemini";
+}
+
+/** Whether a window is Antigravity's quota for Claude models, whose bar mixes both providers' colors. */
+export function isAntigravityClaudeWindow(
+  driver: ServerProvider["driver"],
+  window: Pick<ServerProviderUsageWindow, "id">,
+): boolean {
+  return driver === "antigravity" && antigravityQuotaFamily(window.id) === "shared";
 }
 
 /** Each Antigravity quota blocks only the models it meters. */
