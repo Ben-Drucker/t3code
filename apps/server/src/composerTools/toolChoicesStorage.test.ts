@@ -7,7 +7,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
-import { choiceKey, choicesFor, saveChoices, toolsFiles } from "./AntigravityToolChoices.ts";
+import {
+  choiceKey,
+  choicesFor,
+  reportBuiltins,
+  reportedBuiltins,
+  saveChoices,
+  startWithChoices,
+  toolsFiles,
+} from "./AntigravityToolChoices.ts";
 
 const parentDir = (file: string) => file.slice(0, file.lastIndexOf("/"));
 
@@ -98,6 +106,29 @@ it.effect("refuses to write outside the choices directory for odd ids", () =>
     Effect.sync(() => {
       const files = toolsFiles(cacheDir, "../../etc/x", "../evil");
       expect(parentDir(files.choices)).toBe(files.dir);
+    }),
+  ),
+);
+
+it.effect("the starting toolset never overwrites what the user picked before sending", () =>
+  withState(() =>
+    Effect.gen(function* () {
+      yield* startWithChoices("a", { [preview]: "off" }, "claudeAgent");
+      yield* startWithChoices("a", { [preview]: "deferred" }, "claudeAgent");
+      expect(yield* choicesFor("a", "claudeAgent")).toEqual({ [preview]: "deferred" });
+      yield* saveChoices("a", { [preview]: "direct" }, "claudeAgent");
+      yield* startWithChoices("a", { [preview]: "off" }, "claudeAgent");
+      expect(yield* choicesFor("a", "claudeAgent")).toEqual({ [preview]: "direct" });
+    }),
+  ),
+);
+
+it.effect("a tool that stops being reported, say because it is off, stays listed", () =>
+  withState(() =>
+    Effect.gen(function* () {
+      yield* reportBuiltins("claudeAgent", ["Bash", "CronCreate"]);
+      yield* reportBuiltins("claudeAgent", ["Bash", "SendMessage"]);
+      expect(yield* reportedBuiltins("claudeAgent")).toEqual(["Bash", "CronCreate", "SendMessage"]);
     }),
   ),
 );

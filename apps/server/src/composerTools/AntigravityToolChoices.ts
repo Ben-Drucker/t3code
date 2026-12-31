@@ -191,9 +191,16 @@ export const saveChoices = Effect.fn("ToolChoices.saveChoices")(function* (
   const files = toolsFiles(config.providerStatusCacheDir, threadId, driver);
   cache.clear();
   yield* writeChoicesFiles(fileSystem, files.dir, [files.choices], choices);
+  yield* fileSystem.remove(startingMarker(files.choices)).pipe(Effect.ignore);
 });
 
-/** Sets a new thread's choices before its first turn. Without the app's config (tests) it does nothing. */
+// Present while a thread's choices are the starting toolset and nobody has changed them.
+const startingMarker = (choicesFile: string) => `${choicesFile}.starting`;
+
+/**
+ * Sets a new thread's choices before its first turn, keeping any the user already picked.
+ * Without the app's config (tests) it does nothing.
+ */
 export const startWithChoices = Effect.fn("ToolChoices.startWithChoices")(function* (
   threadId: string,
   choices: PiToolChoices,
@@ -203,8 +210,12 @@ export const startWithChoices = Effect.fn("ToolChoices.startWithChoices")(functi
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   if (Option.isNone(config) || Option.isNone(fileSystem)) return;
   const files = toolsFiles(config.value.providerStatusCacheDir, threadId, driver);
+  const marker = startingMarker(files.choices);
+  const exists = (file: string) =>
+    fileSystem.value.exists(file).pipe(Effect.orElseSucceed(() => false));
+  if ((yield* exists(files.choices)) && !(yield* exists(marker))) return;
   cache.clear();
-  yield* writeChoicesFiles(fileSystem.value, files.dir, [files.choices], choices);
+  yield* writeChoicesFiles(fileSystem.value, files.dir, [files.choices, marker], choices);
 });
 
 // Unique per write in this process, so two saves of one file never share a staging name.
@@ -226,4 +237,52 @@ const writeChoicesFiles = Effect.fn("ToolChoices.writeChoicesFiles")(function* (
       yield* fileSystem.rename(staging, file);
     }
   }).pipe(Effect.catch((cause) => Effect.logWarning("Could not save tool choices", { cause })));
+});
+
+const BuiltinsFile = Schema.fromJsonString(Schema.Array(Schema.String));
+const decodeBuiltins = Schema.decodeUnknownEffect(BuiltinsFile);
+const encodeBuiltins = Schema.encodeEffect(BuiltinsFile);
+
+const builtinsFile = (cacheDir: string, driver: string) => {
+  const { dir } = piToolsFiles(cacheDir, "builtins");
+  return { dir, file: `${dir}/${SAFE_DRIVER.test(driver) ? driver : "other"}.builtins.json` };
+};
+
+/** Every built-in tool a harness has said it loaded; empty before its first session. */
+export const reportedBuiltins = Effect.fn("ToolChoices.reportedBuiltins")(function* (
+  driver: string,
+) {
+  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  if (Option.isNone(config) || Option.isNone(fileSystem)) return [];
+  const { file } = builtinsFile(config.value.providerStatusCacheDir, driver);
+  return yield* fileSystem.value.readFileString(file).pipe(
+    Effect.flatMap(decodeBuiltins),
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
+  );
+});
+
+/** Adds to the list and never removes: a tool the user turned off is missing from later reports. */
+export const reportBuiltins = Effect.fn("ToolChoices.reportBuiltins")(function* (
+  driver: string,
+  names: ReadonlyArray<string>,
+) {
+  const config = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const known = yield* reportedBuiltins(driver);
+  const next = [...new Set([...known, ...names])].toSorted();
+  if (next.length === known.length) return;
+  const { dir, file } = builtinsFile(config.providerStatusCacheDir, driver);
+  const staging = `${file}.${process.pid}.tmp`;
+  yield* encodeBuiltins(next).pipe(
+    Effect.flatMap((text) =>
+      fileSystem
+        .makeDirectory(dir, { recursive: true })
+        .pipe(
+          Effect.andThen(fileSystem.writeFileString(staging, text)),
+          Effect.andThen(fileSystem.rename(staging, file)),
+        ),
+    ),
+    Effect.ignore,
+  );
 });

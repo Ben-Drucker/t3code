@@ -173,7 +173,7 @@ export function piToolsUnder(node: PiToolNode): ReadonlyArray<PiTool> {
 
 /** A choice the thread made, else what the session did on its latest turn. */
 export function piToolState(tool: PiTool, choices: PiToolChoices): PiToolChoice {
-  return choices[tool.name] ?? (tool.loaded ? "direct" : "deferred");
+  return choices[tool.name] ?? (tool.loaded ? "direct" : tool.deferrable ? "deferred" : "off");
 }
 
 export function piToolAllows(tool: PiTool, state: PiToolChoice): boolean {

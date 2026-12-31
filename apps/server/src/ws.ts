@@ -4277,7 +4277,19 @@ const layerWsRpc = (
           [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
           [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
           [WS_METHODS.composerToolsList]: (input) => composerTools.list(input),
-          [WS_METHODS.piToolsGet]: (input) => PiTools.get(input, composerTools),
+          [WS_METHODS.piToolsGet]: Effect.fnUntraced(function* (input) {
+            const draft = yield* threadManagement.getThreadShell(input.threadId).pipe(
+              Effect.map((thread) => thread === null),
+              Effect.orElseSucceed(() => false),
+            );
+            if (draft) {
+              const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+              const toolset =
+                settings.harnessToolsets[input.driver ?? "pi"] ?? settings.defaultToolset;
+              if (toolset !== null) yield* PiTools.startDraft(input, toolset, composerTools);
+            }
+            return yield* PiTools.get(input, composerTools);
+          }),
           [WS_METHODS.piToolsSetChoices]: (input) => PiTools.setChoices(input),
           [WS_METHODS.toolsetSave]: (input) => PiTools.saveToolset(input, composerTools),
           [WS_METHODS.toolsetApply]: (input) => PiTools.applyToolset(input, composerTools),

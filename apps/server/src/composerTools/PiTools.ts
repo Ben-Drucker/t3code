@@ -49,6 +49,10 @@ const CLAUDE_BUILTINS = [
   "WebSearch",
   "Write",
 ];
+// Claude Code's second-model reviewer. It turns itself on, so T3 keeps it off unless chosen.
+const CLAUDE_ADVISOR = "advisor";
+// Turning these off would break T3's questions, plan mode or deferred tool loading.
+const CLAUDE_REQUIRED = new Set(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ToolSearch"]);
 const CODEX_FIXED_BUILTINS = ["shell", "apply_patch"];
 
 /** The Default toolset turns these on: each harness's terminal and file tools, T3 delegation
@@ -71,6 +75,12 @@ const DEFAULT_ON = new Set(
     "Glob",
     "Grep",
     "TodoWrite",
+    // TodoWrite's successors, which feed the Tasks panel.
+    "TaskCreate",
+    "TaskGet",
+    "TaskList",
+    "TaskStop",
+    "TaskUpdate",
     "Skill",
     "WebFetch",
     "WebSearch",
@@ -177,7 +187,10 @@ const mcpPickerTools = Effect.fn("PiTools.mcpPickerTools")(function* (
   return { tools, checking };
 });
 
-const builtinPickerTools = (driver: string): ReadonlyArray<PiTool> => {
+const builtinPickerTools = (
+  driver: string,
+  reported: ReadonlyArray<string>,
+): ReadonlyArray<PiTool> => {
   const builtin = (name: string, removable: boolean): PiTool => ({
     name,
     description: null,
@@ -185,7 +198,16 @@ const builtinPickerTools = (driver: string): ReadonlyArray<PiTool> => {
     deferrable: false,
     removable,
   });
-  if (driver === CLAUDE_DRIVER) return CLAUDE_BUILTINS.map((name) => builtin(name, true));
+  if (driver === CLAUDE_DRIVER) {
+    return [
+      // CLAUDE_BUILTINS covers the time before Claude Code has reported what it loaded.
+      ...[...new Set([...CLAUDE_BUILTINS, ...reported])]
+        .filter((name) => !name.startsWith("mcp__") && name !== CLAUDE_ADVISOR)
+        .toSorted()
+        .map((name) => builtin(name, !CLAUDE_REQUIRED.has(name))),
+      { ...builtin(CLAUDE_ADVISOR, true), loaded: false },
+    ];
+  }
   if (driver === CODEX_DRIVER) {
     return [
       ...CODEX_FIXED_BUILTINS.map((name) => builtin(name, false)),
@@ -241,7 +263,12 @@ const getTools = Effect.fn("PiTools.getTools")(function* (
         : yield* mcpPickerTools(input, composerTools, wait);
     const tools = [
       ...t3PickerTools(composerTools.t3Tools, driver),
-      ...(mcp === undefined ? [] : [...builtinPickerTools(driver), ...mcp.tools]),
+      ...(mcp === undefined
+        ? []
+        : [
+            ...builtinPickerTools(driver, yield* ToolChoices.reportedBuiltins(driver)),
+            ...mcp.tools,
+          ]),
     ];
     return {
       tools,
@@ -276,6 +303,22 @@ export const get = Effect.fn("PiTools.get")(function* (
   return { ...snapshot, toolsets: yield* toolsetSummaries() };
 });
 
+/** Shows a draft the toolset it will start with, so what the user changes there is what sticks. */
+export const startDraft = Effect.fn("PiTools.startDraft")(function* (
+  input: PiToolsInput,
+  toolset: string,
+  composerTools: ComposerTools["Service"],
+) {
+  const driver = input.driver ?? "pi";
+  const choices = yield* toolsetChoices({
+    name: toolset,
+    driver,
+    t3ToolNames: composerTools.t3Tools.map((tool) => tool.name),
+  });
+  if (choices === undefined || Object.keys(choices).length === 0) return;
+  yield* ToolChoices.startWithChoices(input.threadId, choices, driver);
+});
+
 /** Saved for the thread and as the default for threads without their own. */
 export const setChoices = Effect.fn("PiTools.setChoices")(function* (
   input: PiToolsSetChoicesInput,
@@ -284,7 +327,7 @@ export const setChoices = Effect.fn("PiTools.setChoices")(function* (
 });
 
 const effectiveChoice = (tool: PiTool, choices: PiToolChoices): PiToolChoice =>
-  choices[tool.name] ?? (tool.loaded ? "direct" : "deferred");
+  choices[tool.name] ?? (tool.loaded ? "direct" : tool.deferrable ? "deferred" : "off");
 
 /** Saves every tool's current state under the name, keeping what the set holds for other harnesses. */
 export const saveToolset = Effect.fn("PiTools.saveToolset")(function* (
@@ -348,7 +391,7 @@ export const toolsetChoices = Effect.fn("PiTools.toolsetChoices")(function* (inp
         input.t3ToolNames.map((name) => ({ name, description: null })),
         input.driver,
       ),
-      ...builtinPickerTools(input.driver),
+      ...builtinPickerTools(input.driver, yield* ToolChoices.reportedBuiltins(input.driver)),
     ];
     return Object.fromEntries(
       tools.map((tool) => [tool.name, defaultToolsetChoice(tool)]),

@@ -7378,6 +7378,7 @@ export interface ClaudeAdapterOptions {
   readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>;
   /** The thread's tool picker choices; tools it turned off are denied each turn. */
   readonly loadToolChoices?: (threadId: ThreadId) => Effect.Effect<PiToolChoices>;
+  readonly reportTools?: (names: ReadonlyArray<string>) => Effect.Effect<void>;
   readonly onUsageLimits?: (
     update: ProviderUsageLimitsReport,
     cwd: string | null,
@@ -17954,6 +17955,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
             environment: claudeQueryEnvironment(
               {
+                // The advisor turns itself on, so it stays off unless the thread chose it.
+                ...(adapterOptions.loadToolChoices === undefined ||
+                (yield* adapterOptions.loadToolChoices(turnInput.appThread.id)).advisor === "direct"
+                  ? {}
+                  : { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: "1" }),
                 ...adapterOptions.environment,
                 ...ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
               },
@@ -18220,6 +18226,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     context.openedPermissionMode =
                       message.permissionMode ?? context.openedPermissionMode;
                     context.receivedInit = true;
+                    // Recorded frames from older CLIs can omit the list. Init says "Task" for Agent.
+                    if (adapterOptions.reportTools !== undefined) {
+                      yield* adapterOptions.reportTools(
+                        (message.tools ?? []).map((name) => (name === "Task" ? "Agent" : name)),
+                      );
+                    }
                     context.capabilities = new Set(message.capabilities ?? []);
                     context.claudeCodeVersion = message.claude_code_version;
                     context.resumesAtThinking =
@@ -21121,6 +21133,11 @@ export const createClaudeAdapter = Effect.fn("ClaudeAdapterDriver.create")(
       installationGate,
       loadToolChoices: (threadId) =>
         ToolChoices.choicesFor(threadId, CLAUDE_PROVIDER).pipe(
+          Effect.provideService(ServerConfig.ServerConfig, serverConfig),
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+        ),
+      reportTools: (names) =>
+        ToolChoices.reportBuiltins(CLAUDE_PROVIDER, names).pipe(
           Effect.provideService(ServerConfig.ServerConfig, serverConfig),
           Effect.provideService(FileSystem.FileSystem, fileSystem),
         ),
