@@ -12,6 +12,7 @@ export const TOOL_PICKER_DRIVERS: ReadonlySet<string> = new Set([
 const BUILTIN_SOURCE: Partial<Record<string, string>> = {
   claudeAgent: "Claude",
   codex: "Codex",
+  antigravity: "Antigravity",
 };
 
 /** The folder name for a harness's own built-in tools. */
@@ -26,7 +27,7 @@ export interface PiToolNode {
   readonly children: ReadonlyArray<PiToolNode>;
 }
 
-const SOURCE_ORDER = ["T3", "Pi", "Claude", "Codex"];
+const SOURCE_ORDER = ["T3", "Pi", "Claude", "Codex", "Antigravity"];
 
 function sortNodes(nodes: Array<PiToolNode>): Array<PiToolNode> {
   return [...nodes].sort((left, right) => {

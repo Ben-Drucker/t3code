@@ -289,7 +289,9 @@ it("inserts one literal percent and opens the model search from a provider query
     expect(document.activeElement).toBe(editor.element());
   });
   await userEvent.keyboard("{End} ");
-  await userEvent.keyboard("%opus");
+  await userEvent.keyboard("%");
+  await expect.element(menu).toHaveFocus();
+  await userEvent.keyboard("opus");
   await vi.waitFor(() => expect(menu.element()).toHaveValue("opus"));
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
@@ -2202,5 +2204,6 @@ it("the Cite shortcut quotes HTML preview text when the last input in the chat w
 
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("Revenue");
   // regression: #67468
-  await expect.element(page.getByPlaceholder("Add an optional comment...")).toBeVisible();
+  // The caret goes into the quote's comment.
+  await expect.element(page.getByTestId("composer-editor")).toHaveFocus();
 });

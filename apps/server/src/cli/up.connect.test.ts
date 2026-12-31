@@ -29,6 +29,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const fs = yield* FileSystem.FileSystem;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-connect-test-" });
         yield* fs.writeFileString(`${baseDir}/service.env`, "T3CODE_LAN=false\n");
+        // The machine running the tests may have a managed policy that forbids T3 Connect.
+        yield* fs.writeFileString(
+          `${baseDir}/policy.json`,
+          '{"schemaVersion":1,"organization":"Test"}',
+        );
+        const env = { T3CODE_DEV_MANAGED_POLICY_PATH: `${baseDir}/policy.json` };
         const status = {
           supported: true,
           installed: true,
@@ -70,7 +76,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.provideService(HostProcess.Environment, {}),
           Effect.provide(
             Layer.mergeAll(
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+              ConfigProvider.layer(ConfigProvider.fromEnv({ env })),
               Layer.fresh(TestConsole.layer),
               FetchHttpClient.layer,
             ),
@@ -78,6 +84,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.exit,
         );
 
+        console.log("DEBUGEXIT", String(exit._tag === "Failure" ? exit.cause : "ok"));
         expect(exit._tag).toBe("Failure");
         // Any unlink comes before the restart on the old settings.
         expect(events).toEqual(["link", "restart", "unlink", "restart"]);

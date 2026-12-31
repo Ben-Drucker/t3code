@@ -1485,7 +1485,8 @@ describe("UsageService", () => {
       yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
       const museStarted = yield* Deferred.make<void>();
       const museReady = yield* Deferred.make<string>();
-      const museHome = NodePath.join(home, "muse");
+      // Sources report real paths, and macOS temp dirs sit behind a symlink.
+      const museHome = NodePath.join(yield* Effect.promise(() => NodeFSP.realpath(home)), "muse");
       yield* Effect.promise(() =>
         NodeFSP.mkdir(NodePath.join(museHome, "sessions"), { recursive: true }),
       );

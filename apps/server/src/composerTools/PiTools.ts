@@ -53,6 +53,14 @@ const CLAUDE_BUILTINS = [
 const CLAUDE_ADVISOR = "advisor";
 // Turning these off would break T3's questions, plan mode or deferred tool loading.
 const CLAUDE_REQUIRED = new Set(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "ToolSearch"]);
+// Questions, permission prompts and T3's own tools go through these.
+const ANTIGRAVITY_REQUIRED = new Set([
+  "ask_custom_permission",
+  "ask_permission",
+  "ask_question",
+  "call_mcp_tool",
+  "finish",
+]);
 const CODEX_FIXED_BUILTINS = ["shell", "apply_patch"];
 
 /** The Default toolset turns these on: each harness's terminal and file tools, T3 delegation
@@ -90,6 +98,16 @@ const DEFAULT_ON = new Set(
     "update_plan",
     "view_image",
     "web_search",
+    // Antigravity. Its run_command stays off: T3 runs commands through t3_terminal_run.
+    "view_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "grep_search",
+    "list_dir",
+    "find_by_name",
+    "read_url_content",
+    "search_web",
     // T3
     ...[
       "t3_terminal_run",
@@ -208,6 +226,9 @@ const builtinPickerTools = (
       { ...builtin(CLAUDE_ADVISOR, true), loaded: false },
     ];
   }
+  if (driver === ToolChoices.ANTIGRAVITY_DRIVER) {
+    return reported.map((name) => builtin(name, !ANTIGRAVITY_REQUIRED.has(name)));
+  }
   if (driver === CODEX_DRIVER) {
     return [
       ...CODEX_FIXED_BUILTINS.map((name) => builtin(name, false)),
@@ -261,24 +282,24 @@ const getTools = Effect.fn("PiTools.getTools")(function* (
   const driver = input.driver ?? "pi";
   if (driver !== "pi") {
     const choices = yield* ToolChoices.choicesFor(input.threadId, driver);
+    // Antigravity loads other MCP servers itself, so only its built-ins and T3's tools show.
     const mcp =
       driver === ToolChoices.ANTIGRAVITY_DRIVER
         ? undefined
         : yield* mcpPickerTools(input, composerTools, wait);
+    const listing =
+      driver === ToolChoices.ANTIGRAVITY_DRIVER && (yield* composerTools.listAntigravityBuiltins);
+    const checking = [...(mcp?.checking ?? []), ...(listing ? ["Antigravity"] : [])];
     const tools = [
       ...t3PickerTools(composerTools.t3Tools, driver),
-      ...(mcp === undefined
-        ? []
-        : [
-            ...builtinPickerTools(driver, yield* ToolChoices.reportedBuiltins(driver)),
-            ...mcp.tools,
-          ]),
+      ...builtinPickerTools(driver, yield* ToolChoices.reportedBuiltins(driver)),
+      ...(mcp?.tools ?? []),
     ];
     return {
       tools,
       choices,
       started: false,
-      ...(mcp === undefined || mcp.checking.length === 0 ? {} : { checking: mcp.checking }),
+      ...(checking.length === 0 ? {} : { checking }),
     };
   }
   const config = yield* ServerConfig.ServerConfig;

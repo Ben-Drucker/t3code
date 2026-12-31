@@ -27,6 +27,7 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeCrypto from "node:crypto";
 
 import * as ServerConfig from "../config.ts";
+import { probeAntigravityBuiltins } from "../provider/antigravityBuiltins.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as ToolChoices from "./AntigravityToolChoices.ts";
 import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
@@ -69,6 +70,8 @@ export class ComposerTools extends Context.Service<
       /** Servers still being asked for their tools for the first time. */
       readonly checking: ReadonlyArray<string>;
     }>;
+    /** Starts listing Antigravity's built-ins, once; true while that is still running. */
+    readonly listAntigravityBuiltins: Effect.Effect<boolean>;
     /** T3's own MCP tools, as its /mcp endpoint lists them. */
     readonly t3Tools: ReadonlyArray<{ readonly name: string; readonly description: string | null }>;
   }
@@ -555,7 +558,28 @@ const make = Effect.gen(function* () {
     };
   }, Effect.provideContext(services));
 
+  let antigravityListing: Fiber.Fiber<void> | undefined;
+  const listAntigravityBuiltins = Effect.gen(function* () {
+    if (config === undefined) return false;
+    antigravityListing ??= yield* probeAntigravityBuiltins("agy", process.env).pipe(
+      Effect.flatMap((names) =>
+        names.length === 0
+          ? Effect.void
+          : ToolChoices.reportBuiltins(ToolChoices.ANTIGRAVITY_DRIVER, names),
+      ),
+      Effect.scoped,
+      Effect.provideService(ServerConfig.ServerConfig, config),
+      Effect.provideContext(services),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not list Antigravity's tools", { cause }),
+      ),
+      Effect.forkIn(scope),
+    );
+    return antigravityListing.pollUnsafe() === undefined;
+  });
+
   return ComposerTools.of({
+    listAntigravityBuiltins,
     list: (input) => Stream.unwrap(list(input).pipe(Effect.provideContext(services))),
     mcpTools,
     t3Tools,

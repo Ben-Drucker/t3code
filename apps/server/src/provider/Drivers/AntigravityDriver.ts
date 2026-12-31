@@ -1,3 +1,5 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a synchronous name hash
+import * as NodeCrypto from "node:crypto";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -83,6 +85,9 @@ import {
   splitSessionEnvironment,
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
+import { antigravityAgentMarkdown, antigravityAllowedTools } from "../antigravityBuiltins.ts";
+import * as ToolChoices from "../../composerTools/AntigravityToolChoices.ts";
+import * as ServerConfig from "../../config.ts";
 import type { AntigravityAcpRuntimeInput } from "../acp/AntigravityAcpSupport.ts";
 import { makeAntigravitySessionShell } from "../acp/AntigravitySessionShell.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -135,12 +140,15 @@ const isAcpErrorDetails = Schema.is(Schema.Struct({ details: Schema.String }));
  */
 const sharedProcessKey = (
   executable: AntigravityInstallation.AntigravityExecutable,
+  agent: string | undefined,
   { process, session }: ReturnType<typeof splitSessionEnvironment>,
   mcpServers: ReadonlyArray<McpServer>,
 ) =>
   JSON.stringify([
     executable.executablePath,
     executable.version,
+    // The agent is chosen at launch.
+    agent,
     process,
     mcpServers
       .map((server) => {
@@ -419,7 +427,8 @@ export type AntigravityDriverEnv =
   | McpProviderSessions.McpProviderSessions
   | ModelCatalog.ModelCatalog
   | Path.Path
-  | ProviderEventLoggers.ProviderEventLoggers;
+  | ProviderEventLoggers.ProviderEventLoggers
+  | ServerConfig.ServerConfig;
 
 export const AntigravityDriver: ProviderDriver<
   AntigravitySettings,
@@ -847,6 +856,37 @@ export const AntigravityDriver: ProviderDriver<
       return { launch: { shell, logFile }, agent };
     });
 
+    const toolServices = yield* Effect.context<ServerConfig.ServerConfig>();
+    /** `--agent` for a thread that turned built-ins off, with the agent file it names. */
+    const threadAgent = Effect.fn("AntigravityDriver.threadAgent")(function* (
+      threadId: string,
+      geminiHome: string,
+    ) {
+      const read = Effect.all([
+        ToolChoices.reportedBuiltins(ToolChoices.ANTIGRAVITY_DRIVER),
+        ToolChoices.choicesFor(threadId, ToolChoices.ANTIGRAVITY_DRIVER),
+      ]).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provide(toolServices),
+      );
+      const [reported, choices] = yield* read;
+      const tools = antigravityAllowedTools(reported, choices);
+      if (tools === undefined) return undefined;
+      // Named after its tools, so threads with the same picks share one agent and process.
+      const name = `t3-tools-${NodeCrypto.createHash("sha256").update(tools.join()).digest("hex").slice(0, 12)}`;
+      const directory = path.join(geminiHome, "config", "agents");
+      return yield* fileSystem.makeDirectory(directory, { recursive: true }).pipe(
+        Effect.andThen(
+          fileSystem.writeFileString(
+            path.join(directory, `${name}.md`),
+            antigravityAgentMarkdown(name, tools),
+          ),
+        ),
+        Effect.as(name),
+        Effect.orElseSucceed(() => undefined),
+      );
+    });
+
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterRuntimeInput,
       options?: { readonly shareProcess: boolean },
@@ -859,7 +899,12 @@ export const AntigravityDriver: ProviderDriver<
       // agent's shell through `baseEnv`.
       const { processEnvironment: threadEnvironment, profileMcpLogFile, ...runtimeInput } = input;
       const enableTerminalToolHook = (runtimeInput.mcpServers?.length ?? 0) > 0;
-      const { executable, profile, spawn, profileMcpNames } = yield* prepareSpawn(
+      const {
+        executable,
+        profile,
+        spawn: baseSpawn,
+        profileMcpNames,
+      } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
@@ -867,6 +912,13 @@ export const AntigravityDriver: ProviderDriver<
         enableTerminalToolHook,
         profileMcpLogFile,
       );
+      const threadId = threadEnvironment?.T3CODE_THREAD_ID;
+      const agent =
+        threadId === undefined ? undefined : yield* threadAgent(threadId, profile.geminiHome);
+      const spawn =
+        agent === undefined
+          ? baseSpawn
+          : { ...baseSpawn, args: [...baseSpawn.args, "--agent", agent] };
       conversationStore = resolveAntigravityConversationStore({
         managed: executable.source === "managed",
         profileDirectory,
@@ -921,7 +973,7 @@ export const AntigravityDriver: ProviderDriver<
               threadId: shared.session.T3CODE_THREAD_ID,
               connect: sharedProcesses
                 .connect({
-                  key: sharedProcessKey(executable, shared, mcpServers),
+                  key: sharedProcessKey(executable, agent, shared, mcpServers),
                   start: startSharedProcess(
                     spawnAcpAgent,
                     // The process outlives this thread, so it must not hold on to its worktree.

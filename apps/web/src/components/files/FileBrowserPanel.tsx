@@ -168,9 +168,21 @@ function buildTreeEntries(
   const searching = query.trim().length > 0;
   // A search lists only the matches and their folders unless the user asks for everything.
   const searchOnly = searching && !options.showAllWithMatches;
-  const limited = searchOnly
-    ? { entries: [], moreRows: new Map<string, MoreRow>() }
-    : limitFolderRows(directoryEntries, options.folderLimits, options.moreLabel);
+  // A matching folder can still be opened and browsed.
+  const matchedFolders = searchOnly
+    ? searchEntries.filter((entry) => entry.kind === "directory").map((entry) => `${entry.path}/`)
+    : [];
+  const limited = limitFolderRows(
+    searchOnly
+      ? directoryEntries.filter((entry) =>
+          matchedFolders.some(
+            (folder) => entry.path.startsWith(folder) || folder.startsWith(`${entry.path}/`),
+          ),
+        )
+      : directoryEntries,
+    options.folderLimits,
+    options.moreLabel,
+  );
   const matches = searching ? withAncestors(searchEntries) : [];
   const result = new Map(limited.entries.map((entry) => [entry.path, entry]));
   for (const entry of matches) if (!result.has(entry.path)) result.set(entry.path, entry);

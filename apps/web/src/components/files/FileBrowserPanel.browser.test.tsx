@@ -361,6 +361,7 @@ describe("FileBrowserPanel", () => {
       { path: "lib", kind: "directory" },
       { path: "lib/generated-existing.ts", kind: "file" },
     ]);
+    using _search = withSearchResults([{ path: "lib/generated-existing.ts", kind: "file" }]);
     await using screen = await render(renderPanel());
     const search = page.getByRole("searchbox", { name: "Search repo files" });
     await userEvent.fill(search, "generated-");
@@ -373,6 +374,7 @@ describe("FileBrowserPanel", () => {
         return { path: `src/generated-${name}.ts`, kind: "file" };
       }),
     ];
+    pathSearch.entries = directory.entries.filter((entry) => entry.path.includes("generated-"));
     await screen.rerender(renderPanel());
 
     await vi.waitFor(() => expect(findTreeRow("src/generated-0000.ts")).not.toBeNull());

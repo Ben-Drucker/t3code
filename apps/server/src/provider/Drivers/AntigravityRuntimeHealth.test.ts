@@ -21,6 +21,7 @@ import * as ModelManifest from "../ModelManifest.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 
+import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 const dependencies = ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-antigravity-runtime-health-",
 }).pipe(
@@ -91,8 +92,17 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
     releaseAsset: null,
     updateChecksEnabled: Effect.succeed(false),
   });
+  const instanceId = ProviderInstanceId.make(path.basename(root));
+  const config = yield* ServerConfig.ServerConfig;
+  const { profile } = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
+  const tokenPath = path.join(profile, "antigravity-acp", "antigravity-oauth-token");
+  yield* fs.makeDirectory(path.dirname(tokenPath), { recursive: true });
+  yield* fs.writeFileString(
+    tokenPath,
+    '{"token":{"access_token":"fixture-token","refresh_token":"fixture-refresh"},"auth_method":"oauth-personal"}',
+  );
   const instance = yield* AntigravityDriver.create({
-    instanceId: ProviderInstanceId.make(path.basename(root)),
+    instanceId,
     displayName: "Antigravity",
     enabled: true,
     config: {
@@ -100,8 +110,11 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
       ...(source === "override" ? { binaryPath: executable } : {}),
     },
     environment: [
-      { name: "PATH", value: `${root}:${environment.PATH ?? ""}`, sensitive: false },
+      // An installed `agy` further down PATH would stand in for an incompatible fixture.
+      { name: "PATH", value: `${root}:/usr/bin:/bin`, sensitive: false },
       { name: "T3_ACP_ANTIGRAVITY", value: "1", sensitive: false },
+      // `~/.local/bin` is searched for `agy` too.
+      { name: "HOME", value: root, sensitive: false },
     ],
   }).pipe(Effect.provideService(AntigravityInstallation.AntigravityInstallation, installation));
   if (!instance.refreshModels) return yield* Effect.die("Antigravity model refresh is missing");

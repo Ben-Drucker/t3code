@@ -785,8 +785,13 @@ export default function DiffPanel({
   const selectedSection =
     repositorySections.find((section) => section.key === repositoryFilter) ?? null;
   const shownSections = selectedSection ? [selectedSection] : repositorySections;
+  // A failed edit has no patch; the provider's message shows in its place.
+  const failedToolCallMessage =
+    toolCallSelection && toolCallItem?.type === "file_change" && toolCallItem.status === "failed"
+      ? toolCallItem.diffStr
+      : undefined;
   const selectedPatch = toolCallSelection
-    ? toolCallPreview?.patch
+    ? (failedToolCallMessage ?? toolCallPreview?.patch)
     : selectedTurn
       ? shownSections.length > 0
         ? shownSections.map((section) => section.diff).join("\n")
