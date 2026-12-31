@@ -26,13 +26,18 @@ it.live("reports a file's creation, update and removal in a folder that can then
     const folder = path.join(root, "folder");
     const file = path.join(folder, "settings.json");
     yield* fs.makeDirectory(folder);
-    const next = (tag: string, change: Effect.Effect<void, PlatformError.PlatformError>) =>
+    // macOS reports a write to an existing file as a rename, which the backend reads as a create.
+    const written = (yield* HostProcess.Platform) === "darwin" ? ["Create", "Update"] : ["Update"];
+    const next = (
+      tags: ReadonlyArray<string>,
+      change: Effect.Effect<void, PlatformError.PlatformError>,
+    ) =>
       Effect.gen(function* () {
         const ready = yield* Deferred.make<void>();
         const seen = yield* fs
           .watch(folder, { onReady: () => Deferred.doneUnsafe(ready, Exit.void) })
           .pipe(
-            Stream.filter((event) => event._tag === tag && event.path === "settings.json"),
+            Stream.filter((event) => tags.includes(event._tag) && event.path === "settings.json"),
             Stream.runHead,
             Effect.forkChild,
           );
@@ -41,9 +46,9 @@ it.live("reports a file's creation, update and removal in a folder that can then
         return yield* Fiber.join(seen);
       });
 
-    expect((yield* next("Create", fs.writeFileString(file, "{}")))._tag).toBe("Some");
-    expect((yield* next("Update", fs.writeFileString(file, '{"a":1}')))._tag).toBe("Some");
-    expect((yield* next("Remove", fs.remove(file)))._tag).toBe("Some");
+    expect((yield* next(["Create"], fs.writeFileString(file, "{}")))._tag).toBe("Some");
+    expect((yield* next(written, fs.writeFileString(file, '{"a":1}')))._tag).toBe("Some");
+    expect((yield* next(["Remove"], fs.remove(file)))._tag).toBe("Some");
     yield* fs.remove(folder);
     expect(yield* fs.exists(folder)).toBe(false);
   }).pipe(Effect.provide(layer)),
